@@ -42,12 +42,9 @@
       />
     </el-aside>
 
-    <el-container class="flex-1">
+    <el-container class="flex-1" direction="vertical" style="min-height: 0">
       <el-header v-if="theme.showHeader" class="console-header flex items-center justify-between">
         <div class="flex items-center gap-2">
-          <el-button v-if="theme.widgetSettings" text title="偏好设置" @click="settingsVisible = true">
-            <el-icon><Setting /></el-icon>
-          </el-button>
           <HeaderBreadcrumb
             v-if="showBreadcrumb"
             :crumbs="breadcrumbs"
@@ -123,12 +120,6 @@
             :show-icon="theme.breadcrumbIcon"
             :fallback="String(route.meta.title || '管理控制台')"
           />
-          <el-button
-            v-if="theme.widgetSettings"
-            text
-            title="偏好设置"
-            @click="settingsVisible = true"
-          ><el-icon><Setting /></el-icon></el-button>
         </div>
         <GlobalTab v-if="theme.showTabs" @navigate="navigate" />
         <el-main class="console-main">
@@ -155,7 +146,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Expand, Fold, Setting } from '@element-plus/icons-vue'
+import { Expand, Fold } from '@element-plus/icons-vue'
 import { getSystemMenus } from '../api'
 import { useAuthStore } from '../stores/auth'
 import { useNoticeStore } from '../stores/notices'
@@ -388,7 +379,7 @@ onMounted(() => {
 .horizontal-menu { flex: 1; min-width: 0; height: 100%; border-bottom: none; }
 .console-subheader { height: var(--nf-subheader-height); padding: 0 16px; background: var(--nf-bg-card); }
 .console-footer { height: 36px; display: flex; align-items: center; justify-content: center; color: var(--nf-text-muted); font-size: var(--nf-font-xs); }
-.console-noheader-tools { height: 44px; padding: 0 16px; background: var(--nf-bg-elevated); }
+.console-noheader-tools { flex: 0 0 36px; height: 36px; padding: 0 16px; background: var(--nf-bg-elevated); }
 .route-progress {
   position: fixed;
   top: 0;

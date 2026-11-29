@@ -1,5 +1,6 @@
 import { markRaw, type Component } from 'vue'
 import type { RouteRecordRaw, Router } from 'vue-router'
+import WorkbenchPage from '../views/workbench/WorkbenchPage.vue'
 import SystemPlaceholder from '../views/system/SystemPlaceholder.vue'
 import UserManagePage from '../views/system/UserManagePage.vue'
 import RoleManagePage from '../views/system/RoleManagePage.vue'
@@ -25,6 +26,7 @@ import { setDefaultConsolePath, resetDefaultConsolePath } from './static'
 // 动态路由：由后端 /api/system/menus 返回的菜单树生成，挂载在 console 下。
 const DYNAMIC_PREFIX = 'console-dynamic-'
 const componentMap: Record<string, Component> = {
+  WorkbenchPage: markRaw(WorkbenchPage),
   SystemPlaceholder: markRaw(SystemPlaceholder),
   UserManagePage: markRaw(UserManagePage),
   RoleManagePage: markRaw(RoleManagePage),
@@ -149,9 +151,11 @@ export const syncConsoleRoutes = async (router: Router, user: CurrentUser | null
     dynamicRouteNames.push(item.name)
   }
 
+  // 工作台是一级 MENU，优先作为默认落点；没有工作台时再退回原来的「首个目录」
+  const workbench = visibleRoutes.find((item) => item.node.code === 'workbench')
   const firstTop = visibleRoutes.find((item) => !item.node.parentId && item.node.type === 'DIR')
     || visibleRoutes.find((item) => !item.node.parentId)
-  const landing = firstTop ? firstVisibleMenu(firstTop, visibleByCode) : null
+  const landing = workbench || (firstTop ? firstVisibleMenu(firstTop, visibleByCode) : null)
   setDefaultConsolePath(landing?.absolutePath)
 
   // console 内兜底必须在动态路由之后注册，否则通配路由会抢占具体菜单路径。

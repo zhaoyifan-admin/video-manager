@@ -1,7 +1,12 @@
 <template>
   <div v-if="tabs.count" :class="['global-tab', `global-tab--${theme.tabbarStyle}`]">
-    <el-icon class="tab-scroll-btn" @click="scrollPrev"><ArrowLeft /></el-icon>
-    <div ref="listRef" class="tab-list" @wheel="onWheel">
+    <div
+      ref="listRef"
+      class="tab-list"
+      :class="{ 'is-dragging': drag.active }"
+      @wheel="onWheel"
+      @mousedown="onListMouseDown"
+    >
       <template v-if="theme.tabbarStyle === 'chrome'">
         <div
           v-for="(tab, index) in tabs.tabs"
@@ -49,7 +54,6 @@
         </div>
       </template>
     </div>
-    <el-icon class="tab-scroll-btn" @click="scrollNext"><ArrowRight /></el-icon>
     <el-dropdown trigger="click" @command="handleCommand">
       <el-icon class="tab-more"><MoreFilled /></el-icon>
       <template #dropdown>
@@ -79,7 +83,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { ArrowLeft, ArrowRight, Close, MoreFilled } from '@element-plus/icons-vue'
+import { Close, MoreFilled } from '@element-plus/icons-vue'
 import { useTabsStore } from '../../stores/tabs'
 import { useThemeStore } from '../../stores/theme'
 import AppIcon from '../../components/AppIcon.vue'
@@ -89,8 +93,11 @@ const tabs = useTabsStore()
 const theme = useThemeStore()
 const listRef = ref<HTMLElement | null>(null)
 const context = reactive({ visible: false, left: 0, top: 0, path: '' })
+const drag = reactive({ active: false, moved: false, startX: 0, startScroll: 0 })
 
 const activate = (path: string): void => {
+  /* 拖拽滚动结束后会紧跟着一次 click，这里拦掉避免误切换标签 */
+  if (drag.moved) { drag.moved = false; return }
   tabs.setActive(path)
   emit('navigate', path)
 }
@@ -139,30 +146,63 @@ const onAuxClick = (event: MouseEvent, path: string): void => {
   close(path)
 }
 
+/* 横向滚动：滚轮（含触摸板横向deltaX） + 按住拖拽，不再需要左右按钮 */
 const onWheel = (event: WheelEvent): void => {
-  if (!theme.tabWheelable) return
+  const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
+  if (!delta) return
+  if (!theme.tabWheelable && !event.deltaX) return
   event.preventDefault()
-  listRef.value?.scrollBy({ left: event.deltaY || event.deltaX, behavior: 'smooth' })
+  listRef.value?.scrollBy({ left: delta, behavior: 'smooth' })
 }
 
-const scrollPrev = (): void => { listRef.value?.scrollBy({ left: -240, behavior: 'smooth' }) }
-const scrollNext = (): void => { listRef.value?.scrollBy({ left: 240, behavior: 'smooth' }) }
+const onListMouseDown = (event: MouseEvent): void => {
+  if (event.button !== 0 || (event.target as HTMLElement).closest('.tab-close')) return
+  drag.startX = event.clientX
+  drag.startScroll = listRef.value?.scrollLeft ?? 0
+  drag.moved = false
+  drag.active = true
+}
+
+const onDocMouseMove = (event: MouseEvent): void => {
+  if (!drag.active || !listRef.value) return
+  const delta = event.clientX - drag.startX
+  if (Math.abs(delta) > 4) drag.moved = true
+  if (drag.moved) {
+    listRef.value.scrollLeft = drag.startScroll - delta
+    event.preventDefault()
+  }
+}
+
+const onDocMouseUp = (): void => {
+  drag.active = false
+  /* click 在 mouseup 同步触发，这里延后一帧再清标记，
+     避免拖拽后紧跟着的一次正常点击被误判为拖拽尾巴 */
+  window.setTimeout(() => { drag.moved = false }, 0)
+}
 
 const hideContext = (event: MouseEvent): void => {
   if ((event.target as HTMLElement)?.closest('.tab-context')) return
   context.visible = false
 }
-onMounted(() => document.addEventListener('mousedown', hideContext))
-onBeforeUnmount(() => document.removeEventListener('mousedown', hideContext))
+onMounted(() => {
+  document.addEventListener('mousedown', hideContext)
+  document.addEventListener('mousemove', onDocMouseMove)
+  document.addEventListener('mouseup', onDocMouseUp)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('mousedown', hideContext)
+  document.removeEventListener('mousemove', onDocMouseMove)
+  document.removeEventListener('mouseup', onDocMouseUp)
+})
 </script>
 
 <style scoped>
 .global-tab {
   display: flex;
-  flex: 0 0 38px;
+  flex: 0 0 28px;
   align-items: center;
   gap: 4px;
-  height: 38px;
+  height: 28px;
   padding: 0 10px;
   background: var(--nf-bg-card);
 }
@@ -173,15 +213,18 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', hideContext))
   flex: 1;
   overflow-x: auto;
   scrollbar-width: none;
+  cursor: grab;
+  user-select: none;
 }
+.tab-list.is-dragging { cursor: grabbing; }
 .tab-list::-webkit-scrollbar { display: none; }
 .tab-item {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex: 0 0 auto;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--nf-border);
   border-radius: 4px;
   color: var(--nf-text-secondary);
@@ -195,10 +238,10 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', hideContext))
   background: var(--el-color-primary-light-9);
   color: var(--el-color-primary);
 }
-.tab-close { font-size: var(--nf-font-xs); }
-.tab-close:hover { color: var(--nf-red); }
+.tab-close { font-size: 16px; padding: 4px; border-radius: 4px; transition: background 0.15s ease, color 0.15s ease; }
+.tab-close:hover { color: var(--nf-red); background: var(--nf-overlay); }
 .tab-icon { display: inline-flex; }
-.tab-scroll-btn, .tab-more {
+.tab-more {
   flex: 0 0 auto;
   padding: 4px;
   cursor: pointer;
@@ -207,10 +250,13 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', hideContext))
 
 /* ===== 浏览器风格标签：对齐 Vben Admin tabs-chrome ===== */
 .global-tab--chrome {
+  /* 对齐 vben tabs-chrome：gap 7、相邻标签重叠 12px。
+     SVG 圆角、主体圆角、gap 三者必须同为 7px，否则会出现缺角/缝隙 */
   --tab-gap: 7px;
   --tab-overlap: 12px;
   gap: 0;
   padding-left: 10px;
+  background: var(--nf-tab-strip-bg);
 }
 .global-tab--chrome .tab-list {
   gap: 0;
@@ -233,7 +279,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', hideContext))
   z-index: 2;
   border: none;
   background: transparent;
-  color: var(--el-color-primary);
+  color: var(--nf-tab-active-text);
 }
 .global-tab--chrome .tab-item:hover:not(.active) { color: var(--nf-text-primary); }
 .tab-chrome {
@@ -242,6 +288,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', hideContext))
   align-items: center;
   width: 100%;
   height: 100%;
+  padding: 0 4px;
 }
 .tab-chrome-divider {
   position: absolute;
@@ -250,23 +297,26 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', hideContext))
   z-index: 0;
   width: 1px;
   height: 16px;
-  background: var(--nf-line-soft);
+  background: var(--nf-border);
   transform: translateY(-50%);
   transition: opacity 0.15s ease;
 }
 .global-tab--chrome .tab-item:hover:not(.active) .tab-chrome-divider,
+.global-tab--chrome .tab-item:hover:not(.active) + .tab-item .tab-chrome-divider,
 .global-tab--chrome .tab-item.active + .tab-item .tab-chrome-divider { opacity: 0; }
 .tab-chrome-bg {
   position: absolute;
   inset: 0;
   z-index: -1;
+  /* 与 vben 一致：左右各留 gap-1，SVG 角标 7px 从 -1px 起，正好贴合主体 */
   padding: 0 calc(var(--tab-gap) - 1px);
   pointer-events: none;
   transition: padding-bottom 0.15s ease;
 }
 .tab-chrome-bg-content {
   height: 100%;
-  border-radius: 7px 7px 0 0;
+  border-radius: var(--tab-gap) var(--tab-gap) 0 0;
+  /* vben 未激活标签无底色，只有激活标签整块填充 */
   background: transparent;
   transition: background 0.15s ease, margin 0.15s ease, border-radius 0.15s ease;
 }
@@ -274,8 +324,8 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', hideContext))
 .tab-chrome-bg-after {
   position: absolute;
   bottom: 0;
-  width: 7px;
-  height: 7px;
+  width: var(--tab-gap);
+  height: var(--tab-gap);
   fill: transparent;
   transition: fill 0.15s ease;
 }
@@ -292,9 +342,11 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', hideContext))
 .global-tab--chrome .tab-item:hover:not(.active) .tab-chrome-bg-content {
   margin: 0 2px;
   border-radius: 6px;
-  background: var(--nf-bg-elevated);
+  background: var(--nf-bg-hover);
 }
-.tab-chrome-extra {
+/* hover 只作用于主体圆角块，SVG 角标保持透明——与 vben 行为一致，
+   两者同时填充会多出两个色块，造成“缺一块少一块”的观感 */
+.global-tab--chrome .tab-chrome-extra {
   position: absolute;
   top: 50%;
   right: var(--tab-gap);
@@ -302,14 +354,17 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', hideContext))
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 22px;
+  height: 22px;
   transform: translateY(-50%);
 }
+.global-tab--chrome .tab-chrome-extra .tab-close { font-size: 16px; }
 .tab-chrome-main {
   position: relative;
   z-index: 2;
   display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
   align-items: center;
   height: 100%;
   margin: 0 calc(var(--tab-gap) * 2);
@@ -317,6 +372,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', hideContext))
   border-radius: 5px 5px 0 0;
   overflow: hidden;
 }
+.global-tab--chrome .tab-item.active .tab-close { color: var(--nf-text-primary); }
 .tab-chrome-main .tab-icon { margin-right: 5px; }
 .tab-chrome-main .tab-title {
   font-size: var(--nf-font-base);

@@ -562,6 +562,7 @@ SELECT u.id, r.id FROM users u JOIN sys_role r ON r.role_code = u.role;
 INSERT IGNORE INTO sys_menu
   (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sort_no, cache_flag)
 VALUES
+  ('workbench', '', 'MENU', '工作台', '/console/workbench', 'WorkbenchPage', 'chart', '', 10, 0),
   ('system-root', '', 'DIR', '系统管理', '/console/system', '', 'gear', '', 100, 0),
   ('system-user', 'system-root', 'MENU', '用户管理', '/console/system/user', 'SystemPlaceholder', 'user', 'system:user:list', 110, 0),
   ('system-role', 'system-root', 'MENU', '角色管理', '/console/system/role', 'SystemPlaceholder', 'shield', 'system:role:list', 120, 0),
@@ -588,6 +589,11 @@ INSERT IGNORE INTO sys_role_menu (role_id, menu_id)
 SELECT r.id, m.id FROM sys_role r
 JOIN sys_menu m ON m.status = 1 AND m.menu_type IN ('DIR','MENU')
 WHERE r.role_code = 'admin';
+
+-- 工作台对所有角色开放：不依赖角色授权，登录后即可落到首页
+INSERT IGNORE INTO sys_role_menu (role_id, menu_id)
+SELECT r.id, m.id FROM sys_role r
+JOIN sys_menu m ON m.menu_code = 'workbench' AND m.status = 1;
 
 INSERT IGNORE INTO sys_config (config_key, config_value, config_group, value_type, cache_flag, remark)
 VALUES ('permission_version', '1', 'system', 'string', 0, '权限缓存版本号：菜单/角色变更后递增');

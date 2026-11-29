@@ -7,7 +7,11 @@
   --el-color-primary-dark-2: #ba0711;
   --el-border-radius-base: 8px;
   --el-font-size-base: var(--nf-font-base);
-  --nf-tab-active-bg: var(--el-color-primary-light-9);
+  /* 浏览器风格标签：条带底色 / 激活底色，跟着主题切换。
+     未激活标签按 vben tabs-chrome 保持透明，仅靠分隔线区分 */
+  --nf-tab-strip-bg: #181818;
+  --nf-tab-active-bg: #2a2a30;
+  --nf-tab-active-text: var(--el-text-color-primary);
   /* 表格线条收敛：只保留极弱的横向分隔，取消纵向网格 */
   --el-table-border-color: var(--nf-line-soft);
   --el-table-border-color-dark: var(--nf-line-soft);
@@ -27,7 +31,9 @@ html[data-theme='dark'] {
   --el-fill-color-blank: #181818;
   --el-fill-color-light: #1f1f23;
   --el-fill-color: #1f1f23;
-  --nf-tab-active-bg: var(--nf-bg-elevated);
+  --nf-tab-strip-bg: #181818;
+  --nf-tab-active-bg: #2a2a30;
+  --nf-tab-active-text: var(--el-text-color-primary);
 }
 
 html[data-theme='light'] {
@@ -43,6 +49,9 @@ html[data-theme='light'] {
   --el-fill-color-blank: #ffffff;
   --el-fill-color-light: #f4f4f6;
   --el-fill-color: #f4f4f6;
+  --nf-tab-strip-bg: #f1f1f4;
+  --nf-tab-active-bg: color-mix(in srgb, var(--el-color-primary) 15%, transparent);
+  --nf-tab-active-text: var(--el-color-primary);
 }
 
 .console-shell {
@@ -117,7 +126,21 @@ html[data-theme='light'] {
 .app-menu--horizontal .el-menu-item,
 .app-menu--horizontal .el-sub-menu__title { height: var(--nf-header-height); line-height: var(--nf-header-height); }
 .app-menu--primary.app-menu--vertical .el-menu-item { padding: 0 !important; justify-content: center; }
-.console-aside--secondary .el-menu-item { height: 42px; line-height: 42px; }
+/* 左侧菜单项压到 40px（Element 默认 56px），含分组标题与主/次级菜单 */
+.app-menu--vertical .el-menu-item,
+.app-menu--vertical .el-sub-menu__title { height: 40px; line-height: 40px; }
+.console-aside--secondary .el-menu-item { height: 40px; line-height: 40px; }
+.app-menu--vertical:not(.app-menu--primary) .app-menu-icon { margin-right: 8px; }
+/* 暗色下 Element 默认 hover 会用淡主色底（light-9），导致白字落在浅粉底上不可读 */
+html[data-theme='dark'] .el-menu-item:hover,
+html[data-theme='dark'] .el-sub-menu__title:hover {
+  background-color: var(--nf-bg-hover) !important;
+  color: var(--el-text-color-primary) !important;
+}
+html[data-theme='dark'] .el-menu-item:hover .app-menu-icon,
+html[data-theme='dark'] .el-sub-menu__title:hover .app-menu-icon {
+  color: var(--el-text-color-primary) !important;
+}
 .console-header--horizontal { padding: 0 20px; }
 .console-header--horizontal .el-menu--horizontal > .el-menu-item,
 .console-header--horizontal .el-menu--horizontal > .el-sub-menu .el-sub-menu__title {
@@ -157,4 +180,4 @@ html.compact {
 }
 html.compact .console-main { padding: 0; }
 html.compact .console-page { padding: 0; }
-html.compact .global-tab { height: 32px; flex-basis: 32px; }
+html.compact .global-tab { height: 28px; flex-basis: 28px; }

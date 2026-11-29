@@ -558,9 +558,9 @@ def main():
     ensure_ffmpeg(args)
 
     step(7, "创建运行目录")
-    for folder in (BACKEND / "uploads", BACKEND / "thumbs"):
+    for folder in (BACKEND / "video" / "uploads", BACKEND / "video" / "thumbs"):
         folder.mkdir(parents=True, exist_ok=True)
-    ok("backend/uploads 与 backend/thumbs 已就绪")
+    ok("backend/video/uploads 与 backend/video/thumbs 已就绪")
 
     step(8, "冒烟验收（进程内，不启动服务）")
     if args.no_verify:
