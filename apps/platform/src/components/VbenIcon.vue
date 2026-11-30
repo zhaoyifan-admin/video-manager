@@ -97,6 +97,45 @@ const icons: Record<string, Shape[]> = {
     { tag: 'circle', attrs: { cx: 9, cy: 7, r: 4 } },
     { tag: 'path', attrs: { d: 'M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75' } },
   ],
+  /* 标签页右键菜单：线性图标，与参考设计一致 */
+  xmark: [
+    { tag: 'path', attrs: { d: 'M18 6 6 18M6 6l12 12' } },
+  ],
+  pin: [
+    { tag: 'path', attrs: { d: 'M12 17v5' } },
+    { tag: 'path', attrs: { d: 'M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1v3.76Z' } },
+  ],
+  maximize: [
+    { tag: 'path', attrs: { d: 'M8 3H5a2 2 0 0 0-2 2v3' } },
+    { tag: 'path', attrs: { d: 'M16 3h3a2 2 0 0 1 2 2v3' } },
+    { tag: 'path', attrs: { d: 'M21 16v3a2 2 0 0 1-2 2h-3' } },
+    { tag: 'path', attrs: { d: 'M3 16v3a2 2 0 0 0 2 2h3' } },
+  ],
+  external: [
+    { tag: 'path', attrs: { d: 'M15 3h6v6' } },
+    { tag: 'path', attrs: { d: 'M10 14 21 3' } },
+    { tag: 'path', attrs: { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' } },
+  ],
+  'close-left': [
+    { tag: 'path', attrs: { d: 'M20 12H9' } },
+    { tag: 'path', attrs: { d: 'm14 6-6 6 6 6' } },
+    { tag: 'path', attrs: { d: 'M4 4v16' } },
+  ],
+  'close-right': [
+    { tag: 'path', attrs: { d: 'M4 12h11' } },
+    { tag: 'path', attrs: { d: 'm10 6 6 6-6 6' } },
+    { tag: 'path', attrs: { d: 'M20 4v16' } },
+  ],
+  'close-others': [
+    { tag: 'path', attrs: { d: 'm8 6-4 6 4 6' } },
+    { tag: 'path', attrs: { d: 'm16 6 4 6-4 6' } },
+    { tag: 'path', attrs: { d: 'M12 4v16' } },
+  ],
+  'close-all': [
+    { tag: 'path', attrs: { d: 'm8 7-5 5 5 5' } },
+    { tag: 'path', attrs: { d: 'm16 7 5 5-5 5' } },
+    { tag: 'path', attrs: { d: 'M3 12h18' } },
+  ],
 }
 
 const props = withDefaults(defineProps<{ name: string; size?: number | string; color?: string }>(), { size: 16 })

@@ -7,11 +7,6 @@
   --el-color-primary-dark-2: #ba0711;
   --el-border-radius-base: 8px;
   --el-font-size-base: var(--nf-font-base);
-  /* 浏览器风格标签：条带底色 / 激活底色，跟着主题切换。
-     未激活标签按 vben tabs-chrome 保持透明，仅靠分隔线区分 */
-  --nf-tab-strip-bg: #181818;
-  --nf-tab-active-bg: #2a2a30;
-  --nf-tab-active-text: var(--el-text-color-primary);
   /* 表格线条收敛：只保留极弱的横向分隔，取消纵向网格 */
   --el-table-border-color: var(--nf-line-soft);
   --el-table-border-color-dark: var(--nf-line-soft);
@@ -71,7 +66,7 @@ html[data-theme='light'] {
 .console-main {
   background: var(--nf-bg-page);
   padding: 5px;
-  overflow: auto;
+  overflow: hidden;
 }
 
 /* 管理端业务页统一容器：替换原 Tailwind p-1，尺寸撑满 console-main 内容区 */
@@ -79,16 +74,22 @@ html[data-theme='light'] {
   width: 100%;
   height: 100%;
   padding: 4px;
+  overflow: auto;
 }
 
 /* ===== 减少页面内不必要的线条：用背景与间距建立层级，而不是边框 ===== */
 .console-shell .console-aside,
-.console-shell .console-header,
-.console-shell .console-subheader,
-.console-shell .global-tab,
-.console-shell .console-footer,
-.console-shell .console-noheader-tools {
+.console-shell .console-footer {
   border-color: transparent !important;
+}
+
+/* 顶栏保留下边界线：划分「顶栏 / 标签 / 内容」三个区域。
+   颜色用 --nf-boundary-line（比 --nf-border 更浅淡），避免线条过重。
+   位于透明规则之后，同特异性下后者生效；!important 覆盖 Element Plus 默认描边。 */
+.console-shell .console-header,
+.console-shell .console-noheader-tools,
+.console-shell .console-subheader{
+  border-bottom: 1px dashed var(--nf-boundary-line) !important;
 }
 
 /* tvue 面板：保留卡片底色与圆角，去掉描边和投影 */
@@ -130,7 +131,26 @@ html[data-theme='light'] {
 .app-menu--vertical .el-menu-item,
 .app-menu--vertical .el-sub-menu__title { height: 40px; line-height: 40px; }
 .console-aside--secondary .el-menu-item { height: 40px; line-height: 40px; }
-.app-menu--vertical:not(.app-menu--primary) .app-menu-icon { margin-right: 8px; }
+/* 折叠侧栏时子菜单渲染为 body 下的 .el-menu--popup，不在 .app-menu--vertical 内，
+   需单独把默认 56px 压到与主菜单一致的 40px，并统一图标占位宽度。 */
+.el-menu--popup .el-menu-item,
+.el-menu--popup .el-sub-menu__title { height: 40px; line-height: 40px; }
+.el-menu--popup .app-menu-icon {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  margin-right: 8px;
+}
+/* 统一菜单图标占位宽度：el-icon 默认 24px、VbenIcon 为 16px，
+   不固定会让两类图标的文字起始位置相差 8px，造成菜单项不对齐。 */
+.app-menu--vertical:not(.app-menu--primary) .app-menu-icon {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  margin-right: 8px;
+}
 /* 暗色下 Element 默认 hover 会用淡主色底（light-9），导致白字落在浅粉底上不可读 */
 html[data-theme='dark'] .el-menu-item:hover,
 html[data-theme='dark'] .el-sub-menu__title:hover {
@@ -181,3 +201,56 @@ html.compact {
 html.compact .console-main { padding: 0; }
 html.compact .console-page { padding: 0; }
 html.compact .global-tab { height: 28px; flex-basis: 28px; }
+/* 紧凑条带仅 28px：标签撑满内容区（扣除上下 padding 与下边界线），避免溢出 */
+html.compact .global-tab .tab-item { height: 100%; }
+
+/* ===== 暗色模式切换：从触发点扩散的圆形揭示动画 =====
+   View Transitions 捕获旧页面为静态快照，新页面用 clip-path 圆形从按钮位置扩张覆盖，
+   形成「新主题像水波一样铺开」的效果；坐标与半径由 theme.toggleWithReveal 写入 root。 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+/* 旧主题快照留在底层，不做动画 */
+::view-transition-old(root) {
+  z-index: 1;
+}
+/* 新主题从点击点圆形扩张覆盖旧主题 */
+::view-transition-new(root) {
+  z-index: 2;
+  animation: nf-theme-reveal 620ms cubic-bezier(0.25, 1, 0.3, 1) both;
+}
+@keyframes nf-theme-reveal {
+  from {
+    clip-path: circle(0px at var(--nf-reveal-x, 50%) var(--nf-reveal-y, 50%));
+  }
+  to {
+    clip-path: circle(var(--nf-reveal-radius, 150vmax) at var(--nf-reveal-x, 50%) var(--nf-reveal-y, 50%));
+  }
+}
+/* 动画期间锁定滚动条，避免快照与实际布局尺寸不一致产生接缝 */
+html.theme-revealing,
+html.theme-revealing body {
+  overflow: hidden;
+}
+
+/* 降级方案：不支持 View Transitions 时的全屏淡入淡出遮罩 */
+.nf-theme-fallback {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  background: var(--nf-bg-page);
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.nf-theme-fallback.is-active {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) { animation: none; }
+  .nf-theme-fallback { transition: none; }
+}

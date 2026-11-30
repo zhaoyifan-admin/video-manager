@@ -15,7 +15,7 @@ bp = Blueprint("system_menus", __name__)
 
 # 与 apps/platform/src/router/dynamic.ts 的 componentMap 保持一致。
 COMPONENT_WHITELIST = {
-    "", "SystemPlaceholder", "UserManagePage", "RoleManagePage", "MenuManagePage",
+    "", "WorkbenchPage", "SystemPlaceholder", "UserManagePage", "RoleManagePage", "MenuManagePage",
     "DeptManagePage", "PostManagePage", "DictManagePage", "ConfigManagePage",
     "NoticeManagePage", "NoticeCenterPage",
     "OperationLogPage", "LoginLogPage", "ExceptionLogPage",

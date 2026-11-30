@@ -298,6 +298,45 @@ export const useThemeStore = defineStore('theme', {
       this.apply(next)
     },
 
+    /** 带圆形揭示动画的主题切换：从触发点扩散，优先 View Transitions，降级为淡入淡出 */
+    toggleWithReveal(x: number, y: number): void {
+      const next: ThemeMode = this.isLight ? 'dark' : 'light'
+      const root = document.documentElement
+      const radius = Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y),
+      ) + 4
+      root.style.setProperty('--nf-reveal-x', `${x}px`)
+      root.style.setProperty('--nf-reveal-y', `${y}px`)
+      root.style.setProperty('--nf-reveal-radius', `${radius}px`)
+
+      // 尊重系统「减少动态效果」：直接切换，不做任何动画
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        this.apply(next)
+        return
+      }
+
+      const doc = document as Document & {
+        startViewTransition?: (cb: () => void) => { finished: Promise<void> }
+      }
+      if (typeof doc.startViewTransition === 'function') {
+        root.classList.add('theme-revealing')
+        doc.startViewTransition(() => { this.apply(next) })
+          .finished.finally(() => root.classList.remove('theme-revealing'))
+        return
+      }
+
+      // 降级：不支持 View Transitions 时用全屏淡入淡出覆盖层
+      const overlay = document.createElement('div')
+      overlay.className = 'nf-theme-fallback'
+      document.body.appendChild(overlay)
+      window.requestAnimationFrame(() => {
+        overlay.classList.add('is-active')
+        this.apply(next)
+        window.setTimeout(() => overlay.remove(), 420)
+      })
+    },
+
     setLayoutMode(mode: LayoutMode): void {
       this.setPreference('layoutMode', mode)
     },

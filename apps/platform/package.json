@@ -16,7 +16,7 @@
     "@video-manager/shared": "workspace:*",
     "@vue/compiler-sfc": "^3.5.46",
     "@vue/devtools-api": "^8.2.1",
-    "@zhaoyifannan/tvue": "3.9.11-beta.2",
+    "@zhaoyifannan/tvue": "3.9.11-beta.3",
     "axios": "^1.21.1",
     "element-plus": "^2.14.8",
     "pinia": "^4.1.0",

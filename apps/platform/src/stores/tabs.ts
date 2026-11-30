@@ -22,6 +22,8 @@ export const useTabsStore = defineStore('tabs', {
     activePath: '',
     homePath: '',
     suppressed: [] as string[],
+    /** 标签最大化：会话态，刻意不写入本地存储，刷新后自动还原布局 */
+    maximized: false,
   }),
 
   getters: {
@@ -79,9 +81,39 @@ export const useTabsStore = defineStore('tabs', {
       this.persist()
     },
 
+    /** 固定/取消固定标签：固定标签不可关闭，首页标签不允许取消固定 */
+    toggleFixed(path: string): void {
+      const tab = this.tabs.find(item => item.path === path)
+      if (!tab || path === this.homePath) return
+      tab.fixed = !tab.fixed
+      this.persist()
+    },
+
+    /** 切换标签最大化（隐藏侧边栏与顶栏，仅保留标签栏与内容区） */
+    toggleMaximize(): void {
+      this.maximized = !this.maximized
+    },
+
     /** 关闭标签后屏蔽旧路径，直到导航到新路由后再释放，避免 watcher 补回 */
     suppress(path: string): void {
       if (path && !this.suppressed.includes(path)) this.suppressed.push(path)
+    },
+
+    /** 批量关闭时一次屏蔽多个路径，避免路由 watcher 把已关闭标签补回 */
+    suppressMany(paths: string[]): void {
+      for (const path of paths) this.suppress(path)
+    },
+
+    /** 被屏蔽路径在短时间内释放；返回是否因激活页被关闭而需要导航 */
+    finishBatchClose(removed: string[], keepPath: string): string | null {
+      this.suppressMany(removed)
+      this.persist()
+      window.setTimeout(() => {
+        for (const path of removed) this.release(path)
+      }, 1000)
+      if (this.tabs.some(item => item.path === this.activePath)) return null
+      this.activePath = keepPath
+      return keepPath
     },
 
     release(path: string): void {
@@ -132,38 +164,56 @@ export const useTabsStore = defineStore('tabs', {
       return this.activePath
     },
 
-    closeOthers(path: string): void {
-      this.tabs = this.tabs.filter(item => item.fixed || item.path === path)
-      if (!this.tabs.some(item => item.path === this.activePath)) this.activePath = path
-      this.persist()
+    /** 关闭其它标签：保留指定标签与固定标签；返回需要导航的路径（无则 null） */
+    closeOthers(path: string): string | null {
+      const kept = this.tabs.filter(item => item.fixed || item.path === path)
+      if (kept.length === this.tabs.length) return null
+      const removed = this.tabs.filter(item => !item.fixed && item.path !== path).map(item => item.path)
+      this.tabs = kept
+      return this.finishBatchClose(removed, path)
     },
 
-    closeLeft(path: string): void {
+    /** 关闭左侧标签；返回需要导航的路径（无则 null） */
+    closeLeft(path: string): string | null {
       const index = this.tabs.findIndex(item => item.path === path)
-      if (index < 0) return
+      if (index <= 0) return null
+      const removed = this.tabs.filter((item, i) => !item.fixed && i < index).map(item => item.path)
+      if (!removed.length) return null
       this.tabs = this.tabs.filter((item, i) => item.fixed || i >= index)
-      if (!this.tabs.some(item => item.path === this.activePath)) this.activePath = path
-      this.persist()
+      return this.finishBatchClose(removed, path)
     },
 
-    closeRight(path: string): void {
+    /** 关闭右侧标签；返回需要导航的路径（无则 null） */
+    closeRight(path: string): string | null {
       const index = this.tabs.findIndex(item => item.path === path)
-      if (index < 0) return
+      if (index < 0 || index >= this.tabs.length - 1) return null
+      const removed = this.tabs.filter((item, i) => !item.fixed && i > index).map(item => item.path)
+      if (!removed.length) return null
       this.tabs = this.tabs.filter((item, i) => item.fixed || i <= index)
-      if (!this.tabs.some(item => item.path === this.activePath)) this.activePath = path
-      this.persist()
+      return this.finishBatchClose(removed, path)
     },
 
-    closeAll(): void {
-      this.tabs = this.tabs.filter(item => item.fixed)
-      this.activePath = this.tabs[0]?.path || this.homePath
+    /** 关闭全部标签（含固定标签）：清空后导航到首页，并屏蔽首页路径，
+     *  避免路由 watcher 立即把首页补回导致「关不干净」。 */
+    closeAll(): string | null {
+      if (!this.tabs.length) return null
+      const removed = this.tabs.map(item => item.path)
+      this.suppressMany(removed)
+      this.tabs = []
+      const target = this.homePath || removed[0]
+      this.activePath = target
       this.persist()
+      window.setTimeout(() => {
+        for (const path of removed) this.release(path)
+      }, 1000)
+      return target
     },
 
     reset(): void {
       this.tabs = []
       this.activePath = ''
       this.homePath = ''
+      this.maximized = false
       this.clearPersisted()
     },
   },

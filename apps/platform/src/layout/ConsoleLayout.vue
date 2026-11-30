@@ -1,6 +1,6 @@
 <template>
   <!-- 左侧导航 / 左侧混合 -->
-  <el-container v-if="!theme.isHorizontalLayout" class="console-shell" style="height: 100vh">
+  <el-container v-if="!theme.isHorizontalLayout" :class="['console-shell', { 'is-maximized': tabs.maximized }]" style="height: 100vh">
     <el-aside :width="asideWidth" class="console-aside flex flex-col">
       <div class="aside-logo" :class="{ 'aside-logo--compact': compactAside }">
         <AppLogo :compact="compactAside" @click="goHome" />
@@ -76,7 +76,7 @@
   </el-container>
 
   <!-- 顶部导航 / 顶部混合 -->
-  <el-container v-else class="console-shell" direction="vertical" style="height: 100vh; overflow: hidden">
+  <el-container v-else :class="['console-shell', { 'is-maximized': tabs.maximized }]" direction="vertical" style="height: 100vh; overflow: hidden">
     <el-header class="console-header console-header--horizontal flex items-center">
       <div
         class="horizontal-logo"
@@ -378,6 +378,12 @@ onMounted(() => {
 .horizontal-logo { flex: 0 0 auto; height: 100%; display: flex; align-items: center; margin-left: -20px; padding-left: 20px; }
 .horizontal-menu { flex: 1; min-width: 0; height: 100%; border-bottom: none; }
 .console-subheader { height: var(--nf-subheader-height); padding: 0 16px; background: var(--nf-bg-card); }
+/* 标签最大化：隐藏侧边栏与顶栏/面包屑，仅保留标签栏（供右键还原）与内容区。
+   两套布局结构不同，统一用后代选择器覆盖，避免逐分支判断。 */
+.console-shell.is-maximized .console-aside,
+.console-shell.is-maximized .console-header,
+.console-shell.is-maximized .console-noheader-tools,
+.console-shell.is-maximized .console-subheader { display: none !important; }
 .console-footer { height: 36px; display: flex; align-items: center; justify-content: center; color: var(--nf-text-muted); font-size: var(--nf-font-xs); }
 .console-noheader-tools { flex: 0 0 36px; height: 36px; padding: 0 16px; background: var(--nf-bg-elevated); }
 .route-progress {

@@ -42,8 +42,8 @@ importers:
         specifier: ^8.2.1
         version: 8.2.1
       '@zhaoyifannan/tvue':
-        specifier: 3.9.11-beta.2
-        version: 3.9.11-beta.2(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))
+        specifier: 3.9.11-beta.3
+        version: 3.9.11-beta.3(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))
       axios:
         specifier: ^1.21.1
         version: 1.21.1
@@ -551,8 +551,8 @@ packages:
     peerDependencies:
       vue: ^3.5.0
 
-  '@zhaoyifannan/tvue@3.9.11-beta.2':
-    resolution: {integrity: sha512-ZK8UWGa06QO6QENjr3gGUtfjAImYzCOPXWd8fnCgjr1fuLCKmWYbBcdnjAaB1oLeEXliKHNCqTVoKTfKnt+KCA==}
+  '@zhaoyifannan/tvue@3.9.11-beta.3':
+    resolution: {integrity: sha512-NAIP0LOLplPtFLUvY5APKEyQgoDyfSOra7jTUlC8wmjqsbtYKZEoN/Iy5vQcnKLHe20gMkHtPjQOnU46sFeXbg==}
     peerDependencies:
       '@element-plus/icons-vue': '>=2.0.0'
       element-plus: '>=2.2.0'
@@ -1483,7 +1483,7 @@ snapshots:
     dependencies:
       vue: 3.5.46(typescript@5.9.3)
 
-  '@zhaoyifannan/tvue@3.9.11-beta.2(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))':
+  '@zhaoyifannan/tvue@3.9.11-beta.3(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))':
     dependencies:
       '@element-plus/icons-vue': 2.3.2(vue@3.5.46(typescript@5.9.3))
       async-validator: 4.2.5
