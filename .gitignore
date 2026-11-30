@@ -18,6 +18,7 @@ backend/video/bin/
 # ---------- Node / 前端 ----------
 node_modules/
 dist/
+docs/
 .turbo/
 *.timestamp-*.mjs
 
