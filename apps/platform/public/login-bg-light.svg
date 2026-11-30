@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.55" stop-color="#f7f7f9"/>
+      <stop offset="1" stop-color="#ececf1"/>
+    </linearGradient>
+    <radialGradient id="glowRed">
+      <stop offset="0" stop-color="#e50914" stop-opacity="0.11"/>
+      <stop offset="0.55" stop-color="#e50914" stop-opacity="0.04"/>
+      <stop offset="1" stop-color="#e50914" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowCool">
+      <stop offset="0" stop-color="#6d7ce0" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#6d7ce0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="streak" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e50914" stop-opacity="0"/>
+      <stop offset="0.45" stop-color="#e50914" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#e50914" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="streakSoft" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#17171c" stop-opacity="0"/>
+      <stop offset="0.5" stop-color="#17171c" stop-opacity="0.07"/>
+      <stop offset="1" stop-color="#17171c" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="grid" width="64" height="64" patternUnits="userSpaceOnUse">
+      <path d="M64 0H0V64" fill="none" stroke="#17171c" stroke-opacity="0.045" stroke-width="1"/>
+    </pattern>
+    <pattern id="perforation" width="48" height="24" patternUnits="userSpaceOnUse">
+      <rect x="16" y="8" width="16" height="8" rx="2" fill="#17171c" fill-opacity="0.06"/>
+    </pattern>
+    <radialGradient id="vignette" cx="0.42" cy="0.48" r="0.78">
+      <stop offset="0.45" stop-color="#17171c" stop-opacity="0"/>
+      <stop offset="1" stop-color="#17171c" stop-opacity="0.07"/>
+    </radialGradient>
+    <filter id="softBlur" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="70"/>
+    </filter>
+  </defs>
+
+  <rect width="1600" height="1000" fill="url(#base)"/>
+
+  <g filter="url(#softBlur)">
+    <ellipse cx="380" cy="520" rx="430" ry="380" fill="url(#glowRed)"/>
+    <ellipse cx="1290" cy="760" rx="420" ry="330" fill="url(#glowCool)"/>
+  </g>
+
+  <rect width="1600" height="1000" fill="url(#grid)"/>
+
+  <!-- 镜头/信号同心环：给整页一个视觉焦点 -->
+  <g fill="none" stroke="#17171c" stroke-opacity="0.045">
+    <circle cx="360" cy="500" r="180"/>
+    <circle cx="360" cy="500" r="300"/>
+    <circle cx="360" cy="500" r="430"/>
+    <circle cx="360" cy="500" r="570"/>
+  </g>
+  <path d="M180 500 A180 180 0 0 1 540 500" fill="none" stroke="#e50914" stroke-opacity="0.22" stroke-width="2"/>
+
+  <!-- 右侧叠层屏幕：制造纵深 -->
+  <g>
+    <path d="M980 -120 L1740 -120 L1460 1120 L700 1120 Z" fill="#17171c" fill-opacity="0.018"/>
+    <path d="M1080 -120 L1840 -120 L1560 1120 L800 1120 Z" fill="#17171c" fill-opacity="0.012"/>
+    <rect x="1080" y="210" width="430" height="600" rx="26" fill="none" stroke="#17171c" stroke-opacity="0.045"/>
+  </g>
+
+  <!-- 胶片齿孔：上下边缘的影院语言 -->
+  <rect width="1600" height="24" fill="url(#perforation)"/>
+  <rect y="976" width="1600" height="24" fill="url(#perforation)"/>
+
+  <g fill="none" stroke-linecap="round">
+    <path d="M-120 720 C 260 610, 610 660, 960 400 S 1510 150, 1760 230" stroke="url(#streak)" stroke-width="2.5" opacity="0.65"/>
+    <path d="M-80 820 C 320 720, 700 760, 1030 500 S 1520 260, 1740 320" stroke="url(#streakSoft)" stroke-width="1.2" opacity="0.5"/>
+    <path d="M180 1080 C 420 840, 760 820, 1090 600 S 1480 430, 1660 470" stroke="url(#streak)" stroke-width="1.5" opacity="0.32"/>
+  </g>
+
+  <g fill="#17171c" opacity="0.14">
+    <circle cx="220" cy="190" r="1.4"/>
+    <circle cx="470" cy="120" r="1"/>
+    <circle cx="780" cy="250" r="1.2"/>
+    <circle cx="1080" cy="140" r="1"/>
+    <circle cx="1370" cy="230" r="1.5"/>
+    <circle cx="1500" cy="520" r="1"/>
+    <circle cx="920" cy="860" r="1.2"/>
+    <circle cx="540" cy="910" r="1"/>
+  </g>
+
+  <rect width="1600" height="1000" fill="url(#vignette)"/>
+</svg>

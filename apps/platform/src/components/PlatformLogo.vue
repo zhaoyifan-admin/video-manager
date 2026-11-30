@@ -1,34 +1,20 @@
 <template>
   <svg
-    class="platform-logo"
+    class="block shrink-0"
     :width="size"
     :height="size"
-    viewBox="0 0 64 64"
-    fill="none"
-    aria-hidden="true"
+    viewBox="0 0 120 120"
+    role="img"
+    aria-label="平台 Logo"
   >
-    <!-- 中台标识：方框代表统一底座，贯穿的竖轴代表中台枢纽 -->
-    <rect
-      x="12"
-      y="20"
-      width="40"
-      height="24"
-      rx="6"
-      stroke="currentColor"
-      stroke-width="6"
-    />
-    <rect x="29" y="8" width="6" height="48" rx="3" fill="currentColor" />
+    <!-- 按 tvue 官方 logo-icon.svg 还原：三块圆角方块 + 旋转的 Vue 绿块 -->
+    <rect x="24" y="22" width="36" height="36" rx="9" fill="#409eff" />
+    <rect x="60" y="22" width="36" height="36" rx="9" fill="#409eff" />
+    <rect x="42" y="58" width="36" height="36" rx="9" fill="#79bbff" />
+    <rect x="82" y="72" width="26" height="26" rx="8" fill="#42b883" transform="rotate(14 95 85)" />
   </svg>
 </template>
 
 <script setup lang="ts">
 withDefaults(defineProps<{ size?: number | string }>(), { size: 24 })
 </script>
-
-<style scoped>
-.platform-logo {
-  display: block;
-  flex: 0 0 auto;
-  color: var(--el-color-primary);
-}
-</style>

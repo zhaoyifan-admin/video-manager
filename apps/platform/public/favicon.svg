@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img">
+  <title>Platform logo icon</title>
+  <rect x="24" y="22" width="36" height="36" rx="9" fill="#409eff"/>
+  <rect x="60" y="22" width="36" height="36" rx="9" fill="#409eff"/>
+  <rect x="42" y="58" width="36" height="36" rx="9" fill="#79bbff"/>
+  <rect x="82" y="72" width="26" height="26" rx="8" fill="#42b883" transform="rotate(14 95 85)"/>
+</svg>

@@ -1,6 +1,6 @@
 <template>
   <div class="app-logo" :class="{ 'app-logo--compact': compact }" @click="emit('click')">
-    <PlatformLogo :size="compact ? 22 : 24" />
+    <PlatformLogo :size="compact ? 26 : 28" />
     <span v-if="!compact" class="logo-text">{{ t("管理平台") }}</span>
   </div>
 </template>
