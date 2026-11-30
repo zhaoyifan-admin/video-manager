@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/locales'
 import { ICONS } from '../composables/icons'
 import FaIcon from '../ui/FaIcon.vue'
 import NfModal from '../ui/NfModal.vue'
@@ -72,7 +73,7 @@ const toggle = async (row) => {
 
 const createAndAdd = async () => {
   const name = newName.value.trim()
-  if (!name) return showToast.error('请输入片单名称')
+  if (!name) return showToast.error(t("请输入片单名称"))
   creating.value = true
   try {
     const data = await createPlaylist(name)
@@ -93,7 +94,7 @@ const createAndAdd = async () => {
 <template>
   <NfModal
     :model-value="modelValue"
-    title="加入片单"
+    :title="t('加入片单')"
     width="460px"
     @update:model-value="emit('update:modelValue', $event)"
   >
@@ -102,24 +103,21 @@ const createAndAdd = async () => {
       <input
         v-model="newName"
         class="nf-input flex-1"
-        placeholder="新建片单名称，回车或点按钮"
+        :placeholder="t('新建片单名称，回车或点按钮')"
         maxlength="50"
         @keyup.enter="createAndAdd"
       />
       <button class="nf-btn red" :disabled="creating" @click="createAndAdd">
-        <FaIcon :icon="ICONS.playlistAdd" :fixed="false" />新建并加入
-      </button>
+        <FaIcon :icon="ICONS.playlistAdd" :fixed="false" />{{ t("新建并加入") }}</button>
     </div>
 
-    <div class="mb-2 text-[12.5px] text-nf-muted">我的片单</div>
+    <div class="mb-2 text-[12.5px] text-nf-muted">{{ t("我的片单") }}</div>
 
     <div v-if="loading" class="flex h-[120px] items-center justify-center">
       <div class="h-7 w-7 animate-spin rounded-full border-[3px] border-white/15 border-t-nf-red"></div>
     </div>
 
-    <div v-else-if="!items.length" class="py-8 text-center text-[13px] text-nf-muted">
-      还没有片单，用上方输入框创建第一个吧
-    </div>
+    <div v-else-if="!items.length" class="py-8 text-center text-[13px] text-nf-muted">{{ t("还没有片单，用上方输入框创建第一个吧") }}</div>
 
     <ul v-else class="flex max-h-[320px] flex-col gap-1.5 overflow-y-auto pr-1">
       <li

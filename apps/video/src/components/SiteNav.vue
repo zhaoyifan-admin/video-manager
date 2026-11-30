@@ -1,15 +1,23 @@
 <script setup lang="ts">
+import { t } from '@/locales'
 import { ref, computed, watch, onMounted, onBeforeUnmount, type PropType } from 'vue'
 import { useRouter } from 'vue-router'
 import FaIcon from '../ui/FaIcon.vue'
 import { ICONS } from '../composables/icons'
 import { useTheme } from '../composables/useTheme'
+import { useLocaleStore } from '../stores/locale'
 import brandLogo from '../assets/logo.png'
 import { avatarUrl } from '../api'
 import type { TypeItem } from '../types'
 
 const router = useRouter()
 const { isLight, toggleTheme } = useTheme()
+const locale = useLocaleStore()
+const toggleLocale = () => {
+  const index = locale.options.findIndex((item) => item.code === locale.locale)
+  const next = locale.options[(index + 1) % locale.options.length] || locale.options[0]
+  if (next) locale.setLocale(next.code)
+}
 
 const props = defineProps({
   types: { type: Array as PropType<TypeItem[]>, default: () => [] },
@@ -114,13 +122,11 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
       <img
         class="w-[30px] h-[30px] rounded-lg shrink-0 shadow-[0_0_0_1px_var(--nf-overlay-soft)]"
         :src="brandLogo"
-        alt="影库"
+        :alt="t('影库')"
       />
       <span
         class="text-[26px] font-extrabold tracking-[4px] text-nf-red select-none [text-shadow:0_0_18px_rgba(229,9,20,0.45)]"
-      >
-        影库
-      </span>
+      >{{ t("影库") }}</span>
       <span class="hidden text-[10px] font-semibold tracking-[4px] text-nf-muted select-none max-[900px]:inline">
         VIDEO&nbsp;FACTORY
       </span>
@@ -129,7 +135,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
     <!-- 移动端汉堡：窄屏才显示，点击展开抽屉（桌面端隐藏） -->
     <button
       class="nf-btn ghost px-3 min-[901px]:hidden"
-      title="菜单"
+      :title="t('菜单')"
       @click.stop="toggleMenu"
     >
       <FaIcon :icon="ICONS.menu" :fixed="false" />
@@ -138,14 +144,12 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
     <nav
       class="flex-1 min-w-0 flex items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden] max-[900px]:hidden"
     >
-      <a :class="catClass(activeTypeId === 0 && !favActive && !wantActive, false)" @click="emit('select-type', 0)">首页</a>
+      <a :class="catClass(activeTypeId === 0 && !favActive && !wantActive, false)" @click="emit('select-type', 0)">{{ t("首页") }}</a>
       <!-- 「我的收藏」紧跟首页：频道较多时分类区横向滚动，个人入口始终在可视起点 -->
       <a :class="catClass(favActive, true)" @click="emit('toggle-fav')">
-        <FaIcon :icon="ICONS.favorites" :fixed="false" class="mr-1 text-[12px]" />我的收藏
-      </a>
+        <FaIcon :icon="ICONS.favorites" :fixed="false" class="mr-1 text-[12px]" />{{ t("我的收藏") }}</a>
       <a :class="catClass(wantActive, false)" @click="emit('toggle-want')">
-        <FaIcon :icon="ICONS.wantlist" :fixed="false" class="mr-1 text-[12px]" />想看清单
-      </a>
+        <FaIcon :icon="ICONS.wantlist" :fixed="false" class="mr-1 text-[12px]" />{{ t("想看清单") }}</a>
       <!-- 频道项刻意不加图标，避免本就拥挤的频道导航被撑宽 -->
       <a
         v-for="t in types"
@@ -165,7 +169,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
         <input
           v-model="keyword"
           class="flex-1 min-w-0 border-none outline-none bg-transparent text-nf-text text-[13px] font-[inherit] placeholder:text-nf-line-hover"
-          placeholder="搜索标题 / 备注"
+          :placeholder="t('搜索标题 / 备注')"
           @keyup.enter="onSearch"
         />
       </div>
@@ -175,9 +179,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
           class="nf-btn text text-[#ffb3b8] hover:text-nf-text"
           @click.stop="toggleAudit"
         >
-          <FaIcon :icon="ICONS.audit" :fixed="false" class="text-[12px]" />
-          审核
-          <FaIcon :icon="ICONS.caretDown" :fixed="false" class="text-[10px] ml-[2px]" />
+          <FaIcon :icon="ICONS.audit" :fixed="false" class="text-[12px]" />{{ t("审核") }}<FaIcon :icon="ICONS.caretDown" :fixed="false" class="text-[10px] ml-[2px]" />
           <span v-if="auditBadge > 0" :class="badge('bg-nf-red')">{{ auditBadge }}</span>
         </button>
         <div
@@ -185,8 +187,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
           class="absolute right-0 top-[calc(100%+8px)] z-[110] min-w-[172px] py-1.5 rounded-xl border border-white/10 bg-nf-elevated shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-[10px]"
         >
           <button class="nf-btn-menu" @click="closeAudit(); goSubmissions()">
-            <FaIcon :icon="ICONS.submissions" />审核结果
-            <span v-if="noticeCount > 0" :class="badge('bg-[#b8141c]')">
+            <FaIcon :icon="ICONS.submissions" />{{ t("审核结果") }}<span v-if="noticeCount > 0" :class="badge('bg-[#b8141c]')">
               {{ noticeCount > 99 ? '99+' : noticeCount }}
             </span>
           </button>
@@ -197,7 +198,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
       <div class="relative" ref="moreRef">
         <button
           class="nf-btn ghost px-3"
-          title="更多功能"
+          :title="t('更多功能')"
           @click.stop="toggleMore"
         >
           <FaIcon :icon="ICONS.more" :fixed="false" />
@@ -207,30 +208,34 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
           class="absolute right-0 top-[calc(100%+8px)] z-[110] min-w-[160px] py-1.5 rounded-xl border border-white/10 bg-nf-elevated shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur-[10px]"
         >
           <button class="nf-btn-menu" @click="closeMore(); emit('batch')">
-            <FaIcon :icon="ICONS.batch" />批量导入
-          </button>
+            <FaIcon :icon="ICONS.batch" />{{ t("批量导入") }}</button>
           <div class="my-1 border-t border-white/10"></div>
           <button class="nf-btn-menu" @click="closeMore(); toggleTheme()">
             <FaIcon :icon="isLight ? ICONS.themeDark : ICONS.themeLight" />
-            {{ isLight ? '切换深色主题' : '切换浅色主题' }}
+            {{ t(isLight ? t('切换深色主题') : t('切换浅色主题')) }}
+          </button>
+          <div class="my-1 border-t border-white/10"></div>
+          <button class="nf-btn-menu" @click="closeMore(); toggleLocale()">
+            <span class="inline-flex w-[14px] justify-center text-[11px] font-bold">{{ locale.isEnglish ? '中' : 'EN' }}</span>
+            {{ t('切换语言') }}
+            <span class="ml-auto text-[11px] text-nf-muted">{{ locale.currentLabel }}</span>
           </button>
         </div>
       </div>
 
       <button class="nf-btn red" @click="emit('create')">
-        <FaIcon :icon="ICONS.create" :fixed="false" />新增视频
-      </button>
+        <FaIcon :icon="ICONS.create" :fixed="false" />{{ t("新增视频") }}</button>
       <div class="flex items-center gap-2 py-1 pr-1.5 pl-1 rounded-[20px] bg-white/5">
         <button
           class="flex items-center gap-2 border-none bg-transparent p-0 cursor-pointer select-none"
-          title="个人中心"
+          :title="t('个人中心')"
           @click="emit('open-personal')"
         >
           <img
             v-if="avatar && !avatarErr"
             :src="avatarSrc"
             class="w-[26px] h-[26px] rounded-full object-cover"
-            alt="头像"
+            :alt="t('头像')"
             @error="avatarErr = true"
           />
           <span
@@ -248,12 +253,10 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
         </button>
         <button
           class="flex items-center gap-1 border-none bg-transparent text-nf-muted text-xs cursor-pointer px-1 py-0.5 rounded transition-colors hover:bg-[rgba(229,9,20,0.75)] hover:text-white"
-          title="退出登录"
+          :title="t('退出登录')"
           @click="emit('logout')"
         >
-          <FaIcon :icon="ICONS.logout" :fixed="false" />
-          退出
-        </button>
+          <FaIcon :icon="ICONS.logout" :fixed="false" />{{ t("退出") }}</button>
       </div>
     </div>
   </header>
@@ -268,8 +271,8 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
       >
         <aside ref="drawerRef" class="nav-drawer">
           <div class="nav-drawer-head">
-            <span class="nav-drawer-title">菜单</span>
-            <button class="nav-close" title="关闭" @click="closeMenu">
+            <span class="nav-drawer-title">{{ t("菜单") }}</span>
+            <button class="nav-close" :title="t('关闭')" @click="closeMenu">
               <FaIcon :icon="ICONS.close" :fixed="false" />
             </button>
           </div>
@@ -280,7 +283,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
             <input
               v-model="keyword"
               class="flex-1 min-w-0 border-none outline-none bg-transparent text-nf-text text-[13px] font-[inherit] placeholder:text-nf-line-hover"
-              placeholder="搜索标题 / 备注"
+              :placeholder="t('搜索标题 / 备注')"
               @keyup.enter="pick(onSearch)"
             />
           </div>
@@ -290,19 +293,17 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
             <a
               :class="catClass(activeTypeId === 0 && !favActive && !wantActive, false)"
               @click="pick(() => emit('select-type', 0))"
-            >首页</a>
+            >{{ t("首页") }}</a>
             <a
               :class="catClass(favActive, true)"
               @click="pick(() => emit('toggle-fav'))"
             >
-              <FaIcon :icon="ICONS.favorites" :fixed="false" class="mr-1 text-[12px]" />我的收藏
-            </a>
+              <FaIcon :icon="ICONS.favorites" :fixed="false" class="mr-1 text-[12px]" />{{ t("我的收藏") }}</a>
             <a
               :class="catClass(wantActive, false)"
               @click="pick(() => emit('toggle-want'))"
             >
-              <FaIcon :icon="ICONS.wantlist" :fixed="false" class="mr-1 text-[12px]" />想看清单
-            </a>
+              <FaIcon :icon="ICONS.wantlist" :fixed="false" class="mr-1 text-[12px]" />{{ t("想看清单") }}</a>
             <a
               v-for="t in types"
               :key="t.id"
@@ -314,28 +315,27 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
           <!-- 操作：低频与高频统一收纳（审核/站点/分类管理已移至主系统控制台） -->
           <div class="nav-actions">
             <button class="nf-btn text w-full justify-start" @click="pick(goSubmissions)">
-              <FaIcon :icon="ICONS.submissions" :fixed="false" class="text-[13px]" />审核结果
-              <span v-if="noticeCount > 0" :class="badge('bg-[#b8141c]')">{{ noticeCount > 99 ? '99+' : noticeCount }}</span>
+              <FaIcon :icon="ICONS.submissions" :fixed="false" class="text-[13px]" />{{ t("审核结果") }}<span v-if="noticeCount > 0" :class="badge('bg-[#b8141c]')">{{ noticeCount > 99 ? '99+' : noticeCount }}</span>
             </button>
             <button class="nf-btn text w-full justify-start" @click="pick(() => emit('batch'))">
-              <FaIcon :icon="ICONS.batch" :fixed="false" class="text-[13px]" />批量导入
-            </button>
+              <FaIcon :icon="ICONS.batch" :fixed="false" class="text-[13px]" />{{ t("批量导入") }}</button>
             <button class="nf-btn red w-full justify-start" @click="pick(() => emit('create'))">
-              <FaIcon :icon="ICONS.create" :fixed="false" class="text-[13px]" />新增视频
-            </button>
+              <FaIcon :icon="ICONS.create" :fixed="false" class="text-[13px]" />{{ t("新增视频") }}</button>
             <button class="nf-btn text w-full justify-start" @click="pick(toggleTheme)">
               <FaIcon
                 :icon="isLight ? ICONS.themeDark : ICONS.themeLight"
                 :fixed="false"
                 class="text-[13px]"
-              />{{ isLight ? '切换深色主题' : '切换浅色主题' }}
+              />{{ isLight ? t('切换深色主题') : t('切换浅色主题') }}
+            </button>
+            <button class="nf-btn ghost w-full justify-start" @click="pick(toggleLocale)">
+              <span class="inline-flex w-[14px] justify-center text-[11px] font-bold">{{ locale.isEnglish ? '中' : 'EN' }}</span>
+              {{ t('切换语言') }} · {{ locale.currentLabel }}
             </button>
             <button class="nf-btn ghost w-full justify-start" @click="pick(() => emit('open-personal'))">
-              <FaIcon :icon="ICONS.account" :fixed="false" class="text-[13px]" />个人中心
-            </button>
+              <FaIcon :icon="ICONS.account" :fixed="false" class="text-[13px]" />{{ t("个人中心") }}</button>
             <button class="nf-btn ghost w-full justify-start" @click="pick(() => emit('logout'))">
-              <FaIcon :icon="ICONS.logout" :fixed="false" class="text-[13px]" />退出登录
-            </button>
+              <FaIcon :icon="ICONS.logout" :fixed="false" class="text-[13px]" />{{ t("退出登录") }}</button>
           </div>
         </aside>
       </div>

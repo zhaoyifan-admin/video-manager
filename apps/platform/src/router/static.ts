@@ -1,3 +1,4 @@
+import { t } from '@/locales'
 import type { RouteRecordRaw } from 'vue-router'
 import LoginPage from '../LoginPage.vue'
 import ConsoleLayout from '../layout/ConsoleLayout.vue'
@@ -26,20 +27,20 @@ export const staticRoutes: RouteRecordRaw[] = [
     path: '/login',
     name: 'login',
     component: LoginPage,
-    meta: { title: '登录', public: true },
+    meta: { title: t('登录'), public: true },
   },
   {
     path: '/console',
     name: 'console',
     component: ConsoleLayout,
     // 落点不在解析期硬编码：redirect 先于守卫执行，此时动态菜单尚未同步。
-    meta: { title: '管理控制台' },
+    meta: { title: t('管理控制台') },
     children: [
       {
         path: 'unavailable',
         name: 'console-unavailable',
         component: ConsoleUnavailable,
-        meta: { title: '暂无可用模块' },
+        meta: { title: t('暂无可用模块') },
       },
     ],
   },
@@ -47,13 +48,13 @@ export const staticRoutes: RouteRecordRaw[] = [
     path: '/403',
     name: 'forbidden',
     component: Forbidden,
-    meta: { title: '无权限', public: true },
+    meta: { title: t('无权限'), public: true },
   },
   {
     path: '/404',
     name: 'not-found',
     component: NotFound,
-    meta: { title: '页面不存在', public: true },
+    meta: { title: t('页面不存在'), public: true },
   },
 ]
 
@@ -62,5 +63,5 @@ export const globalFallbackRoute: RouteRecordRaw = {
   path: '/:pathMatch(.*)*',
   name: 'not-found-catch-all',
   component: NotFound,
-  meta: { title: '页面不存在', public: true },
+  meta: { title: t('页面不存在'), public: true },
 }

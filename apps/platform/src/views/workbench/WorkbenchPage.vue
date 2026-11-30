@@ -6,15 +6,13 @@
       <div class="wb-hero-content">
         <div class="wb-hero-text">
           <span class="wb-eyebrow">VIDEO MANAGER · CONSOLE</span>
-          <h1>{{ greeting }}，{{ user?.username || '用户' }}</h1>
+          <h1>{{ greeting }}，{{ user?.username || t('用户') }}</h1>
           <p>{{ today }} · {{ weekday }} · 今天也把内容打理得井井有条</p>
           <div class="wb-hero-actions">
             <el-button type="primary" @click="openVideo">
-              <el-icon><VideoCamera /></el-icon>进入视频子系统
-            </el-button>
+              <el-icon><VideoCamera /></el-icon>{{ t("进入视频子系统") }}</el-button>
             <el-button @click="go('/console/notices')">
-              <el-icon><Bell /></el-icon>查看通知
-            </el-button>
+              <el-icon><Bell /></el-icon>{{ t("查看通知") }}</el-button>
           </div>
         </div>
         <div class="wb-hero-badge">
@@ -43,25 +41,25 @@
       <section class="wb-panel wb-trend">
         <div class="wb-panel-head">
           <div>
-            <h2>运营概览</h2>
+            <h2>{{ t("运营概览") }}</h2>
             <span class="wb-panel-desc">{{ chartHint }}</span>
           </div>
           <el-radio-group v-model="chart" size="small">
-            <el-radio-button value="views">观看趋势</el-radio-button>
-            <el-radio-button value="tags">热门标签</el-radio-button>
-            <el-radio-button value="storage">存储增长</el-radio-button>
+            <el-radio-button value="views">{{ t("观看趋势") }}</el-radio-button>
+            <el-radio-button value="tags">{{ t("热门标签") }}</el-radio-button>
+            <el-radio-button value="storage">{{ t("存储增长") }}</el-radio-button>
           </el-radio-group>
         </div>
 
         <div v-if="!overview" class="wb-empty">
           <el-icon><DataAnalysis /></el-icon>
-          <span>暂无数据看板权限，联系我们开通「站点管理」即可查看</span>
+          <span>{{ t("暂无数据看板权限，联系我们开通「站点管理」即可查看") }}</span>
         </div>
         <template v-else>
           <!-- 观看趋势 -->
           <div v-if="chart === 'views'" class="wb-bars">
             <div v-for="p in overview.viewTrend" :key="p.fullDate" class="wb-bar-col"
-                 :title="`${p.fullDate}：${p.views} 次观看`">
+                 :title="`${p.fullDate}：${p.views}${t(' 次观看')}`">
               <div class="wb-bar-track">
                 <div class="wb-bar-fill" :style="{ height: Math.max(3, (p.views / viewMax) * 100) + '%' }" />
               </div>
@@ -70,7 +68,7 @@
           </div>
           <!-- 热门标签 -->
           <div v-else-if="chart === 'tags'" class="wb-tags">
-            <div v-if="!overview.hotTags.length" class="wb-empty-inline">暂无已发布标签的关联数据</div>
+            <div v-if="!overview.hotTags.length" class="wb-empty-inline">{{ t("暂无已发布标签的关联数据") }}</div>
             <div v-for="(t, i) in overview.hotTags" :key="t.id" class="wb-tag-row">
               <span class="wb-tag-rank">{{ i + 1 }}</span>
               <span class="wb-tag-name" :title="t.name">{{ t.name }}</span>
@@ -80,7 +78,7 @@
           </div>
           <!-- 存储增长 -->
           <div v-else class="wb-storage">
-            <svg viewBox="0 0 600 130" preserveAspectRatio="none" role="img" aria-label="近 30 天累计存储占用曲线">
+            <svg viewBox="0 0 600 130" preserveAspectRatio="none" role="img" :aria-label="t('近 30 天累计存储占用曲线')">
               <defs>
                 <linearGradient id="wbStorageFill" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stop-color="var(--el-color-primary)" stop-opacity="0.32" />
@@ -103,20 +101,44 @@
 
       <div class="wb-side">
         <section class="wb-panel">
-          <div class="wb-panel-head"><div><h2>快捷入口</h2><span class="wb-panel-desc">常用功能，一键直达</span></div></div>
-          <div class="wb-shortcuts">
-            <button v-for="s in shortcuts" :key="s.code" class="wb-shortcut" @click="go(s.path)">
-              <AppIcon :name="s.icon" :size="19" />
-              <span>{{ s.title }}</span>
-            </button>
-            <button class="wb-shortcut" @click="openVideo">
-              <el-icon><VideoCamera /></el-icon><span>视频子系统</span>
+          <div class="wb-panel-head"><div><h2>{{ t("快捷入口") }}</h2><span class="wb-panel-desc">{{ t("常用功能，一键直达") }}</span></div></div>
+          <div class="grid grid-cols-3 gap-2.5">
+            <button
+              v-for="(s, i) in shortcutItems"
+              :key="s.code"
+              class="group relative isolate flex min-h-[102px] cursor-pointer flex-col items-center justify-center gap-2.5 overflow-hidden rounded-xl border-0 bg-[var(--nf-bg-subtle)] px-2 py-3 text-[var(--nf-text-secondary)] transition-[transform,box-shadow,color] duration-300 [transform:perspective(700px)_rotateX(var(--rx,0deg))_rotateY(var(--ry,0deg))] hover:[transform:perspective(700px)_rotateX(var(--rx,0deg))_rotateY(var(--ry,0deg))_translateY(-6px)] hover:text-[var(--el-color-primary)]"
+              :style="{
+                '--accent': s.accent[0],
+                '--accent2': s.accent[1],
+                animation: `wb-shortcut-in .58s cubic-bezier(.2,.9,.25,1.12) ${i * 55 + 80}ms both`,
+              }"
+              @mousemove="onShortcutMove"
+              @mouseleave="onShortcutLeave"
+              @click="s.run"
+            >
+              <span
+                class="pointer-events-none absolute -inset-[45%] -z-10 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+                :style="{ background: 'radial-gradient(180px circle at var(--mx,50%) var(--my,0%), color-mix(in srgb, var(--accent) 32%, transparent), transparent 62%)' }"
+              />
+              <span
+                class="absolute inset-x-4 top-0 h-0.5 origin-left scale-x-0 bg-gradient-to-r from-[var(--accent)] to-[var(--accent2)] transition-transform duration-500 group-hover:scale-x-100"
+              />
+              <span
+                class="relative grid h-10 w-10 place-items-center rounded-xl text-white transition-transform duration-500 group-hover:scale-110"
+                :style="{
+                  background: 'linear-gradient(135deg, var(--accent), var(--accent2))',
+                  boxShadow: '0 8px 20px -6px color-mix(in srgb, var(--accent) 70%, transparent)',
+                }"
+              >
+                <AppIcon :name="s.icon" :size="20" />
+              </span>
+              <span class="max-w-full truncate text-xs">{{ s.title }}</span>
             </button>
           </div>
         </section>
 
         <section class="wb-panel">
-          <div class="wb-panel-head"><div><h2>待办事项</h2><span class="wb-panel-desc">需要处理的工作</span></div></div>
+          <div class="wb-panel-head"><div><h2>{{ t("待办事项") }}</h2><span class="wb-panel-desc">{{ t("需要处理的工作") }}</span></div></div>
           <div class="wb-todos">
             <button v-for="t in todos" :key="t.label" class="wb-todo" :disabled="!t.count" @click="go(t.path)">
               <span class="wb-todo-dot" :style="{ background: t.color }" />
@@ -125,7 +147,7 @@
               <el-icon><ArrowRight /></el-icon>
             </button>
           </div>
-          <p class="wb-todo-tip">计数来自当前账号权限范围，点击可进入对应模块处理。</p>
+          <p class="wb-todo-tip">{{ t("计数来自当前账号权限范围，点击可进入对应模块处理。") }}</p>
         </section>
       </div>
     </div>
@@ -134,13 +156,13 @@
     <div class="wb-bottom">
       <section class="wb-panel">
         <div class="wb-panel-head">
-          <div><h2>通知公告</h2><span class="wb-panel-desc">最新 5 条，点击查看全部</span></div>
-          <el-button link type="primary" @click="go('/console/notices')">查看全部 <el-icon><ArrowRight /></el-icon></el-button>
+          <div><h2>{{ t("通知公告") }}</h2><span class="wb-panel-desc">{{ t("最新 5 条，点击查看全部") }}</span></div>
+          <el-button link type="primary" @click="go('/console/notices')">{{ t("查看全部") }}<el-icon><ArrowRight /></el-icon></el-button>
         </div>
-        <div v-if="!notices.length" class="wb-empty-inline">暂无通知公告</div>
+        <div v-if="!notices.length" class="wb-empty-inline">{{ t("暂无通知公告") }}</div>
         <button v-for="n in notices" :key="n.id" class="wb-notice" @click="go('/console/notices')">
           <span class="wb-notice-tag" :class="{ announcement: n.noticeType === 'ANNOUNCEMENT' }">
-            {{ n.noticeType === 'ANNOUNCEMENT' ? '公告' : '通知' }}
+            {{ n.noticeType === 'ANNOUNCEMENT' ? t('公告') : t('通知') }}
           </span>
           <span class="wb-notice-title">{{ n.title }}</span>
           <span v-if="!n.read" class="wb-notice-unread" />
@@ -149,8 +171,8 @@
       </section>
 
       <section class="wb-panel">
-        <div class="wb-panel-head"><div><h2>热门影片</h2><span class="wb-panel-desc">按播放与收藏综合排序</span></div></div>
-        <div v-if="!overview?.hot.length" class="wb-empty-inline">暂无影片数据</div>
+        <div class="wb-panel-head"><div><h2>{{ t("热门影片") }}</h2><span class="wb-panel-desc">{{ t("按播放与收藏综合排序") }}</span></div></div>
+        <div v-if="!overview?.hot.length" class="wb-empty-inline">{{ t("暂无影片数据") }}</div>
         <button v-for="(v, i) in overview?.hot || []" :key="v.id" class="wb-hot" @click="go('/console/video-mgmt/site')">
           <span class="wb-hot-rank" :class="{ top: i < 3 }">{{ i + 1 }}</span>
           <span class="wb-hot-title" :title="v.title">{{ v.title }}</span>
@@ -162,6 +184,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/locales'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowRight, Bell, DataAnalysis, VideoCamera } from '@element-plus/icons-vue'
@@ -194,7 +217,7 @@ const now = new Date()
 const today = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }).format(now)
 const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' }).format(now)
 const hour = now.getHours()
-const greeting = computed(() => hour < 6 ? '夜深了' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好')
+const greeting = computed(() => hour < 6 ? '夜深了' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : t("晚上好"))
 
 const go = (path: string): void => { void router.push(path) }
 const openVideo = (): void => { window.location.assign('/video/') }
@@ -211,12 +234,12 @@ const stats = computed(() => {
   const v = overview.value?.videos
   const dash = '—'
   return [
-    { label: '影片总数', value: v?.total ?? dash, icon: 'VideoCamera', color: 'var(--el-color-primary)', tint: 'var(--el-color-primary-light-9)', sub: overview.value ? `近 7 日 +${overview.value.addedLast7Days}` : '' },
-    { label: '系统用户', value: overview.value?.users ?? dash, icon: 'User', color: '#409eff', tint: 'rgba(64,158,255,.12)', sub: '' },
-    { label: '待审核', value: pendingAudit.value ?? v?.pending ?? dash, icon: 'Clock', color: 'var(--el-color-warning)', tint: 'rgba(230,162,30,.14)', sub: '' },
-    { label: '累计播放', value: v?.views ?? dash, icon: 'TrendCharts', color: '#67c23a', tint: 'rgba(103,194,58,.12)', sub: '' },
-    { label: '收藏总数', value: overview.value?.favorites ?? dash, icon: 'Star', color: '#e6a23c', tint: 'rgba(230,162,60,.12)', sub: '' },
-    { label: '未读通知', value: can('system:notice:read') ? unread.value : dash, icon: 'Bell', color: '#f56c6c', tint: 'rgba(245,108,108,.12)', sub: '' },
+    { label: t("影片总数"), value: v?.total ?? dash, icon: 'VideoCamera', color: 'var(--el-color-primary)', tint: 'var(--el-color-primary-light-9)', sub: overview.value ? `${t('近 7 日 +')}${overview.value.addedLast7Days}` : '' },
+    { label: t("系统用户"), value: overview.value?.users ?? dash, icon: 'User', color: '#409eff', tint: 'rgba(64,158,255,.12)', sub: '' },
+    { label: t("待审核"), value: pendingAudit.value ?? v?.pending ?? dash, icon: 'Clock', color: 'var(--el-color-warning)', tint: 'rgba(230,162,30,.14)', sub: '' },
+    { label: t("累计播放"), value: v?.views ?? dash, icon: 'TrendCharts', color: '#67c23a', tint: 'rgba(103,194,58,.12)', sub: '' },
+    { label: t("收藏总数"), value: overview.value?.favorites ?? dash, icon: 'Star', color: '#e6a23c', tint: 'rgba(230,162,60,.12)', sub: '' },
+    { label: t("未读通知"), value: can('system:notice:read') ? unread.value : dash, icon: 'Bell', color: '#f56c6c', tint: 'rgba(245,108,108,.12)', sub: '' },
   ]
 })
 
@@ -231,18 +254,65 @@ const shortcuts = computed(() => {
   return shortcutCodes.map((code) => map.get(code)).filter((n): n is MenuNode => Boolean(n)).slice(0, 8)
 })
 
+// Launchpad 风格：每个入口分配一组渐变主色，视频子系统固定用系统主色
+const ACCENTS: [string, string][] = [
+  ['#e50914', '#ff6a3d'], ['#3b82f6', '#7dd3fc'], ['#8b5cf6', '#c4b5fd'],
+  ['#10b981', '#6ee7b7'], ['#f59e0b', '#fcd34d'], ['#ec4899', '#f9a8d4'],
+  ['#06b6d4', '#67e8f9'], ['#6366f1', '#a5b4fc'],
+]
+interface ShortcutItem {
+  code: string
+  title: string
+  icon: string
+  accent: [string, string]
+  run: () => void
+}
+const shortcutItems = computed<ShortcutItem[]>(() => [
+  ...shortcuts.value.map((n, i) => ({
+    code: n.code,
+    title: n.title,
+    icon: n.icon || 'Menu',
+    accent: ACCENTS[i % ACCENTS.length],
+    run: () => go(n.path),
+  })),
+  {
+    code: 'video-subsystem',
+    title: t("视频子系统"),
+    icon: 'VideoCamera',
+    accent: ACCENTS[0],
+    run: openVideo,
+  },
+])
+
+// 卡片跟随鼠标做轻微 3D 倾斜，光晕跟随指针；移出复位
+const onShortcutMove = (e: MouseEvent): void => {
+  const el = e.currentTarget as HTMLElement
+  const rect = el.getBoundingClientRect()
+  const px = (e.clientX - rect.left) / rect.width
+  const py = (e.clientY - rect.top) / rect.height
+  el.style.setProperty('--mx', `${px * 100}%`)
+  el.style.setProperty('--my', `${py * 100}%`)
+  el.style.setProperty('--rx', `${(0.5 - py) * 9}deg`)
+  el.style.setProperty('--ry', `${(px - 0.5) * 9}deg`)
+}
+const onShortcutLeave = (e: MouseEvent): void => {
+  const el = e.currentTarget as HTMLElement
+  el.style.setProperty('--rx', '0deg')
+  el.style.setProperty('--ry', '0deg')
+}
+
 const todos = computed(() => [
-  { label: '待审核影片', count: pendingAudit.value, path: '/console/video-mgmt/audit', color: 'var(--el-color-warning)' },
-  { label: '未读通知', count: can('system:notice:read') ? unread.value : null, path: '/console/notices', color: '#f56c6c' },
-  { label: '存储异常文件', count: missingFiles.value, path: '/console/video-mgmt/site', color: 'var(--el-color-danger)' },
+  { label: t("待审核影片"), count: pendingAudit.value, path: '/console/video-mgmt/audit', color: 'var(--el-color-warning)' },
+  { label: t("未读通知"), count: can('system:notice:read') ? unread.value : null, path: '/console/notices', color: '#f56c6c' },
+  { label: t("存储异常文件"), count: missingFiles.value, path: '/console/video-mgmt/site', color: 'var(--el-color-danger)' },
 ])
 
 const viewMax = computed(() => Math.max(1, ...(overview.value?.viewTrend.map((p) => p.views) || [0])))
 const tagMax = computed(() => Math.max(1, ...(overview.value?.hotTags.map((t) => t.videoCount) || [0])))
 const chartHint = computed(() => ({
-  views: '近 14 天观看次数 · 按用户 / 影片 / 天去重',
-  tags: '按已发布标签的关联影片数',
-  storage: '近 30 天累计存储占用',
+  views: t("近 14 天观看次数 · 按用户 / 影片 / 天去重"),
+  tags: t("按已发布标签的关联影片数"),
+  storage: t("近 30 天累计存储占用"),
 }[chart.value]))
 const storageFirst = computed(() => overview.value?.storageGrowth.points[0]?.date || '—')
 const storageLast = computed(() => overview.value?.storageGrowth.points.at(-1)?.date || '—')
@@ -294,7 +364,7 @@ onMounted(async () => {
 .wb-hero-badge-ring { position: absolute; inset: 0; border: 1px solid rgba(255,255,255,.5); border-radius: 50%; box-shadow: 0 0 0 12px rgba(255,255,255,.08), 0 0 0 26px rgba(255,255,255,.05); }
 
 .wb-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 10px; margin-bottom: 12px; }
-.wb-stat { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 14px; border-radius: 10px; background: var(--nf-bg-card); border: 1px solid var(--nf-border); }
+.wb-stat { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 14px; border-radius: 10px; background: var(--nf-bg-card); }
 .wb-stat-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 38px; border-radius: 9px; }
 .wb-stat-body { display: flex; flex-direction: column; min-width: 0; }
 .wb-stat-label { font-size: var(--nf-font-xs); color: var(--nf-text-muted); }
@@ -304,7 +374,7 @@ onMounted(async () => {
 .wb-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(280px, 1fr); gap: 12px; margin-bottom: 12px; }
 .wb-side, .wb-bottom { display: grid; gap: 12px; align-content: start; }
 .wb-bottom { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.wb-panel { min-width: 0; padding: 16px; border-radius: 10px; background: var(--nf-bg-card); border: 1px solid var(--nf-border); }
+.wb-panel { min-width: 0; padding: 16px; border-radius: 10px; background: var(--nf-bg-card); }
 .wb-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 .wb-panel-head h2 { margin: 0; font-size: var(--nf-font-md); font-weight: 600; color: var(--nf-text-primary); }
 .wb-panel-desc { display: block; margin-top: 3px; font-size: var(--nf-font-xs); color: var(--nf-text-muted); }
@@ -326,10 +396,10 @@ onMounted(async () => {
 .wb-storage svg { width: 100%; height: 190px; display: block; }
 .wb-storage-foot { display: flex; justify-content: space-between; gap: 8px; font-size: var(--nf-font-xs); color: var(--nf-text-muted); }
 
-.wb-shortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.wb-shortcut { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; min-height: 72px; border: 1px solid var(--nf-border); border-radius: 8px; background: var(--nf-bg-subtle); color: var(--nf-text-secondary); cursor: pointer; transition: background .18s ease, color .18s ease, transform .18s ease; }
-.wb-shortcut:hover { background: var(--el-color-primary-light-9); color: var(--el-color-primary); transform: translateY(-2px); }
-.wb-shortcut span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--nf-font-xs); }
+@keyframes wb-shortcut-in {
+  from { opacity: 0; transform: translateY(22px) scale(.9); filter: blur(4px); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
 .wb-todos { display: grid; gap: 4px; }
 .wb-todo { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--nf-text-secondary); cursor: pointer; text-align: left; }
 .wb-todo:hover:not(:disabled) { background: var(--nf-bg-hover); }
@@ -339,8 +409,7 @@ onMounted(async () => {
 .wb-todo strong { font-variant-numeric: tabular-nums; font-size: var(--nf-font-md); }
 .wb-todo-tip { margin: 10px 2px 0; font-size: var(--nf-font-xs); color: var(--nf-text-muted); }
 
-.wb-notice, .wb-hot { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 2px; border: 0; border-bottom: 1px solid var(--nf-divider, var(--nf-border)); background: transparent; color: var(--nf-text-secondary); cursor: pointer; text-align: left; }
-.wb-notice:last-child, .wb-hot:last-child { border-bottom: 0; }
+.wb-notice, .wb-hot { display: flex; align-items: center; gap: 9px; width: 100%; padding: 9px 2px; border: 0; background: transparent; color: var(--nf-text-secondary); cursor: pointer; text-align: left; }
 .wb-notice:hover, .wb-hot:hover { color: var(--el-color-primary); }
 .wb-notice-tag { flex: 0 0 auto; padding: 2px 6px; border-radius: 4px; background: var(--nf-bg-sunken); font-size: 10px; color: var(--nf-text-muted); }
 .wb-notice-tag.announcement { background: var(--el-color-primary-light-9); color: var(--el-color-primary); }

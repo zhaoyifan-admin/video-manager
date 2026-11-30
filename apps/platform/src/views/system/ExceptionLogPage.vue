@@ -6,6 +6,8 @@
       :page="page"
       v-model:search="search"
       @on-load="onLoad"
+      @search-change="onSearchChange"
+      @search-reset="onSearchReset"
     >
       <template #messageDigest="{ row }">
         <el-tooltip :content="row.messageDigest" placement="top" :show-after="300">
@@ -17,6 +19,8 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/locales'
+import { useCrudSearch } from '@/utils/crud'
 import { reactive, ref } from 'vue'
 import { listExceptionLogs, type ExceptionLogItem } from '../../api'
 
@@ -28,11 +32,11 @@ const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 60, index: true,
   addBtn: false, editBtn: false, delBtn: false, menu: false,
   column: [
-    { label: '异常类型', prop: 'exceptionType', search: true, width: 160 },
-    { label: '请求路径', prop: 'requestPath', search: true, minWidth: 210 },
-    { label: '摘要', prop: 'messageDigest', minWidth: 240 },
-    { label: '用户ID', prop: 'userId', width: 100 },
-    { label: '发生时间', prop: 'createdAt', width: 170 },
+    { label: t("异常类型"), prop: 'exceptionType', search: true, width: 160 },
+    { label: t("请求路径"), prop: 'requestPath', search: true, minWidth: 210 },
+    { label: t("摘要"), prop: 'messageDigest', minWidth: 240 },
+    { label: t("用户ID"), prop: 'userId', width: 100 },
+    { label: t("发生时间"), prop: 'createdAt', width: 170 },
   ],
 })
 
@@ -51,4 +55,6 @@ const onLoad = async (
     page.total = result.total
   } finally { done?.() }
 }
+
+const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
 </script>

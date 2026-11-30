@@ -1,3 +1,4 @@
+import { t } from '@/locales'
 import axios, { type AxiosError, type AxiosRequestConfig } from 'axios'
 import type { ApiResult, CurrentUser, MenuNode } from '@video-manager/shared'
 
@@ -17,14 +18,14 @@ http.interceptors.response.use(
   (resp) => {
     const body = resp.data as ApiResult<unknown>
     if (body && body.code === 0) return body.data as never
-    return Promise.reject(new Error(body?.msg || '请求失败'))
+    return Promise.reject(new Error(body?.msg || t('请求失败')))
   },
   (err: AxiosError<ApiResult<unknown>>) => {
     const config = err.config as (AxiosRequestConfig & { _skipAuthRedirect?: boolean }) | undefined
     if (err.response?.status === 401 && !config?._skipAuthRedirect) {
       onUnauthorized?.()
     }
-    return Promise.reject(new Error(err.response?.data?.msg || '网络错误，请确认后端服务已启动'))
+    return Promise.reject(new Error(err.response?.data?.msg || t('网络错误，请确认后端服务已启动')))
   },
 )
 
@@ -133,6 +134,7 @@ export interface MenuButton {
   id: number
   code: string
   desc: string
+  i18n?: Record<string, string>
 }
 
 export interface MenuItem {
@@ -141,6 +143,7 @@ export interface MenuItem {
   parentId: number
   type: 'DIR' | 'MENU' | 'BUTTON'
   title: string
+  i18n?: Record<string, string>
   path: string
   componentKey: string
   redirectPath: string
@@ -182,6 +185,26 @@ export interface FormOptions {
   departments: Array<{ id: number; code: string; name: string }>
   posts: Array<{ id: number; code: string; name: string }>
   roles: Array<{ code: string; name: string; builtIn: boolean }>
+}
+
+/** 国际化语言注册表项：builtIn 的中英文不可删除；enabled 决定是否进入切换列表。 */
+export interface LanguageItem {
+  id: number
+  code: string
+  name: string
+  short: string
+  sortNo: number
+  builtIn: boolean
+  enabled: boolean
+  translationCount: number
+}
+
+export interface LanguagePayload {
+  code?: string
+  name: string
+  short?: string
+  sortNo?: number
+  enabled?: boolean
 }
 
 export interface ImportResult {
@@ -280,6 +303,32 @@ export const updateMenu = (id: number, data: Record<string, unknown>): Promise<{
 
 export const deleteMenu = (id: number): Promise<void> =>
   request<void>({ url: `/system/menus/${id}`, method: 'DELETE' })
+
+// ---------------- 国际化管理 ----------------
+export const listLanguages = (): Promise<{ items: LanguageItem[]; builtInCodes: string[] }> =>
+  request<{ items: LanguageItem[]; builtInCodes: string[] }>({ url: '/system/languages', method: 'GET' })
+
+export const createLanguage = (data: LanguagePayload): Promise<{ code: string }> =>
+  request<{ code: string }>({ url: '/system/languages', method: 'POST', data })
+
+export const updateLanguage = (id: number, data: LanguagePayload): Promise<{ code: string }> =>
+  request<{ code: string }>({ url: `/system/languages/${id}`, method: 'PUT', data })
+
+export const deleteLanguage = (id: number): Promise<void> =>
+  request<void>({ url: `/system/languages/${id}`, method: 'DELETE' })
+
+export const importLanguages = (file: File): Promise<ImportResult> => {
+  const form = new FormData()
+  form.append('file', file)
+  return request<ImportResult>({
+    url: '/system/languages/import', method: 'POST', data: form,
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 0,
+  })
+}
+
+/** 浏览器直接下载，保留后端下发的文件名。 */
+export const languageTemplateUrl = (): string => '/api/system/languages/template'
 
 export const listDepartments = (): Promise<{ items: DeptItem[] }> =>
   request<{ items: DeptItem[] }>({ url: '/system/departments', method: 'GET' })

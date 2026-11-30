@@ -7,7 +7,7 @@
 """
 import db
 
-from . import cache
+from . import cache, i18n_store
 
 PERMISSION_TTL = 60
 MENU_TTL = 60
@@ -86,6 +86,10 @@ def load_identity(user):
 
 
 def _build_tree(rows):
+    try:
+        title_i18n = i18n_store.load_map("menu", [row["id"] for row in rows], "title")
+    except Exception:  # 词条表未建立时退化为源文案，不阻塞菜单
+        title_i18n = {}
     items = []
     for row in rows:
         items.append({
@@ -94,6 +98,7 @@ def _build_tree(rows):
             "parentId": row["parent_id"] or 0,
             "type": row["menu_type"],
             "title": row["title"],
+            "i18n": title_i18n.get(row["id"], {}),
             "path": row["route_path"],
             "componentKey": row["component_key"],
             "icon": row["icon_key"],

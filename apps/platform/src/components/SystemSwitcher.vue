@@ -4,8 +4,8 @@
     class="launcher-trigger"
     role="button"
     tabindex="0"
-    title="系统切换"
-    aria-label="系统切换"
+    :title="t('系统切换')"
+    :aria-label="t('系统切换')"
     @click="open"
     @keydown.enter="open"
     @keydown.space.prevent="open"
@@ -34,20 +34,20 @@
           <span class="grid-mesh"></span>
         </div>
 
-        <div class="launcher-panel" role="dialog" aria-modal="true" aria-label="系统切换">
+        <div class="launcher-panel" role="dialog" aria-modal="true" :aria-label="t('系统切换')">
           <header class="launcher-head">
             <div class="launcher-title">
               <span class="title-mark"></span>
-              <h2>切换系统</h2>
+              <h2>{{ t("切换系统") }}</h2>
             </div>
-            <p class="launcher-sub">选择要进入的工作空间</p>
-            <button class="launcher-close" title="关闭" aria-label="关闭" @click="close">
+            <p class="launcher-sub">{{ t("选择要进入的工作空间") }}</p>
+            <button class="launcher-close" :title="t('关闭')" :aria-label="t('关闭')" @click="close">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
             </button>
           </header>
 
           <section v-for="group in groups" :key="group" class="launcher-section">
-            <div class="section-label">{{ group }}</div>
+            <div class="section-label">{{ t(group) }}</div>
             <div class="launcher-grid-cards">
               <button
                 v-for="sys in grouped(group)"
@@ -70,17 +70,17 @@
                   <span class="card-icon-ring"></span>
                   <VbenIcon :name="sys.icon" :size="28" />
                 </span>
-                <span class="card-name">{{ sys.name }}</span>
-                <span class="card-desc">{{ sys.desc }}</span>
-                <span v-if="sys.badge" class="card-badge">{{ sys.badge }}</span>
-                <span v-if="isCurrent(sys)" class="card-current"><i></i>当前系统</span>
+                <span class="card-name">{{ t(sys.name) }}</span>
+                <span class="card-desc">{{ t(sys.desc) }}</span>
+                <span v-if="sys.badge" class="card-badge">{{ t(sys.badge) }}</span>
+                <span v-if="isCurrent(sys)" class="card-current"><i></i>{{ t("当前系统") }}</span>
               </button>
             </div>
           </section>
 
           <footer class="launcher-foot">
-            <span><kbd>ESC</kbd> 关闭</span>
-            <span>点击空白处退出</span>
+            <span><kbd>ESC</kbd>{{ t("关闭") }}</span>
+            <span>{{ t("点击空白处退出") }}</span>
           </footer>
         </div>
       </div>
@@ -89,6 +89,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/locales'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import VbenIcon from './VbenIcon.vue'
 import { SYSTEMS, SYSTEM_GROUPS, type SystemEntry } from '../config/systems'

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/locales'
 import { ICONS } from '../composables/icons'
 import FaIcon from './FaIcon.vue'
 import { computed, onUnmounted, watch } from 'vue'
@@ -62,7 +63,7 @@ window.addEventListener('keydown', onKeydown)
             <h3 class="m-0 text-[17px] font-bold text-nf-text">{{ title }}</h3>
             <button
               class="w-[30px] h-[30px] rounded-full bg-white/10 text-nf-sub flex items-center justify-center cursor-pointer transition-colors hover:bg-[rgba(229,9,20,0.75)] hover:text-white"
-              title="关闭"
+              :title="t('关闭')"
               @click="close"
             >
               <FaIcon :icon="ICONS.close" :fixed="false" class="text-[18px]" />

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t as tr } from '@/locales'
 import { ICONS } from './composables/icons'
 import FaIcon from './ui/FaIcon.vue'
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
@@ -106,7 +107,7 @@ const isChannelMode = computed(() => !query.favorite && !query.wantlist && query
 // 个人片单查看模式：仅本人片单可进入（后端按归属校验）
 const isPlaylistMode = computed(() => !query.favorite && !query.wantlist && query.playlistId !== 0)
 const activeChannel = computed(() => types.value.find((t) => t.id === query.typeId))
-const channelName = computed(() => activeChannel.value?.name || '全部影片')
+const channelName = computed(() => activeChannel.value?.name || tr("全部影片"))
 const preset = computed(() => getPreset(isHome.value ? '' : channelName.value))
 const gridClass = computed(() => DENSITY_CLASS[preset.value.density] || DENSITY_CLASS.mid)
 // 首页 / 收藏：断点式列数（替代固定 320px auto-fill，窄屏不再挤压或溢出）
@@ -177,11 +178,11 @@ const onNavSearch = (keyword) => {
 }
 
 const currentTypeName = computed(() => {
-  if (query.favorite) return '我的收藏'
-  if (query.wantlist) return '想看清单'
-  if (query.playlistId) return `片单：${playlistName.value || '我的片单'}`
+  if (query.favorite) return tr("我的收藏")
+  if (query.wantlist) return tr("想看清单")
+  if (query.playlistId) return `${tr('片单：')}${playlistName.value || tr("我的片单")}`
   const t = types.value.find((t) => t.id === query.typeId)
-  return t ? t.name : '全部影片'
+  return t ? t.name : tr("全部影片")
 })
 
 // 列表卡片「加入片单」入口：打开弹窗并传入视频 ID
@@ -204,7 +205,7 @@ const toggleFavoriteState = async (row) => {
     if (typeof data.favoriteCount === 'number') row.favoriteCount = data.favoriteCount
     refreshIfFavMode()
     loadFeatured()
-    showToast(data.isFavorite ? '已收藏' : '已取消收藏')
+    showToast(data.isFavorite ? '已收藏' : tr("已取消收藏"))
   } catch (e) {
     showToast.error(e.message)
   }
@@ -215,7 +216,7 @@ const togglePublicState = async (row) => {
   try {
     const data = await togglePublic(row.id)
     row.isPublic = data.isPublic
-    showToast(data.isPublic ? '已设为公开，所有用户可观看' : '已设为私有，仅自己可见')
+    showToast(data.isPublic ? '已设为公开，所有用户可观看' : tr("已设为私有，仅自己可见"))
   } catch (e) {
     showToast.error(e.message)
   }
@@ -224,10 +225,10 @@ const togglePublicState = async (row) => {
 // ================= 删除（数据库 + 磁盘源文件） =================
 const removeVideo = async (row) => {
   const ok = await confirmAction({
-    title: '删除确认',
+    title: tr("删除确认"),
     message:
-      `确认删除视频「${row.title}」？\n` +
-      `将同时删除数据库记录与磁盘上的视频源文件（含缩略图缓存），此操作不可恢复！`,
+      `${tr('确认删除视频「')}${row.title}」？\n` +
+      `${tr('将同时删除数据库记录与磁盘上的视频源文件（含缩略图缓存），此操作不可恢复！')}`,
   })
   if (!ok) return
   try {
@@ -237,7 +238,7 @@ const removeVideo = async (row) => {
     } else if (data?.fileMissing) {
       showToast('已删除（源文件本就不存在，仅清理记录）')
     } else {
-      showToast.warning('记录已删除，但源文件未能删除（可能正被播放占用或不在媒体白名单内），请到所在文件夹手动删除')
+      showToast.warning(tr("记录已删除，但源文件未能删除（可能正被播放占用或不在媒体白名单内），请到所在文件夹手动删除"))
     }
     await Promise.all([fetchVideos(), loadFeatured()])
   } catch (e) {
@@ -344,15 +345,15 @@ const batchSetPublic = async (target) => {
       break
     }
   }
-  showToast(`已处理 ${n} 部影片（未过审或他人影片已跳过）`)
+  showToast(`${tr('已处理 ')}${n}${tr(' 部影片（未过审或他人影片已跳过）')}`)
   selectedIds.value = []
 }
 
 const batchDelete = async () => {
   if (!selectedIds.value.length) return
   const ok = await confirmAction({
-    title: '批量删除确认',
-    message: `确认删除选中的 ${selectedIds.value.length} 部影片？\n将同时删除数据库记录与磁盘源文件，此操作不可恢复！`,
+    title: tr("批量删除确认"),
+    message: `${tr('确认删除选中的 ')}${selectedIds.value.length}${tr(' 部影片？\\n将同时删除数据库记录与磁盘源文件，此操作不可恢复！')}`,
   })
   if (!ok) return
   let n = 0
@@ -367,9 +368,9 @@ const batchDelete = async () => {
     }
   }
   if (sourceLeft > 0) {
-    showToast.warning(`已删除 ${n} 部影片，其中 ${sourceLeft} 部的源文件未能删除（被占用或不在媒体白名单内），请手动处理`)
+    showToast.warning(`${tr('已删除 ')}${n}${tr(' 部影片，其中 ')}${sourceLeft}${tr(' 部的源文件未能删除（被占用或不在媒体白名单内），请手动处理')}`)
   } else {
-    showToast(`已删除 ${n} 部影片`)
+    showToast(`${tr('已删除 ')}${n}${tr(' 部影片')}`)
   }
   selectedIds.value = []
   batchMode.value = false
@@ -457,12 +458,12 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
       v-if="isHome && watchHistory.length"
       class="nf-scroll-x mb-[22px] flex items-center gap-2.5 overflow-x-auto rounded-lg border border-[#2a2a30] bg-[var(--nf-bg-card)] px-3.5 py-3"
     >
-      <span class="shrink-0 text-[13px] font-bold tracking-[1px] text-nf-red">继续观看</span>
+      <span class="shrink-0 text-[13px] font-bold tracking-[1px] text-nf-red">{{ tr("继续观看") }}</span>
       <button
         v-for="w in watchHistory"
         :key="w.id"
         class="inline-flex max-w-[240px] shrink-0 items-center gap-2 rounded-[20px] border border-nf-line bg-[#202025] px-3 py-1.5 text-[12.5px] text-[var(--nf-text-secondary)] transition-colors hover:border-nf-red hover:text-nf-text"
-        :title="`从 ${formatClock(w.position)} 继续播放「${w.title}」`"
+        :title="`从 ${formatClock(w.position)}${tr(' 继续播放「')}${w.title}」`"
         @click="playVideo({ id: w.id })"
       >
         <span class="truncate">{{ w.title }}</span>
@@ -484,38 +485,38 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
           :class="{ 'border-nf-red bg-[rgba(229,9,20,0.2)] text-nf-red': batchMode }"
           @click="toggleBatchMode"
         >
-          {{ batchMode ? '退出批量' : '批量管理' }}
+          {{ batchMode ? tr('退出批量') : tr('批量管理') }}
         </button>
         <!-- 收藏 / 想看模式没有频道面板，保留原有下拉 -->
         <select
           v-if="isFavMode || isWantMode"
           v-model="query.sort"
           class="h-7 cursor-pointer rounded-[5px] border border-nf-line bg-nf-elevated px-2.5 text-[12.5px] text-nf-sub"
-          title="排序方式"
+          :title="tr('排序方式')"
           @change="changeSort"
         >
-          <option value="updated">最近更新</option>
-          <option value="created">最近上架</option>
-          <option value="hot">热度优先</option>
-          <option value="views">播放最多</option>
-          <option value="rating">评分最高</option>
-          <option value="title">标题 A-Z</option>
+          <option value="updated">{{ tr("最近更新") }}</option>
+          <option value="created">{{ tr("最近上架") }}</option>
+          <option value="hot">{{ tr("热度优先") }}</option>
+          <option value="views">{{ tr("播放最多") }}</option>
+          <option value="rating">{{ tr("评分最高") }}</option>
+          <option value="title">{{ tr("标题 A-Z") }}</option>
         </select>
         <select
           v-if="showCollectionSelect"
           v-model.number="query.collectionId"
           class="h-7 cursor-pointer rounded-[5px] border border-nf-line bg-nf-elevated px-2.5 text-[12.5px] text-nf-sub"
-          title="按合集筛选"
+          :title="tr('按合集筛选')"
           @change="changeCollection"
         >
-          <option :value="0">全部合集</option>
+          <option :value="0">{{ tr("全部合集") }}</option>
           <option v-for="c in collections" :key="c.id" :value="c.id">{{ c.name }}（{{ c.videoCount }}）</option>
         </select>
       </div>
 
       <!-- 标签胶囊：仅个人视图保留，频道模式由面板的「标签」行承担 -->
       <div v-if="isFavMode || isWantMode" class="flex flex-wrap gap-2">
-        <button class="chip-opt" :class="{ on: query.tagId === 0 }" @click="query.tagId = 0; onSearch()">全部</button>
+        <button class="chip-opt" :class="{ on: query.tagId === 0 }" @click="query.tagId = 0; onSearch()">{{ tr("全部") }}</button>
         <button
           v-for="t in tags"
           :key="t.id"
@@ -537,12 +538,12 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
       v-if="batchMode"
       class="mb-[18px] flex flex-wrap items-center gap-2.5 rounded-lg border border-[rgba(229,9,20,0.35)] bg-[rgba(229,9,20,0.08)] px-3.5 py-3 text-[13px] text-nf-sub"
     >
-      <span>已选 <b class="text-nf-text">{{ selectedIds.length }}</b> 部</span>
-      <button class="nf-btn sm ghost" @click="batchSetPublic(true)"><FaIcon :icon="ICONS.publicOn" :fixed="false" />设为公开</button>
-      <button class="nf-btn sm ghost" @click="batchSetPublic(false)"><FaIcon :icon="ICONS.publicOff" :fixed="false" />取消公开</button>
-      <button class="nf-btn sm ghost danger" @click="batchDelete"><FaIcon :icon="ICONS.remove" :fixed="false" />删除所选</button>
-      <button class="nf-btn sm ghost" @click="selectedIds = []"><FaIcon :icon="ICONS.reset" :fixed="false" />清空选择</button>
-      <span class="ml-auto text-[12px] text-nf-muted">仅对自己有权管理、且已通过审核的影片生效</span>
+      <span>{{ tr("已选") }}<b class="text-nf-text">{{ selectedIds.length }}</b> 部</span>
+      <button class="nf-btn sm ghost" @click="batchSetPublic(true)"><FaIcon :icon="ICONS.publicOn" :fixed="false" />{{ tr("设为公开") }}</button>
+      <button class="nf-btn sm ghost" @click="batchSetPublic(false)"><FaIcon :icon="ICONS.publicOff" :fixed="false" />{{ tr("取消公开") }}</button>
+      <button class="nf-btn sm ghost danger" @click="batchDelete"><FaIcon :icon="ICONS.remove" :fixed="false" />{{ tr("删除所选") }}</button>
+      <button class="nf-btn sm ghost" @click="selectedIds = []"><FaIcon :icon="ICONS.reset" :fixed="false" />{{ tr("清空选择") }}</button>
+      <span class="ml-auto text-[12px] text-nf-muted">{{ tr("仅对自己有权管理、且已通过审核的影片生效") }}</span>
     </div>
 
     <!-- 加载态：按当前视图形状渲染骨架屏，避免白屏 + 单调转圈 -->
@@ -550,7 +551,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
       v-if="loading"
       :class="isChannelMode ? gridClass : homeGridClass"
       aria-busy="true"
-      aria-label="正在加载影片"
+      :aria-label="tr('正在加载影片')"
     >
       <div
         v-for="n in skeletonCount"
@@ -570,18 +571,18 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
     >
       <FaIcon icon="film" :fixed="false" class="text-[48px] opacity-75" />
       <div class="text-[17px] font-bold text-nf-sub">
-        {{ isWantMode ? '想看清单还是空的' : hasChannelFilters && !isFavMode ? '当前筛选条件下没有匹配的影片' : '暂无已通过审核的影片' }}
+        {{ isWantMode ? tr('想看清单还是空的') : hasChannelFilters && !isFavMode ? tr('当前筛选条件下没有匹配的影片') : tr('暂无已通过审核的影片') }}
       </div>
       <div class="mb-2.5 max-w-[620px] text-[13px] leading-relaxed text-nf-muted">
         {{ isWantMode
-          ? '在影片详情页点击「想看」即可加入清单，之后可在这里集中查看与播放。'
+          ? tr('在影片详情页点击「想看」即可加入清单，之后可在这里集中查看与播放。')
           : hasChannelFilters && !isFavMode
-          ? '可点击面板右下角「重置筛选」清空条件，或切换到其它频道。地区 / 语言按标题与备注关键词匹配。'
-          : '新上传的视频需管理员审核通过后才会出现在这里；可在右上角「审核结果」查看进度，或使用「批量导入」快速添加' }}
+          ? tr('可点击面板右下角「重置筛选」清空条件，或切换到其它频道。地区 / 语言按标题与备注关键词匹配。')
+          : tr('新上传的视频需管理员审核通过后才会出现在这里；可在右上角「审核结果」查看进度，或使用「批量导入」快速添加') }}
       </div>
-      <button v-if="isWantMode" class="nf-btn ghost" @click="toggleWantlist()"><FaIcon :icon="ICONS.back" :fixed="false" />返回影库</button>
-      <button v-else-if="hasChannelFilters && !isFavMode" class="nf-btn ghost" @click="resetChannelFilters"><FaIcon :icon="ICONS.reset" :fixed="false" />重置筛选</button>
-      <button v-else class="nf-btn red" @click="openForm()"><FaIcon :icon="ICONS.create" :fixed="false" />新增视频</button>
+      <button v-if="isWantMode" class="nf-btn ghost" @click="toggleWantlist()"><FaIcon :icon="ICONS.back" :fixed="false" />{{ tr("返回影库") }}</button>
+      <button v-else-if="hasChannelFilters && !isFavMode" class="nf-btn ghost" @click="resetChannelFilters"><FaIcon :icon="ICONS.reset" :fixed="false" />{{ tr("重置筛选") }}</button>
+      <button v-else class="nf-btn red" @click="openForm()"><FaIcon :icon="ICONS.create" :fixed="false" />{{ tr("新增视频") }}</button>
     </div>
 
     <!-- 频道页：竖版海报墙（密度随频道变化） -->
@@ -645,23 +646,21 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
     >
       <div class="flex flex-wrap items-center gap-3 rounded-lg border border-[rgba(229,9,20,0.35)] bg-[rgba(229,9,20,0.08)] px-4 py-3">
         <FaIcon :icon="ICONS.playlist" :fixed="false" class="text-[18px] text-nf-red" />
-        <span class="text-[14px] font-bold text-nf-text">{{ playlistName || '我的片单' }}</span>
-        <span class="text-[12.5px] text-nf-muted">片单内的影片</span>
+        <span class="text-[14px] font-bold text-nf-text">{{ playlistName || tr('我的片单') }}</span>
+        <span class="text-[12.5px] text-nf-muted">{{ tr("片单内的影片") }}</span>
         <button
           class="ml-auto nf-btn ghost"
           @click="exitPlaylist"
         >
-          <FaIcon :icon="ICONS.close" :fixed="false" />退出片单
-        </button>
+          <FaIcon :icon="ICONS.close" :fixed="false" />{{ tr("退出片单") }}</button>
       </div>
     </div>
 
   <!-- 页脚 -->
   <footer class="flex items-center gap-4 border-t border-white/[0.07] px-10 pb-[34px] pt-[26px] max-[900px]:flex-wrap max-[900px]:px-5">
-    <div class="text-[16px] font-extrabold tracking-[2px] text-nf-red">
-      影库 <span class="ml-1.5 text-[10px] tracking-[3px] text-nf-muted">VIDEO FACTORY</span>
+    <div class="text-[16px] font-extrabold tracking-[2px] text-nf-red">{{ tr("影库") }}<span class="ml-1.5 text-[10px] tracking-[3px] text-nf-muted">VIDEO FACTORY</span>
     </div>
-    <div class="text-[12.5px] text-nf-muted">本地私人影片管理 · 数据仅存储于本机</div>
+    <div class="text-[12.5px] text-nf-muted">{{ tr("本地私人影片管理 · 数据仅存储于本机") }}</div>
     <div class="ml-auto text-[12px] text-[#4d4d55]">© {{ new Date().getFullYear() }} Video Manager</div>
   </footer>
 
@@ -679,8 +678,8 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
     <button
       v-if="showToTop"
       class="nf-to-top"
-      title="回到顶部"
-      aria-label="回到顶部"
+      :title="tr('回到顶部')"
+      :aria-label="tr('回到顶部')"
       @click="scrollToTop"
     >
       <FaIcon :icon="ICONS.chevronUp" :fixed="false" class="text-[15px]" />

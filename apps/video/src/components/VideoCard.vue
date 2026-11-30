@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/locales'
 import { ICONS } from '../composables/icons'
 import type { PropType } from 'vue'
 import FaIcon from '../ui/FaIcon.vue'
@@ -55,32 +56,32 @@ const { coverCache, durationCache, onMetaLoaded, mediaSrc } = useCover()
       <span
         v-if="video.ratingCount"
         class="inline-flex items-center gap-1 rounded bg-black/60 px-1.5 py-[2px] text-[10.5px] font-semibold tabular-nums text-nf-amber"
-        :title="`${video.ratingCount} 人评分`"
+        :title="`${video.ratingCount}${t(' 人评分')}`"
       >
         <FaIcon :icon="ICONS.star" :fixed="false" class="text-[10px]" />{{ Number(video.avgScore).toFixed(1) }}
       </span>
       <span
         v-if="video.isWantToWatch"
         class="inline-flex items-center rounded bg-black/60 px-1.5 py-[2px] text-[10.5px] text-nf-red"
-        title="已加入想看清单"
+        :title="t('已加入想看清单')"
       >
         <FaIcon :icon="ICONS.wantlist" :fixed="false" class="text-[10px]" />
       </span>
-      <span v-if="video.isPublic" class="cover-public" title="公开视频，所有用户可观看">公开</span>
-      <span v-if="video.auditStatus === 0" class="cover-audit pending" title="等待管理员审核">待审核</span>
-      <span v-else-if="video.auditStatus === 2" class="cover-audit rejected" title="管理员已驳回，仅自己可见">已驳回</span>
+      <span v-if="video.isPublic" class="cover-public" :title="t('公开视频，所有用户可观看')">{{ t("公开") }}</span>
+      <span v-if="video.auditStatus === 0" class="cover-audit pending" :title="t('等待管理员审核')">{{ t("待审核") }}</span>
+      <span v-else-if="video.auditStatus === 2" class="cover-audit rejected" :title="t('管理员已驳回，仅自己可见')">{{ t("已驳回") }}</span>
     </div>
 
     <!-- 驳回红条：常显告知上传用户未通过及理由（hover 时让位给详情浮层） -->
     <div v-if="video.auditStatus === 2" class="reject-banner">
-      <span class="reject-banner-label">审核未通过</span>
-      <span class="reject-banner-reason">{{ video.auditReason || '管理员未填写理由' }}</span>
-      <span class="reject-banner-tip">修改后保存即可重新提交审核</span>
+      <span class="reject-banner-label">{{ t("审核未通过") }}</span>
+      <span class="reject-banner-reason">{{ video.auditReason || t('管理员未填写理由') }}</span>
+      <span class="reject-banner-tip">{{ t("修改后保存即可重新提交审核") }}</span>
     </div>
     <button
       class="cover-fav"
       :class="{ active: video.isFavorite }"
-      :title="video.isFavorite ? '取消收藏' : '收藏'"
+      :title="video.isFavorite ? t('取消收藏') : t('收藏')"
       @click.stop="$emit('toggle-fav', video)"
     >
       <FaIcon :icon="ICONS.fav" :variant="video.isFavorite ? 'solid' : 'regular'" :fixed="false" class="text-[16px]" />
@@ -95,13 +96,13 @@ const { coverCache, durationCache, onMetaLoaded, mediaSrc } = useCover()
         </span>
       </div>
       <div class="bar-tags">
-        <span v-if="showOwner" class="chip owner" :title="`来自 ${video.ownerName}`">
+        <span v-if="showOwner" class="chip owner" :title="`${t('来自 ')}${video.ownerName}`">
           来自 {{ video.ownerName }}
         </span>
         <template v-if="video.tags.length">
           <span v-for="name in video.tags" :key="name" class="chip">{{ name }}</span>
         </template>
-        <span v-else class="bar-muted">无标签</span>
+        <span v-else class="bar-muted">{{ t("无标签") }}</span>
       </div>
     </div>
 
@@ -109,55 +110,55 @@ const { coverCache, durationCache, onMetaLoaded, mediaSrc } = useCover()
     <div class="card-detail">
       <div class="detail-title" :title="video.title">{{ video.title }}</div>
       <div v-if="video.auditStatus === 2" class="detail-reason">
-        <span class="detail-label">未通过理由</span>
-        <span class="detail-reason-text">{{ video.auditReason || '管理员未填写理由' }}</span>
-        <span class="detail-reason-tip">修改并保存后会重新提交审核</span>
+        <span class="detail-label">{{ t("未通过理由") }}</span>
+        <span class="detail-reason-text">{{ video.auditReason || t('管理员未填写理由') }}</span>
+        <span class="detail-reason-tip">{{ t("修改并保存后会重新提交审核") }}</span>
       </div>
       <div v-if="video.typeName" class="detail-row">
-        <span class="detail-label">类型</span>
+        <span class="detail-label">{{ t("类型") }}</span>
         <span class="detail-value">{{ video.typeName }}</span>
       </div>
       <div v-if="durationCache[video.id]" class="detail-row">
-        <span class="detail-label">时长</span>
+        <span class="detail-label">{{ t("时长") }}</span>
         <span class="detail-value">{{ durationCache[video.id] }}</span>
       </div>
       <div v-if="video.filePath" class="detail-row">
-        <span class="detail-label">路径</span>
+        <span class="detail-label">{{ t("路径") }}</span>
         <span class="detail-value" :title="video.filePath">{{ video.filePath }}</span>
       </div>
       <div v-if="showOwner" class="detail-row">
-        <span class="detail-label">归属</span>
+        <span class="detail-label">{{ t("归属") }}</span>
         <span class="detail-value">{{ video.ownerName }}</span>
       </div>
       <div v-if="video.description" class="detail-row">
-        <span class="detail-label">备注</span>
+        <span class="detail-label">{{ t("备注") }}</span>
         <span class="detail-value desc" :title="video.description">{{ video.description }}</span>
       </div>
       <div class="detail-row">
-        <span class="detail-label">标签</span>
+        <span class="detail-label">{{ t("标签") }}</span>
         <span class="detail-value">
           <template v-if="video.tags.length">
             <span v-for="name in video.tags" :key="name" class="chip">{{ name }}</span>
           </template>
-          <template v-else>无标签</template>
+          <template v-else>{{ t("无标签") }}</template>
         </span>
       </div>
       <!-- 播放大按钮 -->
       <div class="detail-play">
-        <button class="play-big" title="播放" @click.stop="$emit('play', video)">
+        <button class="play-big" :title="t('播放')" @click.stop="$emit('play', video)">
           <FaIcon :icon="ICONS.play" :fixed="false" class="text-[26px]" />
         </button>
       </div>
       <div class="detail-footer">
         <span class="bar-muted">{{ video.updatedAt }}</span>
         <div class="detail-ops">
-          <button class="nf-btn sm ghost" @click.stop="$emit('add-playlist', video)"><FaIcon :icon="ICONS.playlist" :fixed="false" />片单</button>
-          <button v-if="showAuditLog" class="nf-btn sm ghost" @click.stop="$emit('audit-log', video)"><FaIcon :icon="ICONS.auditLog" :fixed="false" />审核记录</button>
+          <button class="nf-btn sm ghost" @click.stop="$emit('add-playlist', video)"><FaIcon :icon="ICONS.playlist" :fixed="false" />{{ t("片单") }}</button>
+          <button v-if="showAuditLog" class="nf-btn sm ghost" @click.stop="$emit('audit-log', video)"><FaIcon :icon="ICONS.auditLog" :fixed="false" />{{ t("审核记录") }}</button>
           <button v-if="manageable" class="nf-btn sm ghost" @click.stop="$emit('toggle-public', video)">
-            {{ video.isPublic ? '设为私有' : '设为公开' }}
+            {{ video.isPublic ? t('设为私有') : t('设为公开') }}
           </button>
-          <button v-if="manageable" class="nf-btn sm ghost" @click.stop="$emit('edit', video)"><FaIcon :icon="ICONS.edit" :fixed="false" />编辑</button>
-          <button v-if="manageable" class="nf-btn sm ghost danger" @click.stop="$emit('remove', video)"><FaIcon :icon="ICONS.remove" :fixed="false" />删除</button>
+          <button v-if="manageable" class="nf-btn sm ghost" @click.stop="$emit('edit', video)"><FaIcon :icon="ICONS.edit" :fixed="false" />{{ t("编辑") }}</button>
+          <button v-if="manageable" class="nf-btn sm ghost danger" @click.stop="$emit('remove', video)"><FaIcon :icon="ICONS.remove" :fixed="false" />{{ t("删除") }}</button>
         </div>
       </div>
     </div>

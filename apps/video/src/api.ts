@@ -1,3 +1,4 @@
+import { t } from '@/locales'
 import axios, { type AxiosError, type AxiosRequestConfig } from 'axios'
 import { VIDEO_API_BASE } from '@video-manager/shared'
 import type {
@@ -27,14 +28,14 @@ http.interceptors.response.use(
   (resp) => {
     const body = resp.data as { code?: number; msg?: string; data?: unknown } | null
     if (body && body.code === 0) return body.data as never
-    return Promise.reject(new Error(body?.msg || '请求失败'))
+    return Promise.reject(new Error(body?.msg || t('请求失败')))
   },
   (err: AxiosError<{ msg?: string }>) => {
     const config = err.config as VideoRequestConfig | undefined
     if (err.response?.status === 401 && !config?._skipAuthRedirect) {
       onUnauthorized?.()
     }
-    return Promise.reject(new Error(err.response?.data?.msg || '网络错误，请确认后端服务已启动'))
+    return Promise.reject(new Error(err.response?.data?.msg || t('网络错误，请确认后端服务已启动')))
   },
 )
 

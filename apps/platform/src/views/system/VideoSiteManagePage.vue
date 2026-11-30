@@ -1,9 +1,9 @@
 <template>
   <div class="console-page">
     <el-tabs v-model="tab" @tab-change="loadTab">
-      <el-tab-pane label="数据看板" name="overview" />
-      <el-tab-pane label="存储体检" name="storage" />
-      <el-tab-pane label="操作审计" name="logs" />
+      <el-tab-pane :label="t('数据看板')" name="overview" />
+      <el-tab-pane :label="t('存储体检')" name="storage" />
+      <el-tab-pane :label="t('操作审计')" name="logs" />
     </el-tabs>
 
     <div v-loading="loading">
@@ -16,18 +16,18 @@
           </el-card>
         </div>
 
-        <div class="text-sm font-semibold mb-2">运营趋势</div>
+        <div class="text-sm font-semibold mb-2">{{ t("运营趋势") }}</div>
         <div class="grid grid-cols-1 gap-3 md:grid-cols-2 mb-3">
           <el-card shadow="never">
             <template #header>
               <div class="flex items-baseline justify-between gap-2">
-                <span>近 14 天观看趋势</span>
+                <span>{{ t("近 14 天观看趋势") }}</span>
                 <span class="text-xs" style="color: var(--nf-text-muted)">累计 {{ trendTotal }} 次 · 按用户 / 影片 / 天去重</span>
               </div>
             </template>
             <div class="flex items-end gap-1 h-28">
               <div v-for="p in overview.viewTrend" :key="p.fullDate" class="flex-1 flex items-end h-full"
-                   :title="`${p.fullDate}：${p.views} 次观看`">
+                   :title="`${p.fullDate}：${p.views}${t(' 次观看')}`">
                 <div class="w-full rounded-t bg-[var(--el-color-primary)]"
                      :style="{ height: Math.max(3, (p.views / trendMax) * 100) + '%' }" />
               </div>
@@ -42,8 +42,8 @@
           <el-card shadow="never">
             <template #header>
               <div class="flex items-baseline justify-between gap-2">
-                <span>热门标签 Top 8</span>
-                <span class="text-xs" style="color: var(--nf-text-muted)">按已发布标签的关联影片数</span>
+                <span>{{ t("热门标签 Top 8") }}</span>
+                <span class="text-xs" style="color: var(--nf-text-muted)">{{ t("按已发布标签的关联影片数") }}</span>
               </div>
             </template>
             <div v-if="overview.hotTags.length" class="space-y-2">
@@ -58,20 +58,20 @@
                 <span class="w-16 shrink-0 text-right text-xs tabular-nums" style="color: var(--nf-text-muted)">{{ t.totalViews }} 播放</span>
               </div>
             </div>
-            <div v-else class="text-center text-xs py-8" style="color: var(--nf-text-muted)">暂无已发布标签的关联数据</div>
+            <div v-else class="text-center text-xs py-8" style="color: var(--nf-text-muted)">{{ t("暂无已发布标签的关联数据") }}</div>
           </el-card>
         </div>
 
         <el-card shadow="never" class="mb-3">
           <template #header>
             <div class="flex items-baseline justify-between gap-2">
-              <span>近 30 天存储增长</span>
+              <span>{{ t("近 30 天存储增长") }}</span>
               <span class="text-xs" style="color: var(--nf-text-muted)">
                 当前 {{ formatBytes(overview.storageGrowth.totalBytes) }} · {{ overview.storageGrowth.totalVideos }} 部影片
               </span>
             </div>
           </template>
-          <svg viewBox="0 0 600 120" preserveAspectRatio="none" class="w-full h-28" role="img" aria-label="近 30 天累计存储占用曲线">
+          <svg viewBox="0 0 600 120" preserveAspectRatio="none" class="w-full h-28" role="img" :aria-label="t('近 30 天累计存储占用曲线')">
             <defs>
               <linearGradient id="siteStorageFill" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stop-color="var(--el-color-primary)" stop-opacity="0.35" />
@@ -89,17 +89,15 @@
             <span>期间新增 {{ growthAddedVideos }} 部 / {{ formatBytes(growthAddedBytes) }}</span>
             <span>{{ storageLast }}</span>
           </div>
-          <p class="text-xs mt-2" style="color: var(--nf-text-muted)">
-            口径：按影片入库日归属实际源文件大小并逐日累计；外链视频与磁盘上已找不到的文件不计字节<template v-if="overview.storageGrowth.unmeasured">（{{ overview.storageGrowth.unmeasured }} 条未计量）</template>，但仍计入影片数。曲线为累计占用，删除影片会使历史口径相应变化。
-          </p>
+          <p class="text-xs mt-2" style="color: var(--nf-text-muted)">{{ t("口径：按影片入库日归属实际源文件大小并逐日累计；外链视频与磁盘上已找不到的文件不计字节") }}<template v-if="overview.storageGrowth.unmeasured">（{{ overview.storageGrowth.unmeasured }} 条未计量）</template>{{ t("，但仍计入影片数。曲线为累计占用，删除影片会使历史口径相应变化。") }}</p>
         </el-card>
 
         <el-card shadow="never">
-          <template #header>热门影片 Top 5</template>
+          <template #header>{{ t("热门影片 Top 5") }}</template>
           <el-table :data="overview.hot" size="small">
-            <el-table-column prop="title" label="影片" />
-            <el-table-column prop="viewCount" label="播放" width="100" />
-            <el-table-column prop="favoriteCount" label="收藏" width="100" />
+            <el-table-column prop="title" :label="t('影片')" />
+            <el-table-column prop="viewCount" :label="t('播放')" width="100" />
+            <el-table-column prop="favoriteCount" :label="t('收藏')" width="100" />
           </el-table>
         </el-card>
       </template>
@@ -107,31 +105,28 @@
       <!-- 存储体检 -->
       <template v-if="tab === 'storage' && integrity">
         <el-card shadow="never" class="mb-3">
-          <p class="text-sm">已检查 <b>{{ integrity.total }}</b> 条记录，源文件丢失
-            <b :class="integrity.missing.length ? 'text-red-500' : 'text-green-500'">{{ integrity.missing.length }}</b> 条</p>
+          <p class="text-sm">{{ t("已检查") }}<b>{{ integrity.total }}</b>{{ t("条记录，源文件丢失") }}<b :class="integrity.missing.length ? 'text-red-500' : 'text-green-500'">{{ integrity.missing.length }}</b> 条</p>
           <p class="text-xs mt-1" style="color: var(--nf-text-muted)">
-            允许的媒体根目录：{{ integrity.roots.join('、') || '（未配置）' }}
+            允许的媒体根目录：{{ integrity.roots.join('、') || t('（未配置）') }}
           </p>
         </el-card>
         <el-table v-if="integrity.missing.length" :data="integrity.missing" size="small" border class="mb-3">
-          <el-table-column prop="title" label="影片" />
-          <el-table-column prop="filePath" label="记录的源路径" />
+          <el-table-column prop="title" :label="t('影片')" />
+          <el-table-column prop="filePath" :label="t('记录的源路径')" />
         </el-table>
         <el-card shadow="never">
-          <template #header>批量路径重定位</template>
-          <p class="text-xs mb-2" style="color: var(--nf-text-muted)">
-            换硬盘或迁移机器时使用，只替换路径字符串，不会触发重新审核。建议先预览再应用。
-          </p>
+          <template #header>{{ t("批量路径重定位") }}</template>
+          <p class="text-xs mb-2" style="color: var(--nf-text-muted)">{{ t("换硬盘或迁移机器时使用，只替换路径字符串，不会触发重新审核。建议先预览再应用。") }}</p>
           <el-form :inline="true">
-            <el-form-item label="旧前缀"><el-input v-model="relocate.oldPrefix" placeholder="如 /Volumes/OldDisk" /></el-form-item>
-            <el-form-item label="新前缀"><el-input v-model="relocate.newPrefix" placeholder="如 /Volumes/NewDisk" /></el-form-item>
+            <el-form-item :label="t('旧前缀')"><el-input v-model="relocate.oldPrefix" :placeholder="t('如 /Volumes/OldDisk')" /></el-form-item>
+            <el-form-item :label="t('新前缀')"><el-input v-model="relocate.newPrefix" :placeholder="t('如 /Volumes/NewDisk')" /></el-form-item>
             <el-form-item>
-              <el-button v-permission="'video:admin:manage'" @click="doRelocate(true)">预览</el-button>
-              <el-button v-permission="'video:admin:manage'" type="primary" @click="doRelocate(false)">应用</el-button>
+              <el-button v-permission="'video:admin:manage'" @click="doRelocate(true)">{{ t("预览") }}</el-button>
+              <el-button v-permission="'video:admin:manage'" type="primary" @click="doRelocate(false)">{{ t("应用") }}</el-button>
             </el-form-item>
           </el-form>
           <div v-if="relocateResult" class="text-sm mt-2">
-            {{ relocateResult.dryRun ? '预览' : '应用' }}结果：匹配 {{ relocateResult.updated }} 条
+            {{ relocateResult.dryRun ? t('预览') : t('应用') }}结果：匹配 {{ relocateResult.updated }} 条
             <span v-if="relocateResult.invalid.length">，{{ relocateResult.invalid.length }} 条路径不合法被跳过</span>
           </div>
         </el-card>
@@ -147,7 +142,7 @@
           @on-load="onLogLoad"
         >
           <template #success="{ row }">
-            <el-tag :type="row.success ? 'success' : 'danger'" size="small">{{ row.success ? '成功' : '失败' }}</el-tag>
+            <el-tag :type="row.success ? 'success' : 'danger'" size="small">{{ row.success ? t('成功') : t('失败') }}</el-tag>
           </template>
         </tvue-crud>
       </template>
@@ -156,6 +151,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/locales'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
@@ -207,16 +203,16 @@ const statCards = computed(() => {
   const o = overview.value
   if (!o) return []
   return [
-    { label: '影片总数', value: o.videos.total },
-    { label: '待审核', value: o.videos.pending },
-    { label: '已通过', value: o.videos.approved },
-    { label: '已驳回', value: o.videos.rejected },
-    { label: '公开影片', value: o.videos.public },
-    { label: '累计播放', value: o.videos.views },
-    { label: '注册用户', value: o.users },
-    { label: '累计收藏', value: o.favorites },
-    { label: '近 7 天新增', value: o.addedLast7Days },
-    { label: '平均审核时长', value: o.avgAuditHours === null ? '—' : `${o.avgAuditHours} 小时` },
+    { label: t("影片总数"), value: o.videos.total },
+    { label: t("待审核"), value: o.videos.pending },
+    { label: t("已通过"), value: o.videos.approved },
+    { label: t("已驳回"), value: o.videos.rejected },
+    { label: t("公开影片"), value: o.videos.public },
+    { label: t("累计播放"), value: o.videos.views },
+    { label: t("注册用户"), value: o.users },
+    { label: t("累计收藏"), value: o.favorites },
+    { label: t("近 7 天新增"), value: o.addedLast7Days },
+    { label: t("平均审核时长"), value: o.avgAuditHours === null ? '—' : `${o.avgAuditHours} 小时` },
   ]
 })
 
@@ -236,7 +232,7 @@ const doRelocate = async (dryRun: boolean): Promise<void> => {
   try {
     const result = await relocateVideoPaths({ ...relocate, dryRun })
     relocateResult.value = { ...result, dryRun }
-    ElMessage.success(dryRun ? `预览：将更新 ${result.updated} 条` : `已更新 ${result.updated} 条路径`)
+    ElMessage.success(dryRun ? `${t('预览：将更新 ')}${result.updated} 条` : `${t('已更新 ')}${result.updated}${t(' 条路径')}`)
     if (!dryRun) await loadTab()
   } catch (error) { ElMessage.error((error as Error).message) }
 }
@@ -247,13 +243,13 @@ const logPage = reactive({ currentPage: 1, pageSize: 15, total: 0 })
 const logOption = reactive<Record<string, unknown>>({
   border: false, stripe: true, addBtn: false, editBtn: false, delBtn: false, menu: false,
   column: [
-    { label: '时间', prop: 'createdAt', width: 160 },
-    { label: '动作', prop: 'actionText', width: 130 },
-    { label: '对象', prop: 'targetName', minWidth: 160 },
-    { label: '类型', prop: 'targetTypeText', width: 110 },
-    { label: '详情', prop: 'detail', minWidth: 180 },
-    { label: '操作人', prop: 'operatorName', width: 120 },
-    { label: '角色', prop: 'operatorRole', width: 120 },
+    { label: t("时间"), prop: 'createdAt', width: 160 },
+    { label: t("动作"), prop: 'actionText', width: 130 },
+    { label: t("对象"), prop: 'targetName', minWidth: 160 },
+    { label: t("类型"), prop: 'targetTypeText', width: 110 },
+    { label: t("详情"), prop: 'detail', minWidth: 180 },
+    { label: t("操作人"), prop: 'operatorName', width: 120 },
+    { label: t("角色"), prop: 'operatorRole', width: 120 },
   ],
 })
 const loadLogs = async (done?: () => void): Promise<void> => {

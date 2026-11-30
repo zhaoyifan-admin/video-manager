@@ -10,6 +10,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/locales'
 import { computed } from 'vue'
 import AppIcon from '../../components/AppIcon.vue'
 
@@ -18,7 +19,7 @@ const props = withDefaults(defineProps<{
   fallback?: string
   showIcon?: boolean
   hideOnlyOne?: boolean
-}>(), { fallback: '管理控制台', showIcon: false, hideOnlyOne: false })
+}>(), { fallback: t("管理控制台"), showIcon: false, hideOnlyOne: false })
 
 const visible = computed(() => !(props.hideOnlyOne && props.crumbs.length <= 1))
 </script>

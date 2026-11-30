@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/locales'
 import { ICONS } from '../composables/icons'
 import FaIcon from '../ui/FaIcon.vue'
 import { computed } from 'vue'
@@ -51,9 +52,9 @@ const btnClass = (p) => (p === props.page ? btnOn : btnBase)
       :value="pageSize"
       @change="onSizeChange"
     >
-      <option :value="12">12 条/页</option>
-      <option :value="24">24 条/页</option>
-      <option :value="48">48 条/页</option>
+      <option :value="12">{{ t("12 条/页") }}</option>
+      <option :value="24">{{ t("24 条/页") }}</option>
+      <option :value="48">{{ t("48 条/页") }}</option>
     </select>
     <div class="flex items-center gap-[5px]">
       <button :class="btnBase" :disabled="page <= 1" @click="emit('go-page', page - 1)">

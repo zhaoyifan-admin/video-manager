@@ -58,10 +58,10 @@
       <el-icon class="tab-more"><MoreFilled /></el-icon>
       <template #dropdown>
         <el-dropdown-menu>
-          <el-dropdown-item command="closeAll">关闭全部标签页</el-dropdown-item>
-          <el-dropdown-item command="closeOthers">关闭其它标签页</el-dropdown-item>
+          <el-dropdown-item command="closeAll">{{ t("关闭全部标签页") }}</el-dropdown-item>
+          <el-dropdown-item command="closeOthers">{{ t("关闭其它标签页") }}</el-dropdown-item>
           <el-dropdown-item divided command="toggleMaximize">
-            {{ tabs.maximized ? '还原标签页' : '最大化标签页' }}
+            {{ tabs.maximized ? t('还原标签页') : t('最大化标签页') }}
           </el-dropdown-item>
         </el-dropdown-menu>
       </template>
@@ -75,33 +75,33 @@
         @mousedown.stop
       >
         <li class="tab-context-item" :class="{ disabled: context.fixed }" @mousedown="handleContext('closeCurrent')">
-          <VbenIcon name="xmark" :size="16" /><span>关闭</span>
+          <VbenIcon name="xmark" :size="16" /><span>{{ t("关闭") }}</span>
         </li>
         <li class="tab-context-item" :class="{ disabled: context.isHome }" @mousedown="handleContext('toggleFixed')">
-          <VbenIcon name="pin" :size="16" /><span>{{ context.fixed ? '取消固定' : '固定' }}</span>
+          <VbenIcon name="pin" :size="16" /><span>{{ context.fixed ? t('取消固定') : t('固定') }}</span>
         </li>
         <li class="tab-context-item" @mousedown="handleContext('toggleMaximize')">
-          <VbenIcon name="maximize" :size="16" /><span>{{ tabs.maximized ? '还原' : '最大化' }}</span>
+          <VbenIcon name="maximize" :size="16" /><span>{{ tabs.maximized ? t('还原') : t('最大化') }}</span>
         </li>
         <li class="tab-context-item" @mousedown="handleContext('reload')">
-          <VbenIcon name="refresh" :size="16" /><span>重新加载</span>
+          <VbenIcon name="refresh" :size="16" /><span>{{ t("重新加载") }}</span>
         </li>
         <li class="tab-context-item" @mousedown="handleContext('openNewWindow')">
-          <VbenIcon name="external" :size="16" /><span>在新窗口打开</span>
+          <VbenIcon name="external" :size="16" /><span>{{ t("在新窗口打开") }}</span>
         </li>
         <li class="tab-context-divider" />
         <li class="tab-context-item" :class="{ disabled: context.index <= 0 }" @mousedown="handleContext('closeLeft')">
-          <VbenIcon name="close-left" :size="16" /><span>关闭左侧标签页</span>
+          <VbenIcon name="close-left" :size="16" /><span>{{ t("关闭左侧标签页") }}</span>
         </li>
         <li class="tab-context-item" :class="{ disabled: context.index >= tabs.tabs.length - 1 }" @mousedown="handleContext('closeRight')">
-          <VbenIcon name="close-right" :size="16" /><span>关闭右侧标签页</span>
+          <VbenIcon name="close-right" :size="16" /><span>{{ t("关闭右侧标签页") }}</span>
         </li>
         <li class="tab-context-divider" />
         <li class="tab-context-item" @mousedown="handleContext('closeOthers')">
-          <VbenIcon name="close-others" :size="16" /><span>关闭其它标签页</span>
+          <VbenIcon name="close-others" :size="16" /><span>{{ t("关闭其它标签页") }}</span>
         </li>
         <li class="tab-context-item" @mousedown="handleContext('closeAll')">
-          <VbenIcon name="close-all" :size="16" /><span>关闭全部标签页</span>
+          <VbenIcon name="close-all" :size="16" /><span>{{ t("关闭全部标签页") }}</span>
         </li>
       </ul>
     </teleport>
@@ -109,6 +109,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/locales'
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { Close, MoreFilled } from '@element-plus/icons-vue'
 import { useTabsStore } from '../../stores/tabs'
@@ -251,13 +252,13 @@ onBeforeUnmount(() => {
   position: relative;
   z-index: 5;
   display: flex;
-  flex: 0 0 32px;
+  flex: 0 0 33px;
   align-items: center;
   gap: 4px;
-  height: 32px;
+  height: 33px;
   /* 上下边距对称：32px 条带 - 28px 标签 - 1px 下边框 = 3px 余量，
      上 2px + 下 1px（含边框）≈ 上下各 2px，卡片标签垂直居中不再偏下 */
-  padding: 2px 10px 1px;
+  padding: 3px 10px 1px;
   background: var(--nf-bg-card);
   /* 标签栏与下方内容区的分界阴影：颜色跟随主题主色，深浅主题由 color-mix 自动适配 */
   box-shadow: 0 4px 14px -4px color-mix(in srgb, var(--el-color-primary) 26%, transparent);
@@ -296,7 +297,7 @@ onBeforeUnmount(() => {
   /* 激活标签浮起：主色阴影与下方内容区分 */
   box-shadow: 0 3px 10px -3px color-mix(in srgb, var(--el-color-primary) 40%, transparent);
 }
-.tab-close { font-size: 16px; padding: 4px; border-radius: 4px; transition: background 0.15s ease, color 0.15s ease; }
+.tab-close { font-size: 16px; border-radius: 4px; transition: background 0.15s ease, color 0.15s ease; }
 .tab-close:hover { color: var(--nf-red); background: var(--nf-overlay); }
 .tab-icon { display: inline-flex; }
 .tab-more {
@@ -313,7 +314,6 @@ onBeforeUnmount(() => {
   --tab-gap: 7px;
   --tab-overlap: 12px;
   gap: 0;
-  padding-left: 10px;
   padding-bottom: 0;
 }
 .global-tab--chrome .tab-list {
@@ -434,7 +434,6 @@ onBeforeUnmount(() => {
   border-radius: 5px 5px 0 0;
   overflow: hidden;
 }
-.global-tab--chrome .tab-item.active .tab-close { color: var(--nf-text-primary); }
 .tab-chrome-main .tab-icon { margin-right: 5px; }
 .tab-chrome-main .tab-title {
   font-size: var(--nf-font-base);

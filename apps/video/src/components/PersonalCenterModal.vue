@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/locales'
 import { ICONS } from '../composables/icons'
 import FaIcon from '../ui/FaIcon.vue'
 import { computed, ref, watch } from 'vue'
@@ -15,8 +16,8 @@ const close = () => emit('update:modelValue', false)
 const { user, patchUser } = useAuth()
 
 // ===== 角色中文映射 =====
-const ROLE_LABEL = { admin: '超级管理员', manager: '管理员', reviewer: '审核员', user: '普通用户' }
-const roleLabel = computed(() => ROLE_LABEL[user.value?.role] || '普通用户')
+const ROLE_LABEL = { admin: t("超级管理员"), manager: t("管理员"), reviewer: t("审核员"), user: t("普通用户") }
+const roleLabel = computed(() => ROLE_LABEL[user.value?.role] || t("普通用户"))
 
 const initial = computed(() => (user.value?.username || '?').slice(0, 1).toUpperCase())
 
@@ -50,7 +51,7 @@ const loadPlaylists = async () => {
 
 const addPlaylist = async () => {
   const name = newPlaylistName.value.trim()
-  if (!name) return showToast.error('请输入片单名称')
+  if (!name) return showToast.error(t("请输入片单名称"))
   creatingPlaylist.value = true
   try {
     const data = await createPlaylist(name)
@@ -71,7 +72,7 @@ const startRename = (row) => {
 
 const confirmRename = async () => {
   const name = editingName.value.trim()
-  if (!name) return showToast.error('请输入片单名称')
+  if (!name) return showToast.error(t("请输入片单名称"))
   const id = editingId.value
   try {
     await updatePlaylist(id, name)
@@ -86,8 +87,8 @@ const confirmRename = async () => {
 
 const delPlaylist = async (row) => {
   const ok = await confirmAction({
-    title: '删除片单',
-    message: `确认删除片单「${row.name}」？\n片单内的影片不会被删除，仅移除该片单归类。`,
+    title: t("删除片单"),
+    message: `${t('确认删除片单「')}${row.name}${t('」？\\n片单内的影片不会被删除，仅移除该片单归类。')}`,
   })
   if (!ok) return
   try {
@@ -127,9 +128,9 @@ const saving = ref(false)
 
 const submitPassword = async () => {
   const { old, next, confirm } = form.value
-  if (!old) return showToast.error('请输入当前密码')
-  if (next.length < 6) return showToast.error('新密码至少 6 位')
-  if (next !== confirm) return showToast.error('两次输入的新密码不一致')
+  if (!old) return showToast.error(t("请输入当前密码"))
+  if (next.length < 6) return showToast.error(t("新密码至少 6 位"))
+  if (next !== confirm) return showToast.error(t("两次输入的新密码不一致"))
   saving.value = true
   try {
     await changePassword(old, next)
@@ -149,7 +150,7 @@ const onLogout = () => {
 </script>
 
 <template>
-  <NfModal :model-value="modelValue" title="个人中心" width="480px" @update:model-value="emit('update:modelValue', $event)">
+  <NfModal :model-value="modelValue" :title="t('个人中心')" width="480px" @update:model-value="emit('update:modelValue', $event)">
     <!-- 资料卡：头像 + 账号信息 -->
     <div class="pc-card">
       <div class="pc-avatar">
@@ -157,11 +158,11 @@ const onLogout = () => {
           v-if="user.avatar && !avatarError"
           :src="avatarSrc"
           class="pc-avatar-img"
-          alt="头像"
+          :alt="t('头像')"
           @error="avatarError = true"
         />
         <span v-else class="pc-avatar-letter">{{ initial }}</span>
-        <button class="pc-avatar-edit" @click="pickAvatar"><FaIcon :icon="ICONS.camera" :fixed="false" />上传头像</button>
+        <button class="pc-avatar-edit" @click="pickAvatar"><FaIcon :icon="ICONS.camera" :fixed="false" />{{ t("上传头像") }}</button>
         <input
           ref="fileInput"
           type="file"
@@ -175,86 +176,85 @@ const onLogout = () => {
         <div class="pc-role">
           <span class="pc-role-tag">{{ roleLabel }}</span>
         </div>
-        <div class="pc-tip">支持 png / jpg / gif / webp，大小不超过 5MB</div>
+        <div class="pc-tip">{{ t("支持 png / jpg / gif / webp，大小不超过 5MB") }}</div>
       </div>
     </div>
 
     <!-- 修改密码 -->
-    <div class="pc-section-title">修改密码</div>
+    <div class="pc-section-title">{{ t("修改密码") }}</div>
     <form class="pc-form" @submit.prevent="submitPassword">
       <div class="nf-field">
-        <label class="nf-label">当前密码</label>
+        <label class="nf-label">{{ t("当前密码") }}</label>
         <input
           v-model="form.old"
           class="nf-input"
           type="password"
           autocomplete="current-password"
-          placeholder="请输入当前密码"
+          :placeholder="t('请输入当前密码')"
         />
       </div>
       <div class="nf-field">
-        <label class="nf-label">新密码</label>
+        <label class="nf-label">{{ t("新密码") }}</label>
         <input
           v-model="form.next"
           class="nf-input"
           type="password"
           autocomplete="new-password"
-          placeholder="至少 6 位"
+          :placeholder="t('至少 6 位')"
         />
       </div>
       <div class="nf-field">
-        <label class="nf-label">确认新密码</label>
+        <label class="nf-label">{{ t("确认新密码") }}</label>
         <input
           v-model="form.confirm"
           class="nf-input"
           type="password"
           autocomplete="new-password"
-          placeholder="再次输入新密码"
+          :placeholder="t('再次输入新密码')"
         />
       </div>
       <button class="nf-btn red pc-submit" type="submit" :disabled="saving">
-        {{ saving ? '保存中…' : '修改密码' }}
+        {{ saving ? t('保存中…') : t('修改密码') }}
       </button>
     </form>
 
     <!-- 我的片单：个人自建，与系统合集独立 -->
-    <div class="pc-section-title">我的片单</div>
+    <div class="pc-section-title">{{ t("我的片单") }}</div>
     <div class="pc-playlist-new">
       <input
         v-model="newPlaylistName"
         class="nf-input"
-        placeholder="新建片单名称"
+        :placeholder="t('新建片单名称')"
         maxlength="50"
         @keyup.enter="addPlaylist"
       />
       <button class="nf-btn red" :disabled="creatingPlaylist" @click="addPlaylist">
-        <FaIcon :icon="ICONS.playlistAdd" :fixed="false" />新建
-      </button>
+        <FaIcon :icon="ICONS.playlistAdd" :fixed="false" />{{ t("新建") }}</button>
     </div>
     <ul v-if="playlists.length" class="pc-playlist-list">
       <li v-for="row in playlists" :key="row.id" class="pc-playlist-row">
         <template v-if="editingId === row.id">
           <input v-model="editingName" class="nf-input pc-playlist-rename" maxlength="50" @keyup.enter="confirmRename" />
-          <button class="nf-btn sm red" @click="confirmRename"><FaIcon :icon="ICONS.check" :fixed="false" />确定</button>
-          <button class="nf-btn sm ghost" @click="editingId = 0"><FaIcon :icon="ICONS.close" :fixed="false" />取消</button>
+          <button class="nf-btn sm red" @click="confirmRename"><FaIcon :icon="ICONS.check" :fixed="false" />{{ t("确定") }}</button>
+          <button class="nf-btn sm ghost" @click="editingId = 0"><FaIcon :icon="ICONS.close" :fixed="false" />{{ t("取消") }}</button>
         </template>
         <template v-else>
           <FaIcon :icon="ICONS.playlist" :fixed="false" class="pc-playlist-ico" />
           <span class="pc-playlist-name" :title="row.name">{{ row.name }}</span>
           <span class="pc-playlist-count">{{ row.videoCount }} 部</span>
           <div class="pc-playlist-ops">
-            <button class="nf-btn sm ghost" @click="viewPlaylist(row)"><FaIcon :icon="ICONS.playlist" :fixed="false" />查看</button>
-            <button class="nf-btn sm ghost" @click="startRename(row)"><FaIcon :icon="ICONS.edit" :fixed="false" />重命名</button>
-            <button class="nf-btn sm ghost danger" @click="delPlaylist(row)"><FaIcon :icon="ICONS.remove" :fixed="false" />删除</button>
+            <button class="nf-btn sm ghost" @click="viewPlaylist(row)"><FaIcon :icon="ICONS.playlist" :fixed="false" />{{ t("查看") }}</button>
+            <button class="nf-btn sm ghost" @click="startRename(row)"><FaIcon :icon="ICONS.edit" :fixed="false" />{{ t("重命名") }}</button>
+            <button class="nf-btn sm ghost danger" @click="delPlaylist(row)"><FaIcon :icon="ICONS.remove" :fixed="false" />{{ t("删除") }}</button>
           </div>
         </template>
       </li>
     </ul>
-    <div v-else class="pc-playlist-empty">还没有片单，用上方输入框创建第一个吧</div>
+    <div v-else class="pc-playlist-empty">{{ t("还没有片单，用上方输入框创建第一个吧") }}</div>
 
     <template #footer>
-      <button class="nf-btn ghost" @click="close"><FaIcon :icon="ICONS.close" :fixed="false" />关闭</button>
-      <button class="nf-btn text" @click="onLogout"><FaIcon :icon="ICONS.logout" :fixed="false" />退出登录</button>
+      <button class="nf-btn ghost" @click="close"><FaIcon :icon="ICONS.close" :fixed="false" />{{ t("关闭") }}</button>
+      <button class="nf-btn text" @click="onLogout"><FaIcon :icon="ICONS.logout" :fixed="false" />{{ t("退出登录") }}</button>
     </template>
   </NfModal>
 </template>

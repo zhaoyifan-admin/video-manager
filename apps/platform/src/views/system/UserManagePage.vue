@@ -1,44 +1,44 @@
 <template>
   <div class="console-page">
     <tvue-crud
-        :option="option"
-        :data="data"
-        :page="page"
-        v-model:search="search"
-        @on-load="onLoad"
-        @row-save="onSave"
-        @row-update="onUpdate"
-        @row-del="onDelete"
-    >
-      <template #top-menu>
-        <div class="flex items-center gap-2 px-3 py-2">
-          <el-button v-permission="'system:user:import'" type="primary" plain @click="openImport">导入用户</el-button>
-          <el-button v-permission="'system:user:export'" type="success" plain @click="doExport">导出用户</el-button>
-          <a :href="templateUrl" class="text-xs underline" style="color: var(--nf-text-sub)">下载模板</a>
-        </div>
-      </template>
-      <template #roleCodes="{ row }">
-        <el-tag v-for="code in row.roleCodes" :key="code" size="small" class="mr-1">{{ roleName(code) }}</el-tag>
-      </template>
-      <template #menu="{ row }">
-        <el-button v-permission="'system:user:reset-pwd'" link type="warning" @click="openReset(row as SystemUser)">
-          重置密码
-        </el-button>
-      </template>
+          :option="option"
+          :data="data"
+          :page="page"
+          v-model:search="search"
+          @on-load="onLoad"
+          @row-save="onSave"
+          @row-update="onUpdate"
+          @row-del="onDelete"
+          @search-change="onSearchChange"
+          @search-reset="onSearchReset"
+      >
+        <template #top-menu>
+          <div class="flex items-center gap-2 px-3 py-2">
+            <el-button v-permission="'system:user:import'" type="primary" plain @click="openImport">{{ t("导入用户") }}</el-button>
+            <el-button v-permission="'system:user:export'" type="success" plain @click="doExport">{{ t("导出用户") }}</el-button>
+            <a :href="templateUrl" class="text-xs underline">{{ t("下载模板") }}</a>
+          </div>
+        </template>
+        <template #roleCodes="{ row }">
+          <el-tag v-for="code in row.roleCodes" :key="code" size="small" class="mr-1">{{ roleName(code) }}</el-tag>
+        </template>
+        <template #menu="{ row }">
+          <el-button v-permission="'system:user:reset-pwd'" link type="warning" @click="openReset(row as SystemUser)">{{ t("重置密码") }}</el-button>
+        </template>
     </tvue-crud>
 
-    <el-dialog v-model="resetVisible" title="重置密码" width="420px">
-      <div class="text-xs mb-3" style="color: var(--nf-text-sub)">
+    <el-dialog v-model="resetVisible" :title="t('重置密码')" width="420px">
+      <div class="text-xs mb-3">
         {{ resetTarget?.username }} · 密码至少 {{ policy.minLength }} 位，需字母与数字混合
       </div>
-      <el-input v-model="resetPassword" type="password" show-password placeholder="输入新密码"/>
+      <el-input v-model="resetPassword" type="password" show-password :placeholder="t('输入新密码')"/>
       <template #footer>
-        <el-button @click="resetVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitReset">确定重置</el-button>
+        <el-button @click="resetVisible = false">{{ t("取消") }}</el-button>
+        <el-button type="primary" @click="submitReset">{{ t("确定重置") }}</el-button>
       </template>
     </el-dialog>
 
-    <el-dialog v-model="importVisible" title="导入用户" width="460px">
+    <el-dialog v-model="importVisible" :title="t('导入用户')" width="460px">
       <el-upload
           drag
           accept=".xlsx"
@@ -46,36 +46,39 @@
           :limit="1"
           :on-change="onFileChange"
       >
-        <div class="text-sm">选择 .xlsx 文件，或拖拽到此处</div>
+        <div class="text-sm">{{ t("选择 .xlsx 文件，或拖拽到此处") }}</div>
       </el-upload>
-      <div v-if="importResult" class="mt-3 text-xs" style="color: var(--nf-text-sub)">
+      <div v-if="importResult" class="mt-3 text-xs">
         <div>成功 {{ importResult.success }} 条，失败 {{ importResult.failed.length }} 条</div>
         <div v-for="(item, index) in importResult.failed" :key="index" class="mt-1">
           第 {{ item.row || '-' }} 行：{{ item.reason }}
         </div>
       </div>
       <template #footer>
-        <el-button @click="importVisible = false">关闭</el-button>
-        <el-button type="primary" :loading="importing" @click="submitImport">开始导入</el-button>
+        <el-button @click="importVisible = false">{{ t("关闭") }}</el-button>
+        <el-button type="primary" :loading="importing" @click="submitImport">{{ t("开始导入") }}</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import {computed, reactive, ref} from 'vue'
+import { t } from '@/locales'
+import { queryValue, useCrudSearch } from '@/utils/crud'
+import {reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import type {UploadFile} from 'element-plus'
 import {
   createUser, deleteUser, exportUsersUrl, getFormOptions, importUsers, listUsers,
   resetUserPassword, updateUser, userImportTemplateUrl,
   type PasswordPolicy, type SystemUser, type UserPayload,
-} from '../../api'
+} from '@/api'
 
 // 前端权限码 → 后端操作映射由 store 提供；此处只装配 tvue-crud 的 option。
 const data = ref<SystemUser[]>([])
 const search = reactive<Record<string, unknown>>({})
 const page = reactive({currentPage: 1, pageSize: 10, total: 0})
+
 const formOptions = reactive<{
   departments: Array<{ id: number; name: string }>;
   posts: Array<{ id: number; name: string }>;
@@ -102,10 +105,10 @@ const option = reactive<Record<string, unknown>>({
   height: 'auto',
   overHidden: true,
   column: [
-    {label: '用户名', prop: 'username', search: true, add: false, edit: false, width: 130},
-    {label: '姓名', prop: 'displayName', search: true, span: 12},
+    {label: t("用户名"), prop: 'username', search: true, addDisplay: false, editDisplay: false, width: 130},
+    {label: t("姓名"), prop: 'displayName', search: true, span: 12},
     {
-      label: '部门',
+      label: t("部门"),
       prop: 'deptId',
       type: 'select',
       dicData: [],
@@ -115,7 +118,7 @@ const option = reactive<Record<string, unknown>>({
       hide: true
     },
     {
-      label: '角色',
+      label: t("角色"),
       prop: 'roleCodes',
       type: 'select',
       multiple: true,
@@ -124,10 +127,10 @@ const option = reactive<Record<string, unknown>>({
       span: 24,
       minWidth: 160
     },
-    {label: '手机号', prop: 'phone', span: 12},
-    {label: '邮箱', prop: 'email', span: 12},
+    {label: t("手机号"), prop: 'phone', span: 12},
+    {label: t("邮箱"), prop: 'email', span: 12},
     {
-      label: '岗位',
+      label: t("岗位"),
       prop: 'postIds',
       type: 'select',
       multiple: true,
@@ -136,8 +139,8 @@ const option = reactive<Record<string, unknown>>({
       span: 24,
       hide: true
     },
-    {label: '状态', prop: 'enabled', type: 'switch', span: 12, value: true},
-    {label: '创建时间', prop: 'createdAt', add: false, edit: false, width: 160},
+    {label: t("状态"), prop: 'enabled', type: 'switch', span: 12, value: true},
+    {label: t("创建时间"), prop: 'createdAt', type: "date", addDisplay: false, editDisplay: false, width: 160},
   ],
 })
 
@@ -167,7 +170,9 @@ const onLoad = async (paged: {
   try {
     const result = await listUsers({
       page: page.currentPage, pageSize: page.pageSize,
-      keyword: params?.keyword, deptId: params?.deptId, enabled: params?.enabled,
+      keyword: queryValue(params, 'keyword', 'username', 'displayName'),
+      deptId: params?.deptId,
+      enabled: params?.enabled,
     })
     data.value = result.items
     page.total = result.total
@@ -176,10 +181,12 @@ const onLoad = async (paged: {
   }
 }
 
+const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
+
 const onSave = async (form: UserPayload, done: () => void): Promise<void> => {
   try {
     await createUser(form)
-    ElMessage.success('用户已创建')
+    ElMessage.success(t("用户已创建"))
     done()
     await onLoad(page, search)
   } catch (error) {
@@ -187,11 +194,11 @@ const onSave = async (form: UserPayload, done: () => void): Promise<void> => {
   }
 }
 
-const onUpdate = async (form: UserPayload & { id: number }, done: () => void): Promise<void> => {
+const onUpdate = async (form: UserPayload & { id: number }, index: number, done: () => void): Promise<void> => {
   try {
     const {id, ...payload} = form
     await updateUser(id, payload)
-    ElMessage.success('用户已更新')
+    ElMessage.success(t("用户已更新"))
     done()
     await onLoad(page, search)
   } catch (error) {
@@ -199,11 +206,11 @@ const onUpdate = async (form: UserPayload & { id: number }, done: () => void): P
   }
 }
 
-const onDelete = async (row: SystemUser, done: () => void): Promise<void> => {
+const onDelete = async (row: SystemUser, index: number, done: () => void): Promise<void> => {
   try {
-    await ElMessageBox.confirm(`确认删除用户「${row.username}」？`, '提示', {type: 'warning'})
+    await ElMessageBox.confirm(`${t('确认删除用户「')}${row.username}」？`, t("提示"), {type: 'warning'})
     await deleteUser(row.id)
-    ElMessage.success('用户已删除')
+    ElMessage.success(t("用户已删除"))
     done?.()
     await onLoad(page, search)
   } catch (error) {
@@ -223,7 +230,7 @@ const submitReset = async (): Promise<void> => {
   if (!resetTarget.value) return
   try {
     await resetUserPassword(resetTarget.value.id, resetPassword.value, true)
-    ElMessage.success('密码已重置')
+    ElMessage.success(t("密码已重置"))
     resetVisible.value = false
   } catch (error) {
     ElMessage.error((error as Error).message)
@@ -244,13 +251,13 @@ const onFileChange = (file: UploadFile): void => {
 }
 const submitImport = async (): Promise<void> => {
   if (!importFile.value) {
-    ElMessage.warning('请先选择文件')
+    ElMessage.warning(t("请先选择文件"))
     return
   }
   importing.value = true
   try {
     importResult.value = await importUsers(importFile.value)
-    if (!importResult.value.failed.length) ElMessage.success(`成功导入 ${importResult.value.success} 条`)
+    if (!importResult.value.failed.length) ElMessage.success(`${t('成功导入 ')}${importResult.value.success} 条`)
     await onLoad(page, search)
   } catch (error) {
     ElMessage.error((error as Error).message)
@@ -259,7 +266,10 @@ const submitImport = async (): Promise<void> => {
   }
 }
 const doExport = (): void => {
-  window.location.assign(exportUsersUrl({keyword: search.keyword, deptId: search.deptId}))
+  window.location.assign(exportUsersUrl({
+    keyword: search.keyword,
+    deptId: search.deptId,
+  }))
 }
 
 void loadOptions()

@@ -6,21 +6,23 @@
       :page="page"
       v-model:search="search"
       @on-load="onLoad"
+      @search-change="onSearchChange"
+      @search-reset="onSearchReset"
     >
       <template #read="{ row }">
         <el-tag :type="(row as MyNoticeItem).read ? 'info' : 'danger'" size="small">
-          {{ (row as MyNoticeItem).read ? '已读' : '未读' }}
+          {{ (row as MyNoticeItem).read ? t('已读') : t('未读') }}
         </el-tag>
       </template>
       <template #menu="{ row }">
-        <el-button link type="primary" @click="openDetail(row as MyNoticeItem)">查看</el-button>
+        <el-button link type="primary" @click="openDetail(row as MyNoticeItem)">{{ t("查看") }}</el-button>
       </template>
     </tvue-crud>
 
-    <el-dialog v-model="detailVisible" :title="detail?.title || '公告详情'" width="640px">
-      <div class="flex items-center gap-3 mb-3 text-xs" style="color: var(--nf-text-sub)">
-        <span>{{ detail?.noticeType === 'ANNOUNCEMENT' ? '公告' : '通知' }}</span>
-        <span>{{ detail?.publisherName || '系统' }}</span>
+    <el-dialog v-model="detailVisible" :title="detail?.title || t('公告详情')" width="640px">
+      <div class="flex items-center gap-3 mb-3 text-xs">
+        <span>{{ detail?.noticeType === 'ANNOUNCEMENT' ? t('公告') : t('通知') }}</span>
+        <span>{{ detail?.publisherName || t('系统') }}</span>
         <span>{{ detail?.publishAt }}</span>
       </div>
       <div class="whitespace-pre-wrap text-sm leading-7" style="color: var(--nf-text-primary)">{{ detail?.contentMd }}</div>
@@ -29,6 +31,8 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/locales'
+import { queryValue, useCrudSearch } from '@/utils/crud'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { listMyNotices, type MyNoticeItem } from '../../api'
@@ -43,11 +47,11 @@ const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 80, index: true,
   addBtn: false, editBtn: false, delBtn: false,
   column: [
-    { label: '标题', prop: 'title', search: true, width: 240 },
-    { label: '类型', prop: 'noticeType', width: 90 },
-    { label: '状态', prop: 'read', width: 90 },
-    { label: '发布时间', prop: 'publishAt', width: 170 },
-    { label: '发布人', prop: 'publisherName', width: 110 },
+    { label: t("标题"), prop: 'title', search: true, width: 240 },
+    { label: t("类型"), prop: 'noticeType', width: 90 },
+    { label: t("状态"), prop: 'read', width: 90 },
+    { label: t("发布时间"), prop: 'publishAt', width: 170 },
+    { label: t("发布人"), prop: 'publisherName', width: 110 },
   ],
 })
 
@@ -55,13 +59,16 @@ const onLoad = async (paged: { currentPage: number; pageSize: number }, params: 
   if (paged) { page.currentPage = paged.currentPage; page.pageSize = paged.pageSize }
   try {
     const result = await listMyNotices({
-      page: page.currentPage, pageSize: page.pageSize, keyword: params?.keyword,
+      page: page.currentPage, pageSize: page.pageSize,
+      keyword: queryValue(params, 'keyword', 'title'),
     })
     data.value = result.items
     page.total = result.total
   } catch (error) { ElMessage.error((error as Error).message) }
   finally { done?.() }
 }
+
+const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
 
 const detailVisible = ref(false)
 const detail = ref<MyNoticeItem | null>(null)

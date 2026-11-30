@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/locales'
 import { ICONS } from '../composables/icons'
 import FaIcon from '../ui/FaIcon.vue'
 import { computed, reactive, ref } from 'vue'
@@ -75,10 +76,10 @@ const contentChanged = computed(() => !!form.id && (
 ))
 
 const publicHint = computed(() => {
-  if (!form.id) return '新上传的视频需先通过管理员审核，通过后才能在此设置公开'
-  if (form.auditStatus === 0) return '等待管理员审核中，通过后才能设为公开'
-  if (form.auditStatus === 2) return '保存后会重新提交审核，审核期间不可公开'
-  return '勾选后所有用户可观看；取消则仅自己可见'
+  if (!form.id) return t("新上传的视频需先通过管理员审核，通过后才能在此设置公开")
+  if (form.auditStatus === 0) return t("等待管理员审核中，通过后才能设为公开")
+  if (form.auditStatus === 2) return t("保存后会重新提交审核，审核期间不可公开")
+  return t("勾选后所有用户可观看；取消则仅自己可见")
 })
 
 const toggleFormTag = (name) => {
@@ -125,7 +126,7 @@ const clearSaveDir = () => {
 
 const submitForm = async () => {
   if (!form.title.trim()) {
-    showToast.warning('请输入视频标题')
+    showToast.warning(t("请输入视频标题"))
     return
   }
   submitting.value = true
@@ -159,15 +160,15 @@ const submitForm = async () => {
     }
     if (form.id) {
       const data = await updateVideo(form.id, payload)
-      showToast(data?.resubmitted ? '已修改并重新提交审核，等待管理员复核' : '已保存')
+      showToast(data?.resubmitted ? '已修改并重新提交审核，等待管理员复核' : t("已保存"))
     } else {
       await createVideo(payload)
       if (isSuperAdmin.value) {
         showToast('已新增')
       } else {
         showToast.withAction(
-          '已提交审核，可在「审核结果」查看进度',
-          '查看我的提交',
+          t("已提交审核，可在「审核结果」查看进度"),
+          t("查看我的提交"),
           () => router.push({ name: 'mySubmissions' }),
         )
       }
@@ -183,78 +184,72 @@ const submitForm = async () => {
 </script>
 
 <template>
-  <NfModal v-model="visible" :title="form.id ? '编辑影片' : '新增影片'" width="560px">
+  <NfModal v-model="visible" :title="form.id ? t('编辑影片') : t('新增影片')" width="560px">
     <!-- 被驳回的视频：打开编辑时先告知理由，说明保存即重新送审 -->
     <div v-if="isRejected" class="form-reject-note">
-      <strong>审核未通过</strong>
-      <span>{{ form.auditReason || '管理员未填写理由' }}</span>
-      <span class="form-reject-tip">请按要求修改（可重新选择文件上传），保存后将自动重新提交审核。</span>
+      <strong>{{ t("审核未通过") }}</strong>
+      <span>{{ form.auditReason || t('管理员未填写理由') }}</span>
+      <span class="form-reject-tip">{{ t("请按要求修改（可重新选择文件上传），保存后将自动重新提交审核。") }}</span>
     </div>
-    <div v-if="contentChanged" class="form-resubmit-note">
-      更换了视频文件或字幕，保存后该片会<b>重新进入待审核</b>并自动收回公开状态，需管理员复核通过后才能再次公开。
+    <div v-if="contentChanged" class="form-resubmit-note">{{ t("更换了视频文件或字幕，保存后该片会") }}<b>{{ t("重新进入待审核") }}</b>{{ t("并自动收回公开状态，需管理员复核通过后才能再次公开。") }}</div>
+    <div class="nf-field">
+      <label class="nf-label">{{ t("标题") }}</label>
+      <input v-model="form.title" class="nf-input" :placeholder="t('视频标题')" maxlength="200" />
     </div>
     <div class="nf-field">
-      <label class="nf-label">标题</label>
-      <input v-model="form.title" class="nf-input" placeholder="视频标题" maxlength="200" />
-    </div>
-    <div class="nf-field">
-      <label class="nf-label">视频文件</label>
+      <label class="nf-label">{{ t("视频文件") }}</label>
       <input ref="fileInput" type="file" accept="video/*" hidden @change="onPickFile" />
       <div class="upload-row">
         <div class="upload-btns">
           <button class="nf-btn ghost" @click="pickFile">
-            {{ pendingFile ? '重新选择文件' : '选择文件' }}
+            {{ pendingFile ? t('重新选择文件') : t('选择文件') }}
           </button>
-          <button class="nf-btn ghost" @click="openPathPicker"><FaIcon :icon="ICONS.folderOpen" :fixed="false" />选择保存文件夹</button>
+          <button class="nf-btn ghost" @click="openPathPicker"><FaIcon :icon="ICONS.folderOpen" :fixed="false" />{{ t("选择保存文件夹") }}</button>
         </div>
         <div v-if="pendingFile" class="picked-file">
           <span class="picked-name" :title="pendingFile.name">{{ pendingFile.name }}</span>
-          <button class="picked-x" title="放弃该文件" @click="clearPendingFile"><FaIcon :icon="ICONS.close" :fixed="false" /></button>
+          <button class="picked-x" :title="t('放弃该文件')" @click="clearPendingFile"><FaIcon :icon="ICONS.close" :fixed="false" /></button>
         </div>
         <div class="save-dir-box">
           <template v-if="saveDir">
             <span class="save-dir-path" :title="saveDir"><FaIcon :icon="ICONS.folderOpen" :fixed="false" /> {{ saveDir }}</span>
-            <button class="save-dir-clear" title="恢复默认保存位置" @click="clearSaveDir"><FaIcon :icon="ICONS.reset" :fixed="false" />恢复默认</button>
+            <button class="save-dir-clear" :title="t('恢复默认保存位置')" @click="clearSaveDir"><FaIcon :icon="ICONS.reset" :fixed="false" />{{ t("恢复默认") }}</button>
           </template>
-          <span v-else class="save-dir-default"><FaIcon :icon="ICONS.folderOpen" :fixed="false" /> 默认保存到应用 uploads 目录</span>
+          <span v-else class="save-dir-default"><FaIcon :icon="ICONS.folderOpen" :fixed="false" />{{ t("默认保存到应用 uploads 目录") }}</span>
         </div>
-        <span class="upload-hint">
-          点「保存」时才会把文件写入所选文件夹；文件夹不存在可在选择器里新建；标题自动取原始文件名
-        </span>
+        <span class="upload-hint">{{ t("点「保存」时才会把文件写入所选文件夹；文件夹不存在可在选择器里新建；标题自动取原始文件名") }}</span>
       </div>
     </div>
     <div class="nf-field">
-      <label class="nf-label">文件路径</label>
+      <label class="nf-label">{{ t("文件路径") }}</label>
       <input
         v-model="form.filePath"
         class="nf-input"
-        placeholder="上传后自动填入，或手动输入已登记媒体目录下的视频绝对路径"
+        :placeholder="t('上传后自动填入，或手动输入已登记媒体目录下的视频绝对路径')"
         maxlength="500"
       />
-      <span class="upload-hint">路径需位于允许的媒体目录内（uploads / 外接硬盘 / 常用媒体目录，或 config.py 的 MEDIA_ROOTS）</span>
+      <span class="upload-hint">{{ t("路径需位于允许的媒体目录内（uploads / 外接硬盘 / 常用媒体目录，或 config.py 的 MEDIA_ROOTS）") }}</span>
     </div>
     <div class="nf-field">
-      <label class="nf-label">字幕文件（可选，.vtt / .srt）</label>
+      <label class="nf-label">{{ t("字幕文件（可选，.vtt / .srt）") }}</label>
       <input
         v-model="form.subtitlePath"
         class="nf-input"
-        placeholder="字幕文件的绝对路径，留空表示不使用字幕"
+        :placeholder="t('字幕文件的绝对路径，留空表示不使用字幕')"
         maxlength="500"
       />
     </div>
     <div class="nf-field">
-      <label class="nf-label">所属合集（可选）</label>
+      <label class="nf-label">{{ t("所属合集（可选）") }}</label>
       <select v-model="form.collectionId" class="nf-input">
-        <option :value="null">不加入合集</option>
+        <option :value="null">{{ t("不加入合集") }}</option>
         <option v-for="c in collections" :key="c.id" :value="c.id">{{ c.name }}</option>
       </select>
     </div>
     <div class="nf-field">
-      <label class="nf-label">影视类型（单选）</label>
+      <label class="nf-label">{{ t("影视类型（单选）") }}</label>
       <div class="chip-select">
-        <button class="chip-opt" :class="{ on: form.typeId === null }" @click="form.typeId = null">
-          未分类
-        </button>
+        <button class="chip-opt" :class="{ on: form.typeId === null }" @click="form.typeId = null">{{ t("未分类") }}</button>
         <button
           v-for="t in types"
           :key="t.id"
@@ -262,18 +257,18 @@ const submitForm = async () => {
           :class="{ on: form.typeId === t.id }"
           @click="form.typeId = t.id"
         >
-          {{ t.name }}<span v-if="t.isPublished === false" class="chip-unpub">未发布</span>
+          {{ t.name }}<span v-if="t.isPublished === false" class="chip-unpub">{{ t("未发布") }}</span>
         </button>
       </div>
       <input
         v-model="newTypeNameInline"
         class="nf-input inline-add"
-        placeholder="或输入新类型名，保存时自动创建"
+        :placeholder="t('或输入新类型名，保存时自动创建')"
         maxlength="50"
       />
     </div>
     <div class="nf-field">
-      <label class="nf-label">标签（可多选）</label>
+      <label class="nf-label">{{ t("标签（可多选）") }}</label>
       <div class="chip-select">
         <button
           v-for="t in tags"
@@ -282,34 +277,34 @@ const submitForm = async () => {
           :class="{ on: form.tags.includes(t.name) }"
           @click="toggleFormTag(t.name)"
         >
-          {{ t.name }}<span v-if="t.isPublished === false" class="chip-unpub">未发布</span>
+          {{ t.name }}<span v-if="t.isPublished === false" class="chip-unpub">{{ t("未发布") }}</span>
         </button>
-        <span v-if="!tags.length" class="no-chip">暂无可选标签，可在「标签 / 类型管理」中提交新标签，审核通过后即可选用</span>
+        <span v-if="!tags.length" class="no-chip">{{ t("暂无可选标签，可在「标签 / 类型管理」中提交新标签，审核通过后即可选用") }}</span>
       </div>
-      <span class="upload-hint">标签由系统统一管理：可直接选用已发布的标签；需要新标签请在「标签 / 类型管理」中提交，管理员审核通过后方可选用</span>
+      <span class="upload-hint">{{ t("标签由系统统一管理：可直接选用已发布的标签；需要新标签请在「标签 / 类型管理」中提交，管理员审核通过后方可选用") }}</span>
     </div>
     <div class="nf-field">
-      <label class="nf-label">备注</label>
+      <label class="nf-label">{{ t("备注") }}</label>
       <textarea
         v-model="form.description"
         class="nf-textarea"
         rows="3"
         maxlength="1000"
-        placeholder="剧情简介、备注信息…"
+        :placeholder="t('剧情简介、备注信息…')"
       ></textarea>
     </div>
     <div class="nf-field">
-      <label class="nf-label">公开展示</label>
+      <label class="nf-label">{{ t("公开展示") }}</label>
       <label class="public-toggle" :class="{ disabled: !canSetPublic }">
         <input v-model="form.isPublic" type="checkbox" :disabled="!canSetPublic" />
-        <span>允许所有用户观看</span>
+        <span>{{ t("允许所有用户观看") }}</span>
       </label>
       <div class="public-hint">{{ publicHint }}</div>
     </div>
     <template #footer>
-      <button class="nf-btn ghost" @click="visible = false"><FaIcon :icon="ICONS.close" :fixed="false" />取消</button>
+      <button class="nf-btn ghost" @click="visible = false"><FaIcon :icon="ICONS.close" :fixed="false" />{{ t("取消") }}</button>
       <button class="nf-btn red" :disabled="submitting" @click="submitForm">
-        {{ submitting ? '保存中…' : '保存' }}
+        {{ submitting ? t('保存中…') : t('保存') }}
       </button>
     </template>
   </NfModal>

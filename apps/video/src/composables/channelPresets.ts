@@ -1,3 +1,4 @@
+import { t } from '@/locales'
 // ================= 频道页配置表 =================
 // 头图渐变终点统一固定为深色 #101013：头图是「深色强调区」，内部文字固定为白色，
 // 若终点用 --color-nf-page 变量，浅色主题下会渐变到白底导致白字不可读。
@@ -71,13 +72,13 @@ const LANG_FULL = [
 ]
 const LANG_EAST = ['中文', '国语', '粤语', '日语', '韩语', '英语', '其它']
 const SORT_FULL: SortOption[] = [
-  { label: '按最新', value: 'updated' },
-  { label: '按最热', value: 'hot' },
-  { label: '按播放', value: 'views' },
+  { label: t('按最新'), value: 'updated' },
+  { label: t('按最热'), value: 'hot' },
+  { label: t('按播放'), value: 'views' },
 ]
 const SORT_SIMPLE: SortOption[] = [
-  { label: '按最新', value: 'updated' },
-  { label: '按最热', value: 'hot' },
+  { label: t('按最新'), value: 'updated' },
+  { label: t('按最热'), value: 'hot' },
 ]
 
 const BASE: ChannelPreset = {
@@ -85,7 +86,7 @@ const BASE: ChannelPreset = {
   gradient: 'from-[#2a1013] via-[#160c0e] to-[#101013]',
   accentGlow: 'bg-nf-red',
   eyebrow: 'CHANNEL',
-  desc: '按频道与多维条件快速定位影片',
+  desc: t('按频道与多维条件快速定位影片'),
   rows: ['channel', 'genre', 'year', 'letter'],
   regions: REGION_FULL,
   languages: LANG_FULL,
@@ -102,7 +103,7 @@ const HOME: ChannelPreset = {
   icon: 'home',
   gradient: 'from-[#241014] via-[#140b0d] to-[#101013]',
   eyebrow: 'ALL VIDEOS',
-  desc: '全部影片 · 点击频道进入专属筛选视图',
+  desc: t('全部影片 · 点击频道进入专属筛选视图'),
   rows: ['channel', 'genre'],
   density: 'wide',
   minimal: true, // 首页有 Hero，不重复渲染一块大频道头图
@@ -113,7 +114,7 @@ export const CHANNEL_PRESETS: Record<string, ChannelPreset> = {
     ...BASE, icon: 'movie',
     gradient: 'from-[#3a1116] via-[#1b0c0f] to-[#101013]',
     eyebrow: 'MOVIES CHANNEL',
-    desc: '六维筛选 · 按标签 / 地区 / 年份 / 语言 / 字母定位',
+    desc: t('六维筛选 · 按标签 / 地区 / 年份 / 语言 / 字母定位'),
     rows: ['channel', 'genre', 'region', 'year', 'language', 'letter'],
     density: 'compact',
   },
@@ -122,7 +123,7 @@ export const CHANNEL_PRESETS: Record<string, ChannelPreset> = {
     gradient: 'from-[#101f3a] via-[#0c1424] to-[#101013]',
     accentGlow: 'bg-[#3b82f6]',
     eyebrow: 'TV SERIES CHANNEL',
-    desc: '剧集视图 · 额外支持按合集归类追剧',
+    desc: t('剧集视图 · 额外支持按合集归类追剧'),
     rows: ['channel', 'genre', 'region', 'year', 'collection', 'letter'],
     regions: REGION_ASIA,
     density: 'compact',
@@ -132,7 +133,7 @@ export const CHANNEL_PRESETS: Record<string, ChannelPreset> = {
     gradient: 'from-[#101f3a] via-[#0c1424] to-[#101013]',
     accentGlow: 'bg-[#3b82f6]',
     eyebrow: 'TV SERIES CHANNEL',
-    desc: '剧集视图 · 额外支持按合集归类追剧',
+    desc: t('剧集视图 · 额外支持按合集归类追剧'),
     rows: ['channel', 'genre', 'region', 'year', 'collection', 'letter'],
     regions: REGION_ASIA,
     density: 'compact',
@@ -142,7 +143,7 @@ export const CHANNEL_PRESETS: Record<string, ChannelPreset> = {
     gradient: 'from-[#2b1a3a] via-[#160f21] to-[#101013]',
     accentGlow: 'bg-[#a855f7]',
     eyebrow: 'HK DRAMA CHANNEL',
-    desc: '精简筛选 · 地区与语言固定为粤语片单',
+    desc: t('精简筛选 · 地区与语言固定为粤语片单'),
     rows: ['channel', 'genre', 'year', 'letter'],
     regions: ['香港', '中国', '大陆', '其它'],
     languages: LANG_EAST,
@@ -153,7 +154,7 @@ export const CHANNEL_PRESETS: Record<string, ChannelPreset> = {
     gradient: 'from-[#2a1438] via-[#160d20] to-[#101013]',
     accentGlow: 'bg-[#c084fc]',
     eyebrow: 'ANIME CHANNEL',
-    desc: '动漫视图 · 精简地区与字母索引',
+    desc: t('动漫视图 · 精简地区与字母索引'),
     rows: ['channel', 'genre', 'region', 'year', 'letter'],
     regions: ['中国', '日本', '韩国', '美国', '其它'],
     years: YEARS.slice(0, 12),
@@ -164,7 +165,7 @@ export const CHANNEL_PRESETS: Record<string, ChannelPreset> = {
     gradient: 'from-[#0d2b26] via-[#0a1a18] to-[#101013]',
     accentGlow: 'bg-[#2dd4bf]',
     eyebrow: 'DOCUMENTARY CHANNEL',
-    desc: '精简视图 · 只保留频道 / 标签 / 地区 / 年份',
+    desc: t('精简视图 · 只保留频道 / 标签 / 地区 / 年份'),
     rows: ['channel', 'genre', 'region', 'year'],
     sorts: SORT_SIMPLE,
     density: 'mid',
@@ -174,7 +175,7 @@ export const CHANNEL_PRESETS: Record<string, ChannelPreset> = {
     gradient: 'from-[#3a2708] via-[#1d1508] to-[#101013]',
     accentGlow: 'bg-[#f59e0b]',
     eyebrow: 'VARIETY CHANNEL',
-    desc: '综艺视图 · 按地区 / 年份 / 语言浏览',
+    desc: t('综艺视图 · 按地区 / 年份 / 语言浏览'),
     rows: ['channel', 'genre', 'region', 'year', 'language'],
     languages: LANG_EAST,
     density: 'mid',
@@ -183,7 +184,7 @@ export const CHANNEL_PRESETS: Record<string, ChannelPreset> = {
     ...BASE, icon: 'live',
     gradient: 'from-[#3b0d0d] via-[#1c0909] to-[#101013]',
     eyebrow: 'LIVE CHANNEL',
-    desc: '极简视图 · 频道 / 标签 / 地区',
+    desc: t('极简视图 · 频道 / 标签 / 地区'),
     rows: ['channel', 'genre', 'region'],
     sorts: SORT_SIMPLE,
     live: true,
@@ -194,5 +195,5 @@ export const CHANNEL_PRESETS: Record<string, ChannelPreset> = {
 // 未配置的自定义类型（管理员新建的频道）走通用兜底
 export function getPreset(name?: string): ChannelPreset {
   if (!name) return HOME
-  return CHANNEL_PRESETS[name] || { ...BASE, eyebrow: `${name} CHANNEL`, desc: `${name} · 通用频道筛选视图` }
+  return CHANNEL_PRESETS[name] || { ...BASE, eyebrow: `${name} CHANNEL`, desc: t('{name} · 通用频道筛选视图', { name }) }
 }

@@ -8,6 +8,7 @@ import db
 from auth import require_login
 from responses import fail, ok
 from core.security import require_perm
+from core import i18n_store
 from .support import get_conn
 from .support import  bump_permission_version
 
@@ -17,17 +18,18 @@ bp = Blueprint("system_menus", __name__)
 COMPONENT_WHITELIST = {
     "", "WorkbenchPage", "SystemPlaceholder", "UserManagePage", "RoleManagePage", "MenuManagePage",
     "DeptManagePage", "PostManagePage", "DictManagePage", "ConfigManagePage",
-    "NoticeManagePage", "NoticeCenterPage",
+    "NoticeManagePage", "NoticeCenterPage", "I18nManagePage",
     "OperationLogPage", "LoginLogPage", "ExceptionLogPage",
     "VideoAuditPage", "TaxonomyManagePage", "VideoSiteManagePage",
 }
 MENU_TYPES = ("DIR", "MENU", "BUTTON")
 
 
-def _menu(row):
+def _menu(row, title_i18n=None):
     return {
         "id": row["id"], "code": row["menu_code"], "parentId": row["parent_id"] or 0,
-        "type": row["menu_type"], "title": row["title"], "path": row["route_path"] or "",
+        "type": row["menu_type"], "title": row["title"], "i18n": title_i18n or {},
+        "path": row["route_path"] or "",
         "componentKey": row["component_key"] or "", "redirectPath": row["redirect_path"] or "",
         "icon": row["icon_key"] or "", "permission": row["permission_code"] or "",
         "linkUrl": row["link_url"] or "", "visible": bool(row["visible_flag"]),
@@ -42,16 +44,22 @@ def _tree(rows):
     这样菜单管理页只维护目录/菜单层级，按钮在弹窗底部以动态列表维护；
     BUTTON 行仍留在 sys_menu，角色授权（role_menus）继续按行勾选。
     """
+    button_rows = [row for row in rows if row["menu_type"] == "BUTTON"]
+    title_i18n = i18n_store.load_map(
+        "menu", [row["id"] for row in rows if row["menu_type"] != "BUTTON"], "title"
+    )
+    desc_i18n = i18n_store.load_map("menu_button", [row["id"] for row in button_rows], "desc")
+
     nodes = {}
     buttons_by_parent = {}
     for row in rows:
         if row["menu_type"] == "BUTTON":
             buttons_by_parent.setdefault(row["parent_id"], []).append({
                 "id": row["id"], "code": row["permission_code"] or "",
-                "desc": row["title"] or "",
+                "desc": row["title"] or "", "i18n": desc_i18n.get(row["id"], {}),
             })
             continue
-        nodes[row["id"]] = _menu(row)
+        nodes[row["id"]] = _menu(row, title_i18n.get(row["id"], {}))
     roots = []
     for row in rows:
         if row["menu_type"] == "BUTTON":
@@ -140,6 +148,7 @@ def _sync_buttons(conn, menu_id, menu_type, menu_code, buttons):
             "id": int(item.get("id") or 0),
             "code": code,
             "desc": desc,
+            "i18n": i18n_store.normalize_values(item.get("i18n")),
             "sort": index + 1,
         })
 
@@ -159,6 +168,7 @@ def _sync_buttons(conn, menu_id, menu_type, menu_code, buttons):
                 "UPDATE sys_menu SET title = %s, permission_code = %s, sort_no = %s WHERE id = %s",
                 (item["desc"], item["code"], item["sort"], item["id"]),
             )
+            i18n_store.save_map(conn, "menu_button", item["id"], "desc", item["i18n"])
             continue
         base = f"{menu_code}-btn-{item['code']}".replace(":", "-")
         button_code = base[:64]
@@ -174,9 +184,11 @@ def _sync_buttons(conn, menu_id, menu_type, menu_code, buttons):
             "VALUES (%s, %s, 'BUTTON', %s, %s, %s, 1)",
             (button_code, menu_id, item["desc"], item["code"], item["sort"]),
         )
+        i18n_store.save_map(conn, "menu_button", conn.lastrowid, "desc", item["i18n"])
 
     for button_id in set(existing) - keep_ids:
         conn.execute("DELETE FROM sys_role_menu WHERE menu_id = %s", (button_id,))
+        i18n_store.delete_refs(conn, "menu_button", [button_id])
         conn.execute("DELETE FROM sys_menu WHERE id = %s", (button_id,))
 
 
@@ -233,6 +245,7 @@ def create_menu():
         marks = ", ".join(["%s"] * len(payload))
         conn.execute(f"INSERT INTO sys_menu ({columns}) VALUES ({marks})", tuple(payload.values()))
         menu_id = conn.lastrowid
+        i18n_store.save_map(conn, "menu", menu_id, "title", body.get("i18n"))
         _sync_buttons(conn, menu_id, payload["menu_type"], payload["menu_code"], body.get("buttons"))
         bump_permission_version(conn)
         conn.commit()
@@ -271,6 +284,8 @@ def update_menu(menu_id):
         assignments = ", ".join(f"{key} = %s" for key in payload)
         conn.execute(f"UPDATE sys_menu SET {assignments} WHERE id = %s",
                      tuple(payload.values()) + (menu_id,))
+        if "i18n" in body:
+            i18n_store.save_map(conn, "menu", menu_id, "title", body["i18n"])
         if "buttons" in body:
             _sync_buttons(conn, menu_id, payload["menu_type"], payload["menu_code"], body["buttons"])
         elif existing["menu_type"] == "MENU" and payload["menu_type"] != "MENU":
@@ -308,8 +323,10 @@ def delete_menu(menu_id):
         ]
         for button_id in button_ids:
             conn.execute("DELETE FROM sys_role_menu WHERE menu_id = %s", (button_id,))
+            i18n_store.delete_refs(conn, "menu_button", [button_id])
             conn.execute("DELETE FROM sys_menu WHERE id = %s", (button_id,))
         conn.execute("DELETE FROM sys_role_menu WHERE menu_id = %s", (menu_id,))
+        i18n_store.delete_refs(conn, "menu", [menu_id])
         conn.execute("DELETE FROM sys_menu WHERE id = %s", (menu_id,))
         conn.commit()
     except Exception:

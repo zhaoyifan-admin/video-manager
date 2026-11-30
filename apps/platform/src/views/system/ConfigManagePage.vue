@@ -11,6 +11,8 @@
         :page="page"
         v-model:search="search"
         @on-load="onLoad"
+        @search-change="onSearchChange"
+        @search-reset="onSearchReset"
         @row-save="onSave"
         @row-update="onUpdate"
         @row-del="onDelete"
@@ -19,6 +21,8 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/locales'
+import { queryValue, useCrudSearch } from '@/utils/crud'
 import {reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {
@@ -36,9 +40,9 @@ const search = reactive<Record<string, unknown>>({})
 const page = reactive({currentPage: 1, pageSize: 10, total: 0})
 const refreshing = ref(false)
 const valueTypes = [
-  {label: '字符串', value: 'string'},
-  {label: '数字', value: 'number'},
-  {label: '布尔', value: 'bool'},
+  {label: t("字符串"), value: 'string'},
+  {label: t("数字"), value: 'number'},
+  {label: t("布尔"), value: 'bool'},
   {label: 'JSON', value: 'json'},
 ]
 
@@ -48,16 +52,16 @@ const option = reactive<Record<string, unknown>>({
   editBtn: can('system:config:update'),
   delBtn: can('system:config:delete'),
   column: [
-    {label: '参数键', prop: 'key', search: true, width: 190},
-    {label: '参数值', prop: 'value', span: 24},
-    {label: '分组', prop: 'group', search: true, span: 12, value: 'system'},
+    {label: t("参数键"), prop: 'key', search: true, width: 190},
+    {label: t("参数值"), prop: 'value', span: 24},
+    {label: t("分组"), prop: 'group', search: true, span: 12, value: 'system'},
     {
-      label: '值类型', prop: 'valueType', type: 'select', dicData: valueTypes,
+      label: t("值类型"), prop: 'valueType', type: 'select', dicData: valueTypes,
       props: {label: 'label', value: 'value'}, span: 12, value: 'string',
     },
-    {label: '参与缓存', prop: 'cache', type: 'switch', span: 12, value: true},
-    {label: '内核参数', prop: 'builtIn', add: false, edit: false, width: 90},
-    {label: '备注', prop: 'remark', span: 24},
+    {label: t("参与缓存"), prop: 'cache', type: 'switch', span: 12, value: true},
+    {label: t("内核参数"), prop: 'builtIn', addDisplay: false, editDisplay: false, width: 90},
+    {label: t("备注"), prop: 'remark', span: 24},
   ],
 })
 
@@ -72,7 +76,7 @@ const onLoad = async (paged: {
   try {
     const result = await listConfigs({
       page: page.currentPage, pageSize: page.pageSize,
-      keyword: params?.keyword, group: params?.group,
+      keyword: queryValue(params, 'keyword', 'key'), group: params?.group,
     })
     data.value = result.items
     page.total = result.total
@@ -81,10 +85,12 @@ const onLoad = async (paged: {
   }
 }
 
+const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
+
 const onSave = async (form: Record<string, unknown>, done: () => void): Promise<void> => {
   try {
     await createConfig(form)
-    ElMessage.success('参数已创建')
+    ElMessage.success(t("参数已创建"))
     done()
     await onLoad(page, search)
   } catch (error) {
@@ -96,7 +102,7 @@ const onUpdate = async (form: Record<string, unknown> & { id: number }, done: ()
   try {
     const {id, ...payload} = form
     await updateConfig(id, payload)
-    ElMessage.success('参数已更新并刷新缓存')
+    ElMessage.success(t("参数已更新并刷新缓存"))
     done()
     await onLoad(page, search)
   } catch (error) {
@@ -106,9 +112,9 @@ const onUpdate = async (form: Record<string, unknown> & { id: number }, done: ()
 
 const onDelete = async (row: ConfigItem, done: () => void): Promise<void> => {
   try {
-    await ElMessageBox.confirm(`确认删除参数「${row.key}」？`, '提示', {type: 'warning'})
+    await ElMessageBox.confirm(`${t('确认删除参数「')}${row.key}」？`, t("提示"), {type: 'warning'})
     await deleteConfig(row.id)
-    ElMessage.success('参数已删除并刷新缓存')
+    ElMessage.success(t("参数已删除并刷新缓存"))
     done?.()
     await onLoad(page, search)
   } catch (error) {
@@ -120,7 +126,7 @@ const doRefreshCache = async (): Promise<void> => {
   refreshing.value = true
   try {
     await refreshConfigCache()
-    ElMessage.success('参数缓存已刷新')
+    ElMessage.success(t("参数缓存已刷新"))
   } catch (error) {
     ElMessage.error((error as Error).message)
   } finally {

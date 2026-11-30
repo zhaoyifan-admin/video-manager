@@ -6,52 +6,108 @@
       :page="page"
       v-model:search="search"
       @on-load="onLoad"
+      @search-change="onSearchChange"
+      @search-reset="onSearchReset"
       @row-save="onSave"
       @row-update="onUpdate"
       @row-del="onDelete"
     >
       <template #menu="{ row }">
-        <el-button v-permission="'system:role:assign'" link type="primary" @click="openGrant(row as SystemRole)">分配权限</el-button>
+        <el-button v-permission="'system:role:assign'" link type="primary" @click="openAuth(row as SystemRole)">{{ t("分配权限") }}</el-button>
       </template>
     </tvue-crud>
 
-    <el-dialog v-model="grantVisible" :title="`分配权限 · ${grantTarget?.roleName || ''}`" width="640px">
-      <el-tabs v-model="grantTab">
-        <el-tab-pane label="菜单与按钮" name="menus">
+    <!-- 分配权限：菜单与按钮 + 数据权限，一个入口两个 Tab -->
+    <el-dialog
+      v-model="authVisible"
+      :title="`${t('分配权限 · ')}${authTarget?.roleName || ''}`"
+      width="720px"
+      @opened="syncTreeChecks"
+    >
+      <el-tabs v-model="authTab" @tab-change="syncTreeChecks">
+        <el-tab-pane :label="t('菜单与按钮')" name="menus">
+          <div class="mb-2 text-xs text-[var(--el-text-color-secondary)]">
+            {{ t('勾选菜单或按钮，按钮权限需单独勾选') }}
+          </div>
           <el-tree
             ref="menuTreeRef"
-            :data="menuTree"
+            :data="grantMenuTree"
             show-checkbox
+            check-strictly
             node-key="id"
-            :default-checked-keys="checkedMenus"
-            :props="{ label: 'title', children: 'children' }"
-            style="max-height: 340px; overflow: auto"
+            :props="{ label: 'label', children: 'children' }"
+            class="max-h-[340px] overflow-auto"
           />
         </el-tab-pane>
-        <el-tab-pane label="数据范围部门" name="depts">
-          <div class="text-xs mb-2" style="color: var(--nf-text-sub)">仅 data_scope = CUSTOM 时生效；当前 {{ grantTarget?.dataScope }}</div>
-          <el-tree
-            ref="deptTreeRef"
-            :data="deptTree"
-            show-checkbox
-            node-key="id"
-            :default-checked-keys="checkedDepts"
-            :props="{ label: 'name', children: 'children' }"
-            style="max-height: 340px; overflow: auto"
-          />
+        <el-tab-pane :label="t('数据权限')" name="scope">
+          <div class="rounded-lg bg-[var(--el-fill-color-lighter)] px-4 py-3">
+            <div class="mb-2 flex items-center gap-2 text-sm font-medium">
+              <el-icon><User /></el-icon><span>{{ t("角色信息") }}</span>
+            </div>
+            <div class="flex items-center gap-6 text-sm">
+              <div class="flex items-center gap-2">
+                <span class="text-[var(--el-text-color-secondary)]">{{ t("角色标识") }}</span>
+                <el-tag size="small">{{ authTarget?.roleCode }}</el-tag>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-[var(--el-text-color-secondary)]">{{ t("角色名称") }}</span>
+                <el-tag size="small" type="success">{{ authTarget?.roleName }}</el-tag>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 rounded-lg bg-[var(--el-fill-color-lighter)] px-4 py-3">
+            <div class="mb-3 flex items-center gap-2 text-sm font-medium">
+              <el-icon><Lock /></el-icon><span>{{ t("数据权限配置") }}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-2">
+              <span class="w-20 shrink-0 text-sm text-[var(--el-text-color-secondary)]">
+                <span class="text-[var(--el-color-danger)]">*</span> {{ t("权限类型") }}
+              </span>
+              <el-radio-group v-model="scopeForm.dataScope" class="flex flex-wrap gap-2">
+                <el-radio-button v-for="item in scopeCards" :key="item.value" :value="item.value">
+                  <el-icon class="mr-1"><component :is="item.icon" /></el-icon>{{ t(item.label) }}
+                </el-radio-button>
+              </el-radio-group>
+            </div>
+            <div v-if="scopeForm.dataScope === 'CUSTOM'" class="mt-3 flex items-center gap-2">
+              <span class="w-20 shrink-0 text-sm text-[var(--el-text-color-secondary)]">
+                <span class="text-[var(--el-color-danger)]">*</span> {{ t("指定部门") }}
+              </span>
+              <el-select
+                v-model="scopeForm.deptIds"
+                multiple
+                collapse-tags
+                collapse-tags-tooltip
+                filterable
+                clearable
+                :placeholder="t('请选择部门')"
+                class="flex-1"
+              >
+                <el-option v-for="dept in deptOptions" :key="dept.id" :label="dept.label" :value="dept.id" />
+              </el-select>
+            </div>
+          </div>
         </el-tab-pane>
       </el-tabs>
       <template #footer>
-        <el-button @click="grantVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submitGrant">保存授权</el-button>
+        <el-button @click="authVisible = false">{{ t("取消") }}</el-button>
+        <el-button type="primary" :loading="saving" @click="submitAuth">{{ t("保存") }}</el-button>
       </template>
     </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { localizedMenu, t } from '@/locales'
+import { queryValue, useCrudSearch } from '@/utils/crud'
+import { computed, nextTick, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  OfficeBuilding, User, Lock, DataAnalysis, UserFilled,
+} from '@element-plus/icons-vue'
+import { useLocaleStore } from '../../stores/locale'
+import { useAuthStore } from '../../stores/auth'
 import {
   assignRoleDepts, assignRoleMenus, createRole, deleteRole, getRoleDepts, getRoleMenus,
   listDepartments, listMenus, listRoles, updateRole,
@@ -61,41 +117,88 @@ import {
 const data = ref<SystemRole[]>([])
 const search = reactive<Record<string, unknown>>({})
 const page = reactive({ currentPage: 1, pageSize: 10, total: 0 })
+
+type ScopeValue = SystemRole['dataScope']
+
 const scopeOptions = [
-  { label: '全部数据', value: 'ALL' },
-  { label: '本部门', value: 'DEPT' },
-  { label: '本部门及下级', value: 'DEPT_TREE' },
-  { label: '仅本人', value: 'SELF' },
-  { label: '自定义部门', value: 'CUSTOM' },
+  { label: t("全部数据"), value: 'ALL' },
+  { label: t("本部门"), value: 'DEPT' },
+  { label: t("本部门及下级"), value: 'DEPT_TREE' },
+  { label: t("仅本人"), value: 'SELF' },
+  { label: t("自定义部门"), value: 'CUSTOM' },
 ]
+
+/** 数据权限的五种权限类型并列按钮。 */
+const scopeCards: Array<{ label: string; value: ScopeValue; icon: unknown }> = [
+  { label: t("全部数据权限"), value: 'ALL', icon: DataAnalysis },
+  { label: t("指定部门权限"), value: 'CUSTOM', icon: OfficeBuilding },
+  { label: t("本部门数据权限"), value: 'DEPT', icon: UserFilled },
+  { label: t("本部门及以下"), value: 'DEPT_TREE', icon: OfficeBuilding },
+  { label: t("仅本人数据权限"), value: 'SELF', icon: User },
+]
+
+const localeStore = useLocaleStore()
+const auth = useAuthStore()
+
+interface GrantTreeNode {
+  id: number
+  label: string
+  type: 'DIR' | 'MENU' | 'BUTTON'
+  children: GrantTreeNode[]
+}
+
+/** 把菜单树和菜单下的按钮合并成同一棵授权树，按钮作为独立可勾选节点。 */
+const buildGrantTree = (items: MenuItem[]): GrantTreeNode[] =>
+  items.map((item) => ({
+    id: item.id,
+    label: localizedMenu(item.title, item.i18n, localeStore.locale),
+    type: item.type,
+    children: [
+      ...(item.buttons || []).map((button) => ({
+        id: button.id,
+        label: `${t('按钮')} · ${localizedMenu(button.desc, button.i18n, localeStore.locale)} · ${button.code}`,
+        type: 'BUTTON' as const,
+        children: [],
+      })),
+      ...buildGrantTree(item.children || []),
+    ],
+  }))
 
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, index: true,
   column: [
-    { label: '角色编码', prop: 'roleCode', search: true, edit: false, width: 130 },
-    { label: '角色名称', prop: 'roleName', search: true, span: 12 },
-    { label: '数据范围', prop: 'dataScope', type: 'select', dicData: scopeOptions, props: { label: 'label', value: 'value' }, span: 12 },
-    { label: '排序', prop: 'sortNo', type: 'number', span: 12, hide: true },
-    { label: '用户数', prop: 'userCount', add: false, edit: false, width: 90 },
-    { label: '状态', prop: 'enabled', type: 'switch', span: 12, value: true },
-    { label: '内置', prop: 'builtIn', add: false, edit: false, width: 80 },
-    { label: '备注', prop: 'remark', span: 24 },
+    { label: t("角色编码"), prop: 'roleCode', search: true, editDisabled: true, width: 130 },
+    { label: t("角色名称"), prop: 'roleName', search: true, span: 12 },
+    {
+      label: t("数据范围"), prop: 'dataScope', type: 'select', dicData: scopeOptions,
+      props: { label: 'label', value: 'value' }, span: 12, display: false,
+    },
+    { label: t("排序"), prop: 'sortNo', type: 'number', span: 12, hide: true },
+    { label: t("用户数"), prop: 'userCount', editDisabled: true, width: 90 },
+    { label: t("状态"), prop: 'enabled', type: 'switch', span: 12, value: true },
+    { label: t("内置"), prop: 'builtIn', editDisabled: true, width: 80 },
+    { label: t("备注"), prop: 'remark', span: 24 },
   ],
 })
 
 const onLoad = async (paged: { currentPage: number; pageSize: number }, params: Record<string, unknown>, done?: () => void): Promise<void> => {
   if (paged) { page.currentPage = paged.currentPage; page.pageSize = paged.pageSize }
   try {
-    const result = await listRoles({ page: page.currentPage, pageSize: page.pageSize, keyword: params?.keyword })
+    const result = await listRoles({
+      page: page.currentPage, pageSize: page.pageSize,
+      keyword: queryValue(params, 'keyword', 'roleCode', 'roleName'),
+    })
     data.value = result.items
     page.total = result.total
   } finally { done?.() }
 }
 
+const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
+
 const onSave = async (form: Record<string, unknown>, done: () => void): Promise<void> => {
   try {
     await createRole(form)
-    ElMessage.success('角色已创建')
+    ElMessage.success(t("角色已创建"))
     done()
     await onLoad(page, search)
   } catch (error) { ElMessage.error((error as Error).message) }
@@ -104,16 +207,16 @@ const onUpdate = async (form: Record<string, unknown> & { id: number }, done: ()
   try {
     const { id, ...payload } = form
     await updateRole(id, payload)
-    ElMessage.success('角色已更新')
+    ElMessage.success(t("角色已更新"))
     done()
     await onLoad(page, search)
   } catch (error) { ElMessage.error((error as Error).message) }
 }
 const onDelete = async (row: SystemRole, done: () => void): Promise<void> => {
   try {
-    await ElMessageBox.confirm(`确认删除角色「${row.roleName}」？`, '提示', { type: 'warning' })
+    await ElMessageBox.confirm(`${t('确认删除角色「')}${row.roleName}」？`, t("提示"), { type: 'warning' })
     await deleteRole(row.id)
-    ElMessage.success('角色已删除')
+    ElMessage.success(t("角色已删除"))
     done?.()
     await onLoad(page, search)
   } catch (error) {
@@ -121,42 +224,77 @@ const onDelete = async (row: SystemRole, done: () => void): Promise<void> => {
   }
 }
 
-const grantVisible = ref(false)
-const grantTarget = ref<SystemRole | null>(null)
-const grantTab = ref('menus')
-const menuTree = ref<MenuItem[]>([])
-const deptTree = ref<DeptItem[]>([])
-const checkedMenus = ref<number[]>([])
-const checkedDepts = ref<number[]>([])
-const menuTreeRef = ref<{ getCheckedKeys: () => number[]; getHalfCheckedKeys: () => number[] } | null>(null)
-const deptTreeRef = ref<{ getCheckedKeys: () => number[] } | null>(null)
+// ===== 分配权限：菜单授权 + 数据权限 =====
+const authVisible = ref(false)
+const authTarget = ref<SystemRole | null>(null)
+const authTab = ref('menus')
 const saving = ref(false)
 
-const openGrant = async (row: SystemRole): Promise<void> => {
-  grantTarget.value = row
-  grantTab.value = 'menus'
+const menuTree = ref<MenuItem[]>([])
+const checkedMenus = ref<number[]>([])
+const menuTreeRef = ref<{
+  getCheckedKeys: () => number[]
+  getHalfCheckedKeys: () => number[]
+  setCheckedKeys: (keys: number[], leafOnly?: boolean) => void
+} | null>(null)
+const grantMenuTree = computed(() => buildGrantTree(menuTree.value))
+
+const scopeForm = reactive<{ dataScope: ScopeValue; deptIds: number[] }>({
+  dataScope: 'ALL', deptIds: [],
+})
+const deptOptions = ref<Array<{ id: number; label: string }>>([])
+
+/** 部门下拉选项：按层级缩进展示，下拉里可看出父子关系。 */
+const flattenDepts = (items: DeptItem[], depth = 0): Array<{ id: number; label: string }> =>
+  items.flatMap((item) => [
+    { id: item.id, label: `${'　'.repeat(depth)}${item.name}` },
+    ...flattenDepts(item.children || [], depth + 1),
+  ])
+
+/** 弹窗每次打开或切换 Tab 都回写当前勾选，避免复用上一次的残留状态。 */
+const syncTreeChecks = async (): Promise<void> => {
+  await nextTick()
+  menuTreeRef.value?.setCheckedKeys(checkedMenus.value, false)
+}
+
+const openAuth = async (row: SystemRole): Promise<void> => {
+  authTarget.value = row
+  authTab.value = 'menus'
   const [menus, depts, grantedMenus, grantedDepts] = await Promise.all([
     listMenus(), listDepartments(), getRoleMenus(row.id), getRoleDepts(row.id),
   ])
-  menuTree.value = menus.items.filter((item) => item.type !== 'BUTTON')
-  deptTree.value = depts.items
+  menuTree.value = menus.items
+  deptOptions.value = flattenDepts(depts.items)
   checkedMenus.value = grantedMenus.items.filter((item) => item.granted).map((item) => item.id)
-  checkedDepts.value = grantedDepts.items.filter((item) => item.granted).map((item) => item.id)
-  grantVisible.value = true
+  scopeForm.dataScope = row.dataScope
+  scopeForm.deptIds = grantedDepts.items.filter((item) => item.granted).map((item) => item.id)
+  authVisible.value = true
 }
 
-const submitGrant = async (): Promise<void> => {
-  if (!grantTarget.value) return
+const submitAuth = async (): Promise<void> => {
+  if (!authTarget.value) return
+  if (scopeForm.dataScope === 'CUSTOM' && !scopeForm.deptIds.length) {
+    authTab.value = 'scope'
+    ElMessage.warning(t("请选择指定部门"))
+    return
+  }
   saving.value = true
   try {
     const menuIds = [
       ...(menuTreeRef.value?.getCheckedKeys() || []),
       ...(menuTreeRef.value?.getHalfCheckedKeys() || []),
     ]
-    await assignRoleMenus(grantTarget.value.id, menuIds)
-    await assignRoleDepts(grantTarget.value.id, deptTreeRef.value?.getCheckedKeys() || [])
-    ElMessage.success('授权已保存')
-    grantVisible.value = false
+    await assignRoleMenus(authTarget.value.id, menuIds)
+    await updateRole(authTarget.value.id, { dataScope: scopeForm.dataScope })
+    await assignRoleDepts(
+      authTarget.value.id,
+      scopeForm.dataScope === 'CUSTOM' ? scopeForm.deptIds : [],
+    )
+    // 当前账号可能正在使用该角色；同步刷新身份，让 v-permission 立即按新授权生效。
+    await auth.refreshMe()
+    ElMessage.success(t("授权已保存"))
+    authVisible.value = false
+    await onLoad(page, search)
   } catch (error) { ElMessage.error((error as Error).message) }
   finally { saving.value = false }
 }

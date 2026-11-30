@@ -1,11 +1,12 @@
 <template>
   <div class="app-logo" :class="{ 'app-logo--compact': compact }" @click="emit('click')">
     <PlatformLogo :size="compact ? 22 : 24" />
-    <span v-if="!compact" class="logo-text">管理平台</span>
+    <span v-if="!compact" class="logo-text">{{ t("管理平台") }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/locales'
 import PlatformLogo from '../../components/PlatformLogo.vue'
 
 withDefaults(defineProps<{ compact?: boolean }>(), { compact: false })

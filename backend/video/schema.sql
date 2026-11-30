@@ -520,6 +520,69 @@ CREATE TABLE IF NOT EXISTS sys_menu (
   KEY idx_status (status)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='平台菜单表：动态路由 / 外链 / 缓存 / 权限标识';
 
+-- 多语言词条：中文源文案仍存业务表（sys_menu.title / 按钮 title），这里只存译文。
+-- 按「语言 + 对象」分表，表名一眼可辨：
+--   sys_i18n_<lang>_menu         菜单名称
+--   sys_i18n_<lang>_menu_button  菜单按钮描述
+--   sys_i18n_<lang>_other        其他动态内容（module 区分业务模块）
+-- <lang> 由语言编码规范化而来：en-US → en_us、ja-JP → ja_jp。
+-- 新增语言时后端自动建三张表，删除语言时整组删除；启动时自动迁移旧混合表。
+CREATE TABLE IF NOT EXISTS sys_i18n_zh_cn_menu (
+  id      INT UNSIGNED AUTO_INCREMENT PRIMARY KEY COMMENT '词条 ID',
+  ref_id  INT UNSIGNED NOT NULL COMMENT '菜单 ID（sys_menu.id）',
+  field   VARCHAR(32) NOT NULL COMMENT '字段：title',
+  value   VARCHAR(255) NOT NULL DEFAULT '' COMMENT '译文',
+  UNIQUE KEY uk_i18n_ref_field (ref_id, field),
+  KEY idx_i18n_ref (ref_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='简体中文菜单名称译文表（按语言独立）';
+
+CREATE TABLE IF NOT EXISTS sys_i18n_zh_cn_menu_button (
+  id      INT UNSIGNED AUTO_INCREMENT PRIMARY KEY COMMENT '词条 ID',
+  ref_id  INT UNSIGNED NOT NULL COMMENT '按钮 ID（sys_menu 中 BUTTON 行）',
+  field   VARCHAR(32) NOT NULL COMMENT '字段：desc',
+  value   VARCHAR(255) NOT NULL DEFAULT '' COMMENT '译文',
+  UNIQUE KEY uk_i18n_ref_field (ref_id, field),
+  KEY idx_i18n_ref (ref_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='简体中文按钮描述译文表（按语言独立）';
+
+CREATE TABLE IF NOT EXISTS sys_i18n_zh_cn_other (
+  id      INT UNSIGNED AUTO_INCREMENT PRIMARY KEY COMMENT '词条 ID',
+  module  VARCHAR(32) NOT NULL COMMENT '业务模块：dict / notice 等',
+  ref_id  INT UNSIGNED NOT NULL COMMENT '业务记录 ID',
+  field   VARCHAR(32) NOT NULL COMMENT '字段标识',
+  value   VARCHAR(255) NOT NULL DEFAULT '' COMMENT '译文',
+  UNIQUE KEY uk_i18n_module_ref_field (module, ref_id, field),
+  KEY idx_i18n_module_ref (module, ref_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='简体中文其他动态内容译文表（按语言独立）';
+
+CREATE TABLE IF NOT EXISTS sys_i18n_en_us_menu (
+  id      INT UNSIGNED AUTO_INCREMENT PRIMARY KEY COMMENT '词条 ID',
+  ref_id  INT UNSIGNED NOT NULL COMMENT '菜单 ID（sys_menu.id）',
+  field   VARCHAR(32) NOT NULL COMMENT '字段：title',
+  value   VARCHAR(255) NOT NULL DEFAULT '' COMMENT '译文',
+  UNIQUE KEY uk_i18n_ref_field (ref_id, field),
+  KEY idx_i18n_ref (ref_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='英文菜单名称译文表（按语言独立）';
+
+CREATE TABLE IF NOT EXISTS sys_i18n_en_us_menu_button (
+  id      INT UNSIGNED AUTO_INCREMENT PRIMARY KEY COMMENT '词条 ID',
+  ref_id  INT UNSIGNED NOT NULL COMMENT '按钮 ID（sys_menu 中 BUTTON 行）',
+  field   VARCHAR(32) NOT NULL COMMENT '字段：desc',
+  value   VARCHAR(255) NOT NULL DEFAULT '' COMMENT '译文',
+  UNIQUE KEY uk_i18n_ref_field (ref_id, field),
+  KEY idx_i18n_ref (ref_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='英文按钮描述译文表（按语言独立）';
+
+CREATE TABLE IF NOT EXISTS sys_i18n_en_us_other (
+  id      INT UNSIGNED AUTO_INCREMENT PRIMARY KEY COMMENT '词条 ID',
+  module  VARCHAR(32) NOT NULL COMMENT '业务模块：dict / notice 等',
+  ref_id  INT UNSIGNED NOT NULL COMMENT '业务记录 ID',
+  field   VARCHAR(32) NOT NULL COMMENT '字段标识',
+  value   VARCHAR(255) NOT NULL DEFAULT '' COMMENT '译文',
+  UNIQUE KEY uk_i18n_module_ref_field (module, ref_id, field),
+  KEY idx_i18n_module_ref (module, ref_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='英文其他动态内容译文表（按语言独立）';
+
 CREATE TABLE IF NOT EXISTS sys_role_menu (
   role_id  INT UNSIGNED NOT NULL COMMENT '角色 ID',
   menu_id  INT UNSIGNED NOT NULL COMMENT '菜单 ID（含按钮级权限）',
@@ -979,6 +1042,145 @@ JOIN sys_menu m ON m.status = 1 AND m.menu_code IN (
   'video-audit-review', 'video-taxonomy-manage', 'video-taxonomy-review'
 )
 WHERE r.role_code IN ('manager', 'reviewer');
+
+UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
+WHERE config_key = 'permission_version';
+
+-- ==================== 国际化管理：语言注册表 + 管理入口 ====================
+-- 中文/英文为内置语言（built_in=1），管理页只可编辑展示信息；其他语言可增删改。
+CREATE TABLE IF NOT EXISTS sys_language (
+  id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY COMMENT '语言 ID',
+  lang_code     VARCHAR(16) NOT NULL UNIQUE COMMENT '语言编码：zh-CN / en-US / ja-JP',
+  lang_name     VARCHAR(64) NOT NULL COMMENT '语言名称（该语言下的原生名称）',
+  short_label   VARCHAR(8) NOT NULL DEFAULT '' COMMENT '下拉短标识',
+  sort_no       INT NOT NULL DEFAULT 0 COMMENT '排序号',
+  built_in      TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否内置：1 中英文，不可删除/停用',
+  enabled_flag  TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否启用：0 不在切换列表中展示',
+  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  updated_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='语言注册表：驱动前端语言切换与后台词条录入列';
+
+INSERT INTO sys_language (lang_code, lang_name, short_label, sort_no, built_in, enabled_flag)
+SELECT 'zh-CN', '简体中文', '中', 10, 1, 1
+WHERE NOT EXISTS (SELECT 1 FROM sys_language WHERE lang_code = 'zh-CN');
+INSERT INTO sys_language (lang_code, lang_name, short_label, sort_no, built_in, enabled_flag)
+SELECT 'en-US', 'English', 'EN', 20, 1, 1
+WHERE NOT EXISTS (SELECT 1 FROM sys_language WHERE lang_code = 'en-US');
+
+-- 管理页挂在「系统管理」目录下；component_key 必须在后端白名单与前端动态路由中同时存在。
+INSERT IGNORE INTO sys_menu
+  (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sort_no, visible_flag, cache_flag)
+VALUES
+  ('system-i18n', 'system-root', 'MENU', '国际化管理', '/console/system/i18n', 'I18nManagePage', 'language', 'system:i18n:list', 185, 1, 0);
+
+INSERT IGNORE INTO sys_menu
+  (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sort_no, visible_flag, cache_flag)
+VALUES
+  ('system-i18n-create', 'system-i18n', 'BUTTON', '新增语言', '', '', '', 'system:i18n:create', 186, 0, 0),
+  ('system-i18n-update', 'system-i18n', 'BUTTON', '编辑语言', '', '', '', 'system:i18n:update', 187, 0, 0),
+  ('system-i18n-delete', 'system-i18n', 'BUTTON', '删除语言', '', '', '', 'system:i18n:delete', 188, 0, 0),
+  ('system-i18n-import', 'system-i18n', 'BUTTON', '导入词条', '', '', '', 'system:i18n:import', 189, 0, 0);
+
+UPDATE sys_menu m
+JOIN sys_menu p ON p.menu_code = m.parent_code
+SET m.parent_id = p.id
+WHERE m.parent_code <> '' AND m.parent_id = 0;
+
+-- 内置英文菜单/按钮译文：此前由前端词典兜底，现统一落到后端词条表。
+-- 按 menu_code 匹配，重复执行只更新译文，不改动中文源文案。
+INSERT INTO sys_i18n_en_us_menu (ref_id, field, value)
+SELECT m.id, 'title', seed.trans
+FROM sys_menu m
+JOIN (
+  SELECT 'system-root' AS code, 'System Management' AS trans
+  UNION ALL SELECT 'log-root', 'Audit Logs'
+  UNION ALL SELECT 'file-root', 'File Management'
+  UNION ALL SELECT 'video-mgmt-root', 'Video Management'
+  UNION ALL SELECT 'workbench', 'Workbench'
+  UNION ALL SELECT 'system-user', 'User Management'
+  UNION ALL SELECT 'system-role', 'Role Management'
+  UNION ALL SELECT 'system-menu', 'Menu Management'
+  UNION ALL SELECT 'system-dept', 'Department Management'
+  UNION ALL SELECT 'system-post', 'Position Management'
+  UNION ALL SELECT 'system-dict', 'Dictionary Management'
+  UNION ALL SELECT 'system-config', 'Config Settings'
+  UNION ALL SELECT 'system-notice', 'Notices'
+  UNION ALL SELECT 'system-i18n', 'Internationalization Management'
+  UNION ALL SELECT 'log-operation', 'Operation Logs'
+  UNION ALL SELECT 'log-login', 'Login Logs'
+  UNION ALL SELECT 'log-exception', 'Exception Logs'
+  UNION ALL SELECT 'file-manager', 'File Library'
+  UNION ALL SELECT 'video-audit', 'Video Review'
+  UNION ALL SELECT 'video-taxonomy', 'Category Management'
+  UNION ALL SELECT 'video-site', 'Site Management'
+) seed ON seed.code = m.menu_code
+WHERE m.menu_type <> 'BUTTON'
+ON DUPLICATE KEY UPDATE value = VALUES(value);
+
+INSERT INTO sys_i18n_en_us_menu_button (ref_id, field, value)
+SELECT m.id, 'desc', seed.trans
+FROM sys_menu m
+JOIN (
+  SELECT 'system-user-create' AS code, 'Add User' AS trans
+  UNION ALL SELECT 'system-i18n-create', 'Add Language'
+  UNION ALL SELECT 'system-user-update', 'Edit User'
+  UNION ALL SELECT 'system-i18n-update', 'Edit Language'
+  UNION ALL SELECT 'system-user-delete', 'Delete User'
+  UNION ALL SELECT 'system-i18n-delete', 'Delete Language'
+  UNION ALL SELECT 'system-user-import', 'Import Users'
+  UNION ALL SELECT 'system-i18n-import', 'Import Entries'
+  UNION ALL SELECT 'system-user-export', 'Export Users'
+  UNION ALL SELECT 'system-user-reset-pwd', 'Reset Password'
+  UNION ALL SELECT 'system-role-create', 'Add Role'
+  UNION ALL SELECT 'system-role-update', 'Edit Role'
+  UNION ALL SELECT 'system-role-delete', 'Delete Role'
+  UNION ALL SELECT 'system-role-assign', 'Assign Permissions'
+  UNION ALL SELECT 'system-menu-create', 'Add Menu'
+  UNION ALL SELECT 'system-menu-update', 'Edit Menu'
+  UNION ALL SELECT 'system-menu-delete', 'Delete Menu'
+  UNION ALL SELECT 'system-dept-create', 'Add Department'
+  UNION ALL SELECT 'system-dept-update', 'Edit Department'
+  UNION ALL SELECT 'system-dept-delete', 'Delete Department'
+  UNION ALL SELECT 'system-post-create', 'Add Position'
+  UNION ALL SELECT 'system-post-update', 'Edit Position'
+  UNION ALL SELECT 'system-post-delete', 'Delete Position'
+  UNION ALL SELECT 'system-dict-create', 'Add Dictionary Type'
+  UNION ALL SELECT 'system-dict-update', 'Edit Dictionary Type'
+  UNION ALL SELECT 'system-dict-delete', 'Delete Dictionary Type'
+  UNION ALL SELECT 'system-dict-item', 'Manage Dictionary Items'
+  UNION ALL SELECT 'system-config-create', 'Add Config'
+  UNION ALL SELECT 'system-config-update', 'Edit Config'
+  UNION ALL SELECT 'system-config-delete', 'Delete Config'
+  UNION ALL SELECT 'system-config-refresh', 'Refresh Config Cache'
+  UNION ALL SELECT 'system-notice-create', 'Add Notice'
+  UNION ALL SELECT 'system-notice-update', 'Edit Notice'
+  UNION ALL SELECT 'system-notice-delete', 'Delete Notice'
+  UNION ALL SELECT 'system-notice-publish', 'Publish Notice'
+  UNION ALL SELECT 'system-notice-withdraw', 'Withdraw Notice'
+  UNION ALL SELECT 'system-notice-read', 'View Notices'
+  UNION ALL SELECT 'video-audit-review', 'Review Video'
+  UNION ALL SELECT 'video-taxonomy-manage', 'Manage Categories'
+  UNION ALL SELECT 'video-taxonomy-review', 'Review Categories'
+  UNION ALL SELECT 'video-admin-manage', 'Manage Accounts & Paths'
+  UNION ALL SELECT 'video-admin-log', 'View Audit Logs'
+) seed ON seed.code = m.menu_code
+WHERE m.menu_type = 'BUTTON'
+ON DUPLICATE KEY UPDATE value = VALUES(value);
+
+-- 超管获得语言管理全部权限；管理员可查看、新增、编辑与导入，不可删除语言。
+INSERT IGNORE INTO sys_role_menu (role_id, menu_id)
+SELECT r.id, m.id FROM sys_role r
+JOIN sys_menu m ON m.status = 1
+  AND (m.menu_code = 'system-i18n' OR m.permission_code LIKE 'system:i18n:%')
+WHERE r.role_code = 'admin';
+
+INSERT IGNORE INTO sys_role_menu (role_id, menu_id)
+SELECT r.id, m.id FROM sys_role r
+JOIN sys_menu m ON m.status = 1
+  AND (m.menu_code = 'system-i18n' OR m.permission_code IN (
+    'system:i18n:create', 'system:i18n:update', 'system:i18n:import'
+  ))
+WHERE r.role_code = 'manager';
 
 UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
 WHERE config_key = 'permission_version';

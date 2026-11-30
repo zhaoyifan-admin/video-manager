@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/locales'
 import { ICONS } from './composables/icons'
 import FaIcon from './ui/FaIcon.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
@@ -29,7 +30,7 @@ const isLogin = () => mode.value === 'login'
 
 const switchMode = (m) => {
   if (m === 'register' && !registrationEnabled.value) {
-    showToast.warning('本站已关闭新用户注册，请联系管理员')
+    showToast.warning(t("本站已关闭新用户注册，请联系管理员"))
     return
   }
   mode.value = m
@@ -91,7 +92,7 @@ const onUsernameBlur = () => {
 const submit = async () => {
   const username = form.username.trim()
   if (!username || !form.password) {
-    showToast.warning('请输入用户名和密码')
+    showToast.warning(t("请输入用户名和密码"))
     return
   }
   if (!isLogin()) {
@@ -104,7 +105,7 @@ const submit = async () => {
       return
     }
     if (form.password !== form.password2) {
-      showToast.warning('两次输入的密码不一致')
+      showToast.warning(t("两次输入的密码不一致"))
       return
     }
   }
@@ -114,7 +115,7 @@ const submit = async () => {
       ? await login(username, form.password)
       : await register(username, form.password)
     setUser(user)
-    showToast(isLogin() ? `欢迎回来，${user.username}` : `注册成功，欢迎 ${user.username}`)
+    showToast(isLogin() ? `${t('欢迎回来，')}${user.username}` : `${t('注册成功，欢迎 ')}${user.username}`)
     // 登录前想去的页面（路由守卫记录），默认回列表页
     router.push(String(route.query.redirect || '/'))
   } catch (e) {
@@ -129,12 +130,12 @@ const submit = async () => {
   <div class="login-page">
     <div class="login-card">
       <div class="login-brand">
-        <span class="brand-name">影库</span>
+        <span class="brand-name">{{ t("影库") }}</span>
         <span class="brand-sub">VIDEO&nbsp;FACTORY</span>
       </div>
-      <div class="login-title">{{ isLogin() ? '登录' : '注册新账号' }}</div>
+      <div class="login-title">{{ isLogin() ? t('登录') : t('注册新账号') }}</div>
       <p class="login-desc">
-        {{ isLogin() ? '登录后查看属于你的影片与收藏' : '创建账号，保存属于你自己的影片信息与收藏' }}
+        {{ isLogin() ? t('登录后查看属于你的影片与收藏') : t('创建账号，保存属于你自己的影片信息与收藏') }}
       </p>
 
       <form class="login-form" @submit.prevent="submit">
@@ -146,13 +147,13 @@ const submit = async () => {
               err: nameState === 'taken' || nameState === 'invalid',
               good: nameState === 'ok',
             }"
-            placeholder="用户名（中文 / 字母 / 数字 / 下划线）"
+            :placeholder="t('用户名（中文 / 字母 / 数字 / 下划线）')"
             maxlength="50"
             autocomplete="username"
             @blur="onUsernameBlur"
           />
           <div v-if="nameState !== 'idle'" class="name-hint" :class="nameState">
-            <template v-if="nameState === 'checking'">检测中…</template>
+            <template v-if="nameState === 'checking'">{{ t("检测中…") }}</template>
             <template v-else>{{ nameMsg }}</template>
           </div>
         </div>
@@ -160,7 +161,7 @@ const submit = async () => {
           v-model="form.password"
           class="nf-input"
           type="password"
-          placeholder="密码（至少 6 位）"
+          :placeholder="t('密码（至少 6 位）')"
           maxlength="72"
           :autocomplete="isLogin() ? 'current-password' : 'new-password'"
         />
@@ -169,25 +170,23 @@ const submit = async () => {
           v-model="form.password2"
           class="nf-input"
           type="password"
-          placeholder="确认密码"
+          :placeholder="t('确认密码')"
           maxlength="72"
           autocomplete="new-password"
         />
         <button class="nf-btn red lg submit" type="submit" :disabled="submitting">
           <FaIcon :icon="isLogin() ? ICONS.login : ICONS.userAdd" :fixed="false" />
-          {{ submitting ? '请稍候…' : isLogin() ? '登 录' : '注 册' }}
+          {{ submitting ? t('请稍候…') : isLogin() ? t('登 录') : t('注 册') }}
         </button>
       </form>
 
       <div class="login-switch">
         <template v-if="isLogin()">
-          <template v-if="registrationEnabled">
-            还没有账号？<a class="switch-link" @click="switchMode('register')">立即注册</a>
+          <template v-if="registrationEnabled">{{ t("还没有账号？") }}<a class="switch-link" @click="switchMode('register')">{{ t("立即注册") }}</a>
           </template>
-          <span v-else class="switch-closed">本站已关闭新用户注册，请联系管理员</span>
+          <span v-else class="switch-closed">{{ t("本站已关闭新用户注册，请联系管理员") }}</span>
         </template>
-        <template v-else>
-          已有账号？<a class="switch-link" @click="switchMode('login')">直接登录</a>
+        <template v-else>{{ t("已有账号？") }}<a class="switch-link" @click="switchMode('login')">{{ t("直接登录") }}</a>
         </template>
       </div>
     </div>

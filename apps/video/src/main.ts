@@ -15,7 +15,9 @@ import MySubmissionsPage from './MySubmissionsPage.vue'
 import GlobalFeedback from './ui/GlobalFeedback.vue'
 import { vLazyCover } from './composables/useCover'
 import { useAuthStore } from './stores/auth'
+import { useLocaleStore } from './stores/locale'
 import { useThemeStore } from './stores/theme'
+import { i18n } from './locales'
 import { setUnauthorizedHandler } from './api'
 
 // 视频子系统挂载在管理平台的 /video/ 下；独立开发时 vite 也按该 base 提供资源。
@@ -60,10 +62,12 @@ const app = createApp({
 
 const pinia = createPinia()
 app.use(pinia)
+app.use(i18n)
 app.use(router)
 app.directive('lazy-cover', vLazyCover) // 卡片懒截帧指令（VideoCard 使用）
 
-// 首屏渲染前落定主题，避免深色 → 浅色的闪屏
+// 首屏渲染前落定主题与语言，避免闪屏 / 中文先闪一帧
 useThemeStore().initTheme()
+useLocaleStore().init()
 
 app.mount('#app')

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/locales'
 import { ICONS } from '../composables/icons'
 import FaIcon from '../ui/FaIcon.vue'
 import { computed, onMounted, onUnmounted, ref, watch, type PropType } from 'vue'
@@ -86,10 +87,8 @@ onUnmounted(stopHero)
         </div>
         <div class="hero-actions">
           <button class="nf-btn red lg" @click="$emit('play', v)">
-            <FaIcon :icon="ICONS.play" :fixed="false" class="text-[18px]" />
-            立即播放
-          </button>
-          <button class="nf-btn ghost lg nf-on-media" @click="$emit('detail', v)"><FaIcon :icon="ICONS.detail" :fixed="false" />影片详情</button>
+            <FaIcon :icon="ICONS.play" :fixed="false" class="text-[18px]" />{{ t("立即播放") }}</button>
+          <button class="nf-btn ghost lg nf-on-media" @click="$emit('detail', v)"><FaIcon :icon="ICONS.detail" :fixed="false" />{{ t("影片详情") }}</button>
         </div>
       </div>
     </div>

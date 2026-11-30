@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/locales'
 import FaIcon from './FaIcon.vue'
 import { ICONS } from '../composables/icons'
 import { toasts, dismissToast } from './toast'
@@ -68,11 +69,9 @@ const toastIcon = {
     </p>
     <template #footer>
       <button class="nf-btn ghost" @click="settleConfirm(false)">
-        <FaIcon :icon="ICONS.close" :fixed="false" />取消
-      </button>
+        <FaIcon :icon="ICONS.close" :fixed="false" />{{ t("取消") }}</button>
       <button class="nf-btn red" @click="settleConfirm(true)">
-        <FaIcon :icon="ICONS.check" :fixed="false" />确定
-      </button>
+        <FaIcon :icon="ICONS.check" :fixed="false" />{{ t("确定") }}</button>
     </template>
   </NfModal>
 </template>

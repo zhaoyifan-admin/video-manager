@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/locales'
 import { ref, watch } from 'vue'
 import { getAuditLogs } from '../api'
 
@@ -27,10 +28,10 @@ defineExpose({ reload: load })
 
 <template>
   <div class="timeline">
-    <div class="timeline-head">审核记录</div>
+    <div class="timeline-head">{{ t("审核记录") }}</div>
 
-    <div v-if="loading" class="timeline-loading">加载中…</div>
-    <div v-else-if="!logs.length" class="timeline-empty">暂无审核记录</div>
+    <div v-if="loading" class="timeline-loading">{{ t("加载中…") }}</div>
+    <div v-else-if="!logs.length" class="timeline-empty">{{ t("暂无审核记录") }}</div>
 
     <ol v-else class="timeline-list">
       <li v-for="log in logs" :key="log.id" class="timeline-item" :class="`a-${log.action}`">
@@ -41,14 +42,12 @@ defineExpose({ reload: load })
             <span v-if="log.fromStatusText" class="status-change">
               {{ log.fromStatusText }} <span class="arrow">→</span> {{ log.toStatusText }}
             </span>
-            <span v-else class="status-change">
-              初始状态 <span class="arrow">→</span> {{ log.toStatusText }}
+            <span v-else class="status-change">{{ t("初始状态") }}<span class="arrow">→</span> {{ log.toStatusText }}
             </span>
             <span class="timeline-time">{{ log.createdAt }}</span>
           </div>
-          <div class="timeline-meta">
-            操作人：<span class="operator">{{ log.operatorName }}</span>
-            <span v-if="log.action === 'auto_approve'" class="exempt-tip">管理员上传 · 无需审核流程</span>
+          <div class="timeline-meta">{{ t("操作人：") }}<span class="operator">{{ log.operatorName }}</span>
+            <span v-if="log.action === 'auto_approve'" class="exempt-tip">{{ t("管理员上传 · 无需审核流程") }}</span>
           </div>
           <div v-if="log.reason" class="timeline-reason" :class="{ reject: log.action === 'reject' }">
             {{ log.reason }}

@@ -6,7 +6,7 @@
     >
       <template #title>
         <AppIcon v-if="item.icon" :name="item.icon" :size="16" class="app-menu-icon" />
-        <span>{{ item.title }}</span>
+        <span>{{ localizedMenu(item.title, item.i18n, locale.locale) }}</span>
       </template>
       <MenuItems
         :items="item.children"
@@ -19,14 +19,16 @@
       :index="primaryOnly && item.type === 'DIR' ? item.code : (item.path || item.code)"
     >
       <AppIcon v-if="item.icon" :name="item.icon" :size="16" class="app-menu-icon" />
-      <span>{{ item.title }}</span>
+      <span>{{ localizedMenu(item.title, item.i18n, locale.locale) }}</span>
     </el-menu-item>
   </template>
 </template>
 
 <script setup lang="ts">
+import { localizedMenu } from '@/locales'
 import type { MenuNode } from '@video-manager/shared'
 import AppIcon from '../../components/AppIcon.vue'
+import { useLocaleStore } from '../../stores/locale'
 
 withDefaults(defineProps<{
   items: MenuNode[]
@@ -38,4 +40,5 @@ withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{ select: [index: string] }>()
+const locale = useLocaleStore()
 </script>

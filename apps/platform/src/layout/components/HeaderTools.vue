@@ -6,8 +6,8 @@
       class="tool-btn tool-btn--bell"
       role="button"
       tabindex="0"
-      title="通知中心"
-      aria-label="通知中心"
+      :title="t('通知中心')"
+      :aria-label="t('通知中心')"
       @click="openNotices"
       @keydown.enter="openNotices"
       @keydown.space.prevent="openNotices"
@@ -25,8 +25,8 @@
       class="tool-btn tool-btn--refresh"
       role="button"
       tabindex="0"
-      title="刷新页面"
-      aria-label="刷新页面"
+      :title="t('刷新页面')"
+      :aria-label="t('刷新页面')"
       @click="refresh"
       @keydown.enter="refresh"
       @keydown.space.prevent="refresh"
@@ -41,8 +41,8 @@
       :class="{ 'is-switching': switching }"
       role="button"
       tabindex="0"
-      :title="theme.isLight ? '深色模式' : '浅色模式'"
-      :aria-label="theme.isLight ? '深色模式' : '浅色模式'"
+      :title="t(theme.isLight ? t('深色模式') : t('浅色模式'))"
+      :aria-label="t(theme.isLight ? t('深色模式') : t('浅色模式'))"
       @click="toggleTheme"
       @keydown.enter="toggleTheme"
       @keydown.space.prevent="toggleTheme"
@@ -52,14 +52,49 @@
       </span>
     </div>
 
+    <!-- 语言切换：与主系统 / 视频子系统共享偏好 -->
+    <div ref="langRef" class="relative">
+      <div
+        class="tool-btn tool-btn--language"
+        role="button"
+        tabindex="0"
+        :title="t('切换语言')"
+        :aria-label="t('切换语言')"
+        @click="langOpen = !langOpen"
+        @keydown.enter="langOpen = !langOpen"
+        @keydown.space.prevent="langOpen = !langOpen"
+      >
+        <VbenIcon name="language" :size="16" />
+      </div>
+      <Transition name="user-menu">
+        <div v-if="langOpen" class="user-dropdown">
+          <button
+            v-for="item in locale.options"
+            :key="item.code"
+            type="button"
+            class="user-dropdown-item w-full border-0 bg-transparent text-left"
+            :style="locale.locale === item.code ? { color: 'var(--el-color-primary)' } : undefined"
+            @click="chooseLocale(item.code)"
+          >
+            <span
+              class="inline-flex h-5 min-w-5 items-center justify-center rounded px-1 text-[10px] font-bold"
+              style="background: var(--nf-overlay); color: var(--el-color-primary)"
+            >{{ item.short }}</span>
+            <span class="flex-1 text-left">{{ item.label }}</span>
+            <VbenIcon v-if="locale.locale === item.code" name="clipboard-check" :size="14" />
+          </button>
+        </div>
+      </Transition>
+    </div>
+
     <!-- 偏好设置 -->
     <div
       v-if="theme.widgetSettings"
       class="tool-btn tool-btn--settings"
       role="button"
       tabindex="0"
-      title="偏好设置"
-      aria-label="偏好设置"
+      :title="t('偏好设置')"
+      :aria-label="t('偏好设置')"
       @click="emit('openSettings')"
       @keydown.enter="emit('openSettings')"
       @keydown.space.prevent="emit('openSettings')"
@@ -74,7 +109,7 @@
         :class="{ 'is-open': userMenuOpen }"
         role="button"
         tabindex="0"
-        :title="user?.username || '未登录'"
+        :title="user?.username || t('未登录')"
         @click="userMenuOpen = !userMenuOpen"
         @keydown.enter="userMenuOpen = !userMenuOpen"
         @keydown.space.prevent="userMenuOpen = !userMenuOpen"
@@ -83,12 +118,12 @@
           <img v-if="user?.avatar" :src="user.avatar" :alt="user.username" />
           <span v-else>{{ user?.username?.slice(0, 1) || 'U' }}</span>
         </span>
-        <span class="user-name">{{ user?.username || '未登录' }}</span>
+        <span class="user-name">{{ user?.username || t('未登录') }}</span>
         <svg class="user-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
       </div>
       <Transition name="user-menu">
         <div v-if="userMenuOpen" class="user-dropdown">
-          <div class="user-dropdown-head">{{ user?.username || '未登录' }}</div>
+          <div class="user-dropdown-head">{{ user?.username || t('未登录') }}</div>
           <div
             class="user-dropdown-item"
             role="button"
@@ -97,7 +132,7 @@
             @keydown.enter="doLogout"
           >
             <VbenIcon name="right-to-bracket" :size="15" />
-            <span>退出登录</span>
+            <span>{{ t('退出登录') }}</span>
           </div>
         </div>
       </Transition>
@@ -106,12 +141,14 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/locales'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { logout } from '../../api'
 import VbenIcon from '../../components/VbenIcon.vue'
 import SystemSwitcher from '../../components/SystemSwitcher.vue'
 import { useAuthStore } from '../../stores/auth'
+import { useLocaleStore } from '../../stores/locale'
 import { useNoticeStore } from '../../stores/notices'
 import { useThemeStore } from '../../stores/theme'
 
@@ -119,6 +156,7 @@ const emit = defineEmits<{ openSettings: [] }>()
 const router = useRouter()
 const auth = useAuthStore()
 const theme = useThemeStore()
+const locale = useLocaleStore()
 const notices = useNoticeStore()
 const user = computed(() => auth.user)
 
@@ -140,14 +178,24 @@ const toggleTheme = (event: MouseEvent | KeyboardEvent): void => {
   })
 }
 
-// 用户下拉（纯 div + CSS，点击外部 / ESC 关闭）
+// 语言下拉与用户下拉（纯 div + CSS，点击外部 / ESC 关闭）
+const langOpen = ref(false)
+const langRef = ref<HTMLElement | null>(null)
+const chooseLocale = (code: string): void => {
+  locale.setLocale(code)
+  langOpen.value = false
+}
 const userMenuOpen = ref(false)
 const userMenuRef = ref<HTMLElement | null>(null)
 const onDocClick = (e: MouseEvent): void => {
   if (userMenuRef.value && !userMenuRef.value.contains(e.target as Node)) userMenuOpen.value = false
+  if (langRef.value && !langRef.value.contains(e.target as Node)) langOpen.value = false
 }
 const onDocKeydown = (e: KeyboardEvent): void => {
-  if (e.key === 'Escape' && userMenuOpen.value) userMenuOpen.value = false
+  if (e.key === 'Escape') {
+    userMenuOpen.value = false
+    langOpen.value = false
+  }
 }
 
 const doLogout = async (): Promise<void> => {

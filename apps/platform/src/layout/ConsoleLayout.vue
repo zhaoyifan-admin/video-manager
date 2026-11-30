@@ -19,12 +19,12 @@
       <button
         v-if="!theme.isMixLayout && theme.sidebarCollapsedButton"
         class="aside-collapse"
-        :title="theme.sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'"
+        :title="theme.sidebarCollapsed ? t('展开侧边栏') : t('收起侧边栏')"
         @click="theme.setPreference('sidebarCollapsed', !theme.sidebarCollapsed)"
       >
         <el-icon><component :is="theme.sidebarCollapsed ? Expand : Fold" /></el-icon>
       </button>
-      <div v-if="!theme.isMixLayout && !theme.sidebarCollapsed" class="aside-note">视频系统 · 子系统模式</div>
+      <div v-if="!theme.isMixLayout && !theme.sidebarCollapsed" class="aside-note">{{ t("视频系统 · 子系统模式") }}</div>
     </el-aside>
 
     <el-aside
@@ -49,7 +49,7 @@
             v-if="showBreadcrumb"
             :crumbs="breadcrumbs"
             :show-icon="theme.breadcrumbIcon"
-            :fallback="String(route.meta.title || '管理控制台')"
+            :fallback="String(route.meta.title || t('管理控制台'))"
           />
         </div>
         <HeaderTools @open-settings="settingsVisible = true" />
@@ -68,7 +68,7 @@
           </transition>
         </router-view>
       </el-main>
-      <el-footer v-if="theme.showFooter" class="console-footer">视频管理系统 · Vben 风格偏好设置</el-footer>
+      <el-footer v-if="theme.showFooter" class="console-footer">{{ t("视频管理系统 · Vben 风格偏好设置") }}</el-footer>
     </el-container>
 
     <div v-if="theme.transitionProgress && progressVisible" class="route-progress" />
@@ -118,7 +118,7 @@
             v-if="showBreadcrumb"
             :crumbs="breadcrumbs"
             :show-icon="theme.breadcrumbIcon"
-            :fallback="String(route.meta.title || '管理控制台')"
+            :fallback="String(route.meta.title || t('管理控制台'))"
           />
         </div>
         <GlobalTab v-if="theme.showTabs" @navigate="navigate" />
@@ -132,7 +132,7 @@
             </transition>
           </router-view>
         </el-main>
-        <el-footer v-if="theme.showFooter" class="console-footer">视频管理系统 · Vben 风格偏好设置</el-footer>
+        <el-footer v-if="theme.showFooter" class="console-footer">{{ t("视频管理系统 · Vben 风格偏好设置") }}</el-footer>
       </el-container>
     </el-container>
 
@@ -144,11 +144,13 @@
 </template>
 
 <script setup lang="ts">
+import { localizedMenu, t } from '@/locales'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Expand, Fold } from '@element-plus/icons-vue'
 import { getSystemMenus } from '../api'
 import { useAuthStore } from '../stores/auth'
+import { useLocaleStore } from '../stores/locale'
 import { useNoticeStore } from '../stores/notices'
 import { useTabsStore } from '../stores/tabs'
 import { useThemeStore } from '../stores/theme'
@@ -163,6 +165,7 @@ import ThemeDrawer from './components/ThemeDrawer.vue'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const locale = useLocaleStore()
 const theme = useThemeStore()
 const notices = useNoticeStore()
 const tabs = useTabsStore()
@@ -183,7 +186,11 @@ const watermarkText = computed(() => {
 })
 const primaryMenus = computed(() => menus.value)
 const activePrimary = computed(() => findByCode(menus.value, activePrimaryCode.value))
-const activePrimaryTitle = computed(() => activePrimary.value?.title || '菜单')
+const activePrimaryTitle = computed(() =>
+  activePrimary.value
+    ? localizedMenu(activePrimary.value.title, activePrimary.value.i18n, locale.locale)
+    : t("菜单"),
+)
 const secondaryMenus = computed(() => activePrimary.value?.children || [])
 
 const loadMenus = async (): Promise<void> => {
@@ -242,7 +249,11 @@ const breadcrumbs = computed(() => {
   const source = hit?.length
     ? hit
     : (route.meta.title ? [{ code: 'current', title: String(route.meta.title), icon: '' }] : [])
-  return source.map(item => ({ code: item.code, title: item.title, icon: item.icon }))
+  return source.map(item => ({
+    code: item.code,
+    title: localizedMenu(item.title, 'i18n' in item ? item.i18n : undefined, locale.locale),
+    icon: item.icon,
+  }))
 })
 const showBreadcrumb = computed(() =>
   theme.showBreadcrumb && !(theme.hideBreadcrumbOne && breadcrumbs.value.length <= 1),
@@ -288,7 +299,7 @@ const onPrimarySelect = (index: string): void => {
 
 // 路由变化同步标签页、面包屑与混合模式辅栏；menus 变化后补首页固定标签。
 watch(
-  () => [route.path, menus.value] as const,
+  () => [route.path, menus.value, locale.locale] as const,
   () => {
     const node = findByPath(menus.value, route.path)
     const homePath = firstMenuPath(menus.value)
@@ -296,14 +307,18 @@ watch(
       const homeNode = findByPath(menus.value, homePath)
       tabs.syncHome({
         path: homePath,
-        title: homeNode?.title || '首页',
+        title: homeNode
+          ? localizedMenu(homeNode.title, homeNode.i18n, locale.locale)
+          : t("首页"),
         icon: homeNode?.icon,
       })
     }
     if (route.path && route.name !== 'login') {
       tabs.addTab({
         path: route.path,
-        title: node?.title || String(route.meta.title || '页面'),
+        title: node
+          ? localizedMenu(node.title, node.i18n, locale.locale)
+          : String(route.meta.title || t("页面")),
         icon: node?.icon || String(route.meta.icon || ''),
       })
       tabs.setActive(route.path)
@@ -329,8 +344,8 @@ watch(() => route.path, () => {
 watch(
   () => [route.meta.title, theme.dynamicTitle] as const,
   () => {
-    const title = String(route.meta.title || '管理控制台')
-    document.title = theme.dynamicTitle ? `${title} - 管理平台` : '管理平台'
+    const title = String(route.meta.title || t("管理控制台"))
+    document.title = theme.dynamicTitle ? `${title} - 管理平台` : t("管理平台")
   },
   { immediate: true },
 )

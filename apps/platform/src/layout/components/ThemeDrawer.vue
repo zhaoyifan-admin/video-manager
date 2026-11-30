@@ -8,8 +8,8 @@
   >
     <template #header>
       <div class="pref-header">
-        <span class="pref-header-title">偏好设置</span>
-        <span class="pref-header-desc">自定义主题、布局与交互行为</span>
+        <span class="pref-header-title">{{ t("偏好设置") }}</span>
+        <span class="pref-header-desc">{{ t("自定义主题、布局与交互行为") }}</span>
       </div>
     </template>
 
@@ -23,7 +23,7 @@
           @click="activeGroup = group.key"
         >
           <el-icon><component :is="group.icon" /></el-icon>
-          <span>{{ group.label }}</span>
+          <span>{{ t(group.label) }}</span>
         </button>
       </nav>
 
@@ -31,7 +31,7 @@
         <!-- 通用 -->
         <template v-if="activeGroup === 'general'">
           <section class="pref-section">
-            <h4>主题模式</h4>
+            <h4>{{ t("主题模式") }}</h4>
             <div class="segmented">
               <button
                 v-for="item in themeModeOptions"
@@ -40,14 +40,29 @@
                 @click="theme.apply(item.value)"
               >
                 <el-icon><component :is="item.icon" /></el-icon>
-                <span>{{ item.label }}</span>
+                <span>{{ t(item.label) }}</span>
               </button>
             </div>
-            <p class="pref-hint">跟随系统会依据操作系统外观自动切换</p>
+            <p class="pref-hint">{{ t('跟随系统会依据操作系统外观自动切换') }}</p>
           </section>
 
           <section class="pref-section">
-            <h4>内置主题</h4>
+            <h4>{{ t('语言') }}</h4>
+            <div class="segmented">
+              <button
+                v-for="item in locale.options"
+                :key="item.code"
+                :class="{ active: locale.locale === item.code }"
+                @click="locale.setLocale(item.code)"
+              >
+                <span>{{ t(item.label) }}</span>
+              </button>
+            </div>
+            <p class="pref-hint">{{ t('切换后主系统与视频子系统同步生效') }}</p>
+          </section>
+
+          <section class="pref-section">
+            <h4>{{ t("内置主题") }}</h4>
             <div class="theme-options">
               <button
                 v-for="item in builtinThemes"
@@ -57,13 +72,13 @@
                 @click="theme.applyBuiltinTheme(item.value)"
               >
                 <span class="theme-option-dot" :style="{ background: item.color }" />
-                <span>{{ item.name }}</span>
+                <span>{{ t(item.name) }}</span>
               </button>
             </div>
           </section>
 
           <section class="pref-section">
-            <h4>主题色</h4>
+            <h4>{{ t("主题色") }}</h4>
             <div class="color-row">
               <button
                 v-for="color in presetColors"
@@ -71,7 +86,7 @@
                 class="color-dot"
                 :class="{ active: theme.primaryColor.toLowerCase() === color.value.toLowerCase() }"
                 :style="{ background: color.value }"
-                :title="color.name"
+                :title="t(color.name)"
                 @click="theme.setPrimaryColor(color.value)"
               />
               <el-color-picker
@@ -83,31 +98,31 @@
           </section>
 
           <section class="pref-section">
-            <h4>圆角</h4>
+            <h4>{{ t("圆角") }}</h4>
             <div class="segmented segmented--compact">
               <button
                 v-for="item in radiusOptions"
                 :key="item.value"
                 :class="{ active: theme.radius === item.value }"
                 @click="theme.setPreference('radius', item.value)"
-              >{{ item.name }}</button>
+              >{{ t(item.name) }}</button>
             </div>
           </section>
 
           <section class="pref-section pref-list">
-            <SettingRow label="紧凑模式" desc="缩小内容区间距">
+            <SettingRow :label="t('紧凑模式')" :desc="t('缩小内容区间距')">
               <el-switch
                 :model-value="theme.compact"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference('compact', Boolean(v))"
               />
             </SettingRow>
-            <SettingRow label="页面水印" desc="显示当前账号标识">
+            <SettingRow :label="t('页面水印')" :desc="t('显示当前账号标识')">
               <el-switch
                 :model-value="theme.watermark"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference('watermark', Boolean(v))"
               />
             </SettingRow>
-            <SettingRow label="动态页面标题" desc="标题跟随菜单变化">
+            <SettingRow :label="t('动态页面标题')" :desc="t('标题跟随菜单变化')">
               <el-switch
                 :model-value="theme.dynamicTitle"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference('dynamicTitle', Boolean(v))"
@@ -119,7 +134,7 @@
         <!-- 布局 -->
         <template v-else-if="activeGroup === 'layout'">
           <section class="pref-section">
-            <h4>布局模式</h4>
+            <h4>{{ t("布局模式") }}</h4>
             <div class="layout-grid">
               <button
                 v-for="item in layoutModeOptions"
@@ -150,13 +165,13 @@
                     <rect x="13" y="11" width="34" height="24" rx="2" :fill="thumbFill(item.value, 0.25)" />
                   </template>
                 </svg>
-                <span>{{ item.label }}</span>
+                <span>{{ t(item.label) }}</span>
               </button>
             </div>
           </section>
 
           <section v-if="theme.layoutMode === 'vertical'" class="pref-section">
-            <h4>侧边栏宽度 <em>{{ theme.sidebarWidth }}px</em></h4>
+            <h4>{{ t("侧边栏宽度") }}<em>{{ theme.sidebarWidth }}px</em></h4>
             <el-slider
               :model-value="theme.sidebarWidth"
               :min="180"
@@ -167,7 +182,7 @@
           </section>
 
           <section v-if="theme.layoutMode === 'vertical-mix'" class="pref-section">
-            <h4>混合主栏宽度 <em>{{ theme.mixedWidth }}px</em></h4>
+            <h4>{{ t("混合主栏宽度") }}<em>{{ theme.mixedWidth }}px</em></h4>
             <el-slider
               :model-value="theme.mixedWidth"
               :min="56"
@@ -178,7 +193,7 @@
           </section>
 
           <section v-if="theme.isMixLayout" class="pref-section">
-            <h4>二级菜单宽度 <em>{{ theme.secondaryWidth }}px</em></h4>
+            <h4>{{ t("二级菜单宽度") }}<em>{{ theme.secondaryWidth }}px</em></h4>
             <el-slider
               :model-value="theme.secondaryWidth"
               :min="140"
@@ -189,19 +204,19 @@
           </section>
 
           <section class="pref-section pref-list">
-            <SettingRow v-if="theme.layoutMode === 'vertical'" label="折叠侧边栏" desc="仅保留图标">
+            <SettingRow v-if="theme.layoutMode === 'vertical'" :label="t('折叠侧边栏')" :desc="t('仅保留图标')">
               <el-switch
                 :model-value="theme.sidebarCollapsed"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference('sidebarCollapsed', Boolean(v))"
               />
             </SettingRow>
-            <SettingRow v-if="theme.layoutMode === 'vertical'" label="折叠按钮" desc="侧栏底部显示展开按钮">
+            <SettingRow v-if="theme.layoutMode === 'vertical'" :label="t('折叠按钮')" :desc="t('侧栏底部显示展开按钮')">
               <el-switch
                 :model-value="theme.sidebarCollapsedButton"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference('sidebarCollapsedButton', Boolean(v))"
               />
             </SettingRow>
-            <SettingRow label="菜单手风琴" desc="只展开一个子菜单">
+            <SettingRow :label="t('菜单手风琴')" :desc="t('只展开一个子菜单')">
               <el-switch
                 :model-value="theme.menuAccordion"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference('menuAccordion', Boolean(v))"
@@ -213,26 +228,26 @@
         <!-- 顶栏 -->
         <template v-else-if="activeGroup === 'header'">
           <section class="pref-section pref-list">
-            <SettingRow label="显示顶栏" :desc="theme.isHorizontalLayout ? '顶部布局下必显' : '隐藏后仅保留内容区'">
+            <SettingRow :label="t('显示顶栏')" :desc="theme.isHorizontalLayout ? t('顶部布局下必显') : t('隐藏后仅保留内容区')">
               <el-switch
                 :model-value="theme.showHeader || theme.isHorizontalLayout"
                 :disabled="theme.isHorizontalLayout"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference('showHeader', Boolean(v))"
               />
             </SettingRow>
-            <SettingRow label="显示面包屑" desc="展示当前菜单层级">
+            <SettingRow :label="t('显示面包屑')" :desc="t('展示当前菜单层级')">
               <el-switch
                 :model-value="theme.showBreadcrumb"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference('showBreadcrumb', Boolean(v))"
               />
             </SettingRow>
-            <SettingRow label="面包屑图标" desc="层级前显示菜单图标">
+            <SettingRow :label="t('面包屑图标')" :desc="t('层级前显示菜单图标')">
               <el-switch
                 :model-value="theme.breadcrumbIcon"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference('breadcrumbIcon', Boolean(v))"
               />
             </SettingRow>
-            <SettingRow label="单一层级隐藏" desc="只有一级时隐藏面包屑">
+            <SettingRow :label="t('单一层级隐藏')" :desc="t('只有一级时隐藏面包屑')">
               <el-switch
                 :model-value="theme.hideBreadcrumbOne"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference('hideBreadcrumbOne', Boolean(v))"
@@ -244,7 +259,7 @@
         <!-- 标签页 -->
         <template v-else-if="activeGroup === 'tabbar'">
           <section class="pref-section pref-list">
-            <SettingRow label="显示标签页" desc="多页面快速切换">
+            <SettingRow :label="t('显示标签页')" :desc="t('多页面快速切换')">
               <el-switch
                 :model-value="theme.showTabs"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference('showTabs', Boolean(v))"
@@ -253,43 +268,43 @@
           </section>
 
           <section class="pref-section">
-            <h4>标签风格</h4>
+            <h4>{{ t("标签风格") }}</h4>
             <div class="segmented segmented--compact">
               <button
                 v-for="item in tabbarStyleOptions"
                 :key="item.value"
                 :class="{ active: theme.tabbarStyle === item.value }"
                 @click="theme.setPreference('tabbarStyle', item.value)"
-              >{{ item.name }}</button>
+              >{{ t(item.name) }}</button>
             </div>
           </section>
 
           <section class="pref-section pref-list">
-            <SettingRow label="显示图标">
+            <SettingRow :label="t('显示图标')">
               <el-switch
                 :model-value="theme.showTabIcon"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference('showTabIcon', Boolean(v))"
               />
             </SettingRow>
-            <SettingRow label="中键关闭" desc="鼠标中键点击标签关闭">
+            <SettingRow :label="t('中键关闭')" :desc="t('鼠标中键点击标签关闭')">
               <el-switch
                 :model-value="theme.tabMiddleClickClose"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference('tabMiddleClickClose', Boolean(v))"
               />
             </SettingRow>
-            <SettingRow label="滚轮切换" desc="滚轮横向浏览标签">
+            <SettingRow :label="t('滚轮切换')" :desc="t('滚轮横向浏览标签')">
               <el-switch
                 :model-value="theme.tabWheelable"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference('tabWheelable', Boolean(v))"
               />
             </SettingRow>
-            <SettingRow label="刷新后保留" desc="记住已打开的标签">
+            <SettingRow :label="t('刷新后保留')" :desc="t('记住已打开的标签')">
               <el-switch
                 :model-value="theme.tabPersist"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference('tabPersist', Boolean(v))"
               />
             </SettingRow>
-            <SettingRow label="数量上限" desc="0 表示不限制">
+            <SettingRow :label="t('数量上限')" :desc="t('0 表示不限制')">
               <el-input-number
                 :model-value="theme.tabMaxCount"
                 :min="0"
@@ -305,13 +320,13 @@
         <!-- 动画 -->
         <template v-else-if="activeGroup === 'transition'">
           <section class="pref-section pref-list">
-            <SettingRow label="页面切换动画">
+            <SettingRow :label="t('页面切换动画')">
               <el-switch
                 :model-value="theme.transitionEnable"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference('transitionEnable', Boolean(v))"
               />
             </SettingRow>
-            <SettingRow label="顶部进度条" desc="路由切换时显示加载进度">
+            <SettingRow :label="t('顶部进度条')" :desc="t('路由切换时显示加载进度')">
               <el-switch
                 :model-value="theme.transitionProgress"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference('transitionProgress', Boolean(v))"
@@ -320,7 +335,7 @@
           </section>
 
           <section class="pref-section">
-            <h4>动画效果</h4>
+            <h4>{{ t("动画效果") }}</h4>
             <div class="option-list">
               <button
                 v-for="item in transitionOptions"
@@ -330,7 +345,7 @@
                 :disabled="!theme.transitionEnable"
                 @click="theme.setPreference('transitionName', item.value)"
               >
-                <span>{{ item.name }}</span>
+                <span>{{ t(item.name) }}</span>
                 <el-icon v-if="theme.transitionName === item.value"><Check /></el-icon>
               </button>
             </div>
@@ -340,28 +355,29 @@
         <!-- 部件 -->
         <template v-else>
           <section class="pref-section pref-list">
-            <SettingRow v-for="item in widgetRows" :key="item.key" :label="item.label" :desc="item.desc">
+            <SettingRow v-for="item in widgetRows" :key="item.key" :label="t(item.label)" :desc="t(item.desc)">
               <el-switch
                 :model-value="theme[item.key]"
                 @update:model-value="(v: boolean | string | number) => theme.setPreference(item.key, Boolean(v))"
               />
             </SettingRow>
           </section>
-          <p class="pref-hint">部件开关仅影响控制台顶栏入口，不影响功能权限</p>
+          <p class="pref-hint">{{ t("部件开关仅影响控制台顶栏入口，不影响功能权限") }}</p>
         </template>
       </div>
     </div>
 
     <template #footer>
       <div class="pref-footer">
-        <el-button size="small" @click="copyPreferences">复制配置</el-button>
-        <el-button size="small" type="primary" plain @click="theme.resetPreferences()">恢复默认</el-button>
+        <el-button size="small" @click="copyPreferences">{{ t("复制配置") }}</el-button>
+        <el-button size="small" type="primary" plain @click="theme.resetPreferences()">{{ t("恢复默认") }}</el-button>
       </div>
     </template>
   </el-drawer>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/locales'
 import { defineComponent, h, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import {
@@ -372,10 +388,12 @@ import {
   useThemeStore,
   type LayoutMode, type Preferences, type ThemeMode,
 } from '../../stores/theme'
+import { useLocaleStore } from '../../stores/locale'
 
 defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
 const theme = useThemeStore()
+const locale = useLocaleStore()
 
 const SettingRow = defineComponent({
   props: { label: { type: String, required: true }, desc: { type: String, default: '' } },
@@ -391,31 +409,31 @@ const SettingRow = defineComponent({
 })
 
 const groups = [
-  { key: 'general', label: '通用', icon: Setting },
-  { key: 'layout', label: '布局', icon: Menu },
-  { key: 'header', label: '顶栏', icon: Top },
-  { key: 'tabbar', label: '标签页', icon: Tickets },
-  { key: 'transition', label: '动画', icon: VideoCamera },
-  { key: 'widget', label: '部件', icon: Operation },
+  { key: 'general', label: "通用", icon: Setting },
+  { key: 'layout', label: "布局", icon: Menu },
+  { key: 'header', label: "顶栏", icon: Top },
+  { key: 'tabbar', label: "标签页", icon: Tickets },
+  { key: 'transition', label: "动画", icon: VideoCamera },
+  { key: 'widget', label: "部件", icon: Operation },
 ]
 const activeGroup = ref('general')
 
 const themeModeOptions: Array<{ label: string; value: ThemeMode; icon: typeof Sunny }> = [
-  { label: '浅色', value: 'light', icon: Sunny },
-  { label: '深色', value: 'dark', icon: Moon },
-  { label: '系统', value: 'auto', icon: Monitor },
+  { label: "浅色", value: 'light', icon: Sunny },
+  { label: "深色", value: 'dark', icon: Moon },
+  { label: "系统", value: 'auto', icon: Monitor },
 ]
 const layoutModeOptions: Array<{ label: string; value: LayoutMode }> = [
-  { label: '左侧导航', value: 'vertical' },
-  { label: '顶部导航', value: 'horizontal' },
-  { label: '左侧混合', value: 'vertical-mix' },
-  { label: '顶部混合', value: 'horizontal-mix' },
+  { label: "左侧导航", value: 'vertical' },
+  { label: "顶部导航", value: 'horizontal' },
+  { label: "左侧混合", value: 'vertical-mix' },
+  { label: "顶部混合", value: 'horizontal-mix' },
 ]
 const widgetRows: Array<{ key: keyof Preferences; label: string; desc: string }> = [
-  { key: 'widgetNotification', label: '通知入口', desc: '顶栏消息通知按钮' },
-  { key: 'widgetThemeToggle', label: '主题切换', desc: '顶栏深浅色切换按钮' },
-  { key: 'widgetRefresh', label: '页面刷新', desc: '顶栏刷新当前路由' },
-  { key: 'widgetSettings', label: '设置入口', desc: '顶栏偏好设置按钮' },
+  { key: 'widgetNotification', label: "通知入口", desc: "顶栏消息通知按钮" },
+  { key: 'widgetThemeToggle', label: "主题切换", desc: "顶栏深浅色切换按钮" },
+  { key: 'widgetRefresh', label: "页面刷新", desc: "顶栏刷新当前路由" },
+  { key: 'widgetSettings', label: "设置入口", desc: "顶栏偏好设置按钮" },
 ]
 
 const thumbFill = (mode: LayoutMode, opacity = 1): string => {
@@ -431,9 +449,9 @@ const thumbFill = (mode: LayoutMode, opacity = 1): string => {
 const copyPreferences = async (): Promise<void> => {
   try {
     await navigator.clipboard.writeText(theme.exportPreferences())
-    ElMessage.success('偏好设置已复制到剪贴板')
+    ElMessage.success(t("偏好设置已复制到剪贴板"))
   } catch {
-    ElMessage.warning('当前环境不支持剪贴板，请在控制台复制')
+    ElMessage.warning(t("当前环境不支持剪贴板，请在控制台复制"))
     console.info(theme.exportPreferences())
   }
 }

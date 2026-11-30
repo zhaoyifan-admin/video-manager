@@ -4,15 +4,13 @@
     <!-- 顶栏：返回 + 标题 + 收藏 -->
     <header class="page-header">
       <button class="back-btn" @click="goBack">
-        <FaIcon :icon="ICONS.back" :fixed="false" class="text-[16px]" />
-        返回
-      </button>
-      <div class="page-title" :title="video?.title">{{ video?.title || '加载中…' }}</div>
+        <FaIcon :icon="ICONS.back" :fixed="false" class="text-[16px]" />{{ t("返回") }}</button>
+      <div class="page-title" :title="video?.title">{{ video?.title || t('加载中…') }}</div>
       <button
         v-if="video"
         class="fav-btn"
         :class="{ active: castOpen }"
-        title="一键投屏"
+        :title="t('一键投屏')"
         @click="castOpen = !castOpen"
       >
         <FaIcon :icon="ICONS.cast" :fixed="false" class="text-[18px]" />
@@ -21,7 +19,7 @@
         v-if="video"
         class="fav-btn"
         :class="{ active: video.isFavorite }"
-        :title="video.isFavorite ? '取消收藏' : '收藏'"
+        :title="video.isFavorite ? t('取消收藏') : t('收藏')"
         @click="toggleFav"
       >
         <FaIcon :icon="ICONS.fav" :variant="video.isFavorite ? 'solid' : 'regular'" :fixed="false" class="text-[18px]" />
@@ -32,8 +30,8 @@
     <div v-if="error" class="error-panel">
       <div class="error-icon">⚠</div>
       <div class="error-title">{{ error }}</div>
-      <div class="error-sub">请确认后端服务已启动、视频记录存在</div>
-      <button class="nf-btn red" @click="goBack"><FaIcon :icon="ICONS.back" :fixed="false" />返回列表</button>
+      <div class="error-sub">{{ t("请确认后端服务已启动、视频记录存在") }}</div>
+      <button class="nf-btn red" @click="goBack"><FaIcon :icon="ICONS.back" :fixed="false" />{{ t("返回列表") }}</button>
     </div>
 
     <!-- 播放器与信息 -->
@@ -41,57 +39,42 @@
       <!-- 一键投屏：优先调用浏览器远程播放 API，无设备时降级为可复制的播放链接 -->
       <div v-if="castOpen" class="mb-4 rounded-xl border border-nf-line bg-nf-elevated px-5 py-4">
         <div class="mb-2 flex items-center gap-2 text-[15px] font-bold text-nf-text">
-          <FaIcon :icon="ICONS.cast" :fixed="false" class="text-nf-red" />一键投屏
-        </div>
-        <p class="mb-3 text-[12.5px] leading-relaxed text-nf-sub">
-          浏览器检测到同网投屏设备时可直接推送播放；也可复制下方链接，在电视或另一台设备的浏览器里打开。
-        </p>
+          <FaIcon :icon="ICONS.cast" :fixed="false" class="text-nf-red" />{{ t("一键投屏") }}</div>
+        <p class="mb-3 text-[12.5px] leading-relaxed text-nf-sub">{{ t("浏览器检测到同网投屏设备时可直接推送播放；也可复制下方链接，在电视或另一台设备的浏览器里打开。") }}</p>
         <button class="nf-btn red mb-3" @click="promptCast">
-          <FaIcon :icon="ICONS.cast" :fixed="false" />搜索投屏设备
-        </button>
+          <FaIcon :icon="ICONS.cast" :fixed="false" />{{ t("搜索投屏设备") }}</button>
         <div class="flex flex-wrap items-center gap-2">
           <input
             id="cast-url"
             class="nf-input min-w-[220px] flex-1"
             :value="castUrl"
             readonly
-            aria-label="投屏播放链接"
+            :aria-label="t('投屏播放链接')"
           />
           <button class="nf-btn ghost shrink-0" @click="copyCastUrl">
-            <FaIcon :icon="ICONS.copy" :fixed="false" />复制链接
-          </button>
+            <FaIcon :icon="ICONS.copy" :fixed="false" />{{ t("复制链接") }}</button>
           <button class="nf-btn ghost shrink-0" @click="openCastLink">
-            <FaIcon icon="up-right-from-square" :fixed="false" />新窗口打开
-          </button>
+            <FaIcon icon="up-right-from-square" :fixed="false" />{{ t("新窗口打开") }}</button>
         </div>
-        <p class="mt-3 text-[11.5px] leading-relaxed text-nf-muted">
-          本地文件走本站流式接口，跨设备打开需先在本站登录；外链视频则直接跳转到原始地址。
-        </p>
+        <p class="mt-3 text-[11.5px] leading-relaxed text-nf-muted">{{ t("本地文件走本站流式接口，跨设备打开需先在本站登录；外链视频则直接跳转到原始地址。") }}</p>
       </div>
 
       <!-- 外链且非直链视频文件：提供直跳按钮 -->
       <div v-if="!isDirectFile" class="link-panel">
-        <div class="link-title">外部播放链接</div>
+        <div class="link-title">{{ t("外部播放链接") }}</div>
         <div class="link-text" :title="video.filePath">{{ video.filePath }}</div>
-        <div class="link-desc">该链接为网页或外站地址，浏览器无法内嵌播放，点击下方按钮跳转播放。</div>
-        <button class="nf-btn red lg" @click="openLink"><FaIcon icon="up-right-from-square" :fixed="false" />打开播放链接</button>
+        <div class="link-desc">{{ t("该链接为网页或外站地址，浏览器无法内嵌播放，点击下方按钮跳转播放。") }}</div>
+        <button class="nf-btn red lg" @click="openLink"><FaIcon icon="up-right-from-square" :fixed="false" />{{ t("打开播放链接") }}</button>
       </div>
 
       <div v-else class="player-wrap">
         <!-- 播放失败：优先解释编码不兼容（MKV / HEVC 等浏览器无法原生解码） -->
         <div v-if="playError" class="compat-panel">
           <div class="compat-icon">⚠</div>
-          <div class="compat-title">浏览器无法直接播放该视频</div>
-          <div v-if="mediaInfo?.available && !mediaInfo.compatible" class="compat-detail">
-            容器 <b>{{ mediaInfo.container }}</b> · 视频编码 <b>{{ mediaInfo.videoCodecs.join(' / ') || '未知' }}</b>
-            · 音频编码 <b>{{ mediaInfo.audioCodecs.join(' / ') || '未知' }}</b>。<br />
-            浏览器原生仅支持 H.264 / VP8 / VP9 / AV1 视频与 AAC / MP3 / Opus 音频，
-            建议先转码为 MP4（H.264 + AAC）后重新入库。
-          </div>
-          <div v-else class="compat-detail">
-            请确认源文件存在、外接硬盘已挂载，且文件路径在允许的媒体目录内；也可在「站点管理 → 存储体检」中检查。
-          </div>
-          <button class="nf-btn red" @click="goBack"><FaIcon :icon="ICONS.back" :fixed="false" />返回列表</button>
+          <div class="compat-title">{{ t("浏览器无法直接播放该视频") }}</div>
+          <div v-if="mediaInfo?.available && !mediaInfo.compatible" class="compat-detail">{{ t("容器") }}<b>{{ mediaInfo.container }}</b>{{ t("· 视频编码") }}<b>{{ mediaInfo.videoCodecs.join(' / ') || t('未知') }}</b>{{ t("· 音频编码") }}<b>{{ mediaInfo.audioCodecs.join(' / ') || t('未知') }}</b>。<br />{{ t("浏览器原生仅支持 H.264 / VP8 / VP9 / AV1 视频与 AAC / MP3 / Opus 音频，\n            建议先转码为 MP4（H.264 + AAC）后重新入库。") }}</div>
+          <div v-else class="compat-detail">{{ t("请确认源文件存在、外接硬盘已挂载，且文件路径在允许的媒体目录内；也可在「站点管理 → 存储体检」中检查。") }}</div>
+          <button class="nf-btn red" @click="goBack"><FaIcon :icon="ICONS.back" :fixed="false" />{{ t("返回列表") }}</button>
         </div>
         <video
           v-else-if="videoSrc"
@@ -111,17 +94,17 @@
             :src="`${VIDEO_API_BASE}/videos/${video.id}/subtitle`"
             kind="subtitles"
             srclang="zh"
-            label="字幕"
+            :label="t('字幕')"
             default
           />
         </video>
-        <div v-else class="empty-player">该视频未配置有效的文件路径</div>
+        <div v-else class="empty-player">{{ t("该视频未配置有效的文件路径") }}</div>
       </div>
 
       <div class="meta-panel">
         <span v-if="video.typeName" class="meta-chip type">{{ video.typeName }}</span>
         <span v-for="name in video.tags" :key="name" class="meta-chip">{{ name }}</span>
-        <span v-if="!video.tags.length && !video.typeName" class="meta-muted">无标签</span>
+        <span v-if="!video.tags.length && !video.typeName" class="meta-muted">{{ t("无标签") }}</span>
         <span class="meta-time">更新于 {{ video.updatedAt }}</span>
       </div>
       <p v-if="video.description" class="meta-desc">{{ video.description }}</p>
@@ -130,6 +113,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/locales'
 import { ICONS } from './composables/icons'
 import FaIcon from './ui/FaIcon.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -185,14 +169,14 @@ const castUrl = computed(() => {
 const promptCast = async () => {
   const el = playerEl.value
   if (!el?.remote?.prompt) {
-    showToast.error('当前浏览器不支持系统投屏，请改用下方播放链接')
+    showToast.error(t("当前浏览器不支持系统投屏，请改用下方播放链接"))
     return
   }
   try {
     await el.remote.prompt()
     showToast('已发起投屏，请在设备上确认')
   } catch {
-    showToast.error('未找到可用投屏设备，可使用下方链接在电视端打开')
+    showToast.error(t("未找到可用投屏设备，可使用下方链接在电视端打开"))
   }
 }
 
@@ -218,7 +202,7 @@ const load = async () => {
   video.value = null
   try {
     video.value = await getVideo(String(route.params.id))
-    document.title = `${video.value.title} - 视频播放`
+    document.title = `${video.value.title}${t(' - 视频播放')}`
   } catch (e) {
     error.value = e.message
   }
@@ -237,7 +221,7 @@ const onMeta = async (e) => {
     const p = await getProgress(video.value.id)
     if (p.position > 0 && p.position < el.duration - 2) {
       el.currentTime = p.position
-      showToast(`已从 ${clock(p.position)} 继续播放`)
+      showToast(`${t('已从 ')}${clock(p.position)}${t(' 继续播放')}`)
     }
   } catch {
     // 进度读取失败不影响播放
@@ -289,7 +273,7 @@ const toggleFav = async () => {
   try {
     const data = await toggleFavorite(video.value.id)
     video.value.isFavorite = data.isFavorite
-    showToast(data.isFavorite ? '已收藏' : '已取消收藏')
+    showToast(data.isFavorite ? '已收藏' : t("已取消收藏"))
   } catch (e) {
     showToast.error(e.message)
   }

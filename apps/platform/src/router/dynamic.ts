@@ -1,3 +1,4 @@
+import { localizedMenu, t } from '@/locales'
 import { markRaw, type Component } from 'vue'
 import type { RouteRecordRaw, Router } from 'vue-router'
 import WorkbenchPage from '../views/workbench/WorkbenchPage.vue'
@@ -11,6 +12,7 @@ import DictManagePage from '../views/system/DictManagePage.vue'
 import ConfigManagePage from '../views/system/ConfigManagePage.vue'
 import NoticeManagePage from '../views/system/NoticeManagePage.vue'
 import NoticeCenterPage from '../views/system/NoticeCenterPage.vue'
+import I18nManagePage from '../views/system/I18nManagePage.vue'
 import OperationLogPage from '../views/system/OperationLogPage.vue'
 import LoginLogPage from '../views/system/LoginLogPage.vue'
 import ExceptionLogPage from '../views/system/ExceptionLogPage.vue'
@@ -20,6 +22,7 @@ import VideoSiteManagePage from '../views/system/VideoSiteManagePage.vue'
 import NotFound from '../views/error/NotFound.vue'
 import { getSystemMenus } from '../api'
 import { useAuthStore } from '../stores/auth'
+import { useLocaleStore } from '../stores/locale'
 import type { CurrentUser, MenuNode } from '@video-manager/shared'
 import { setDefaultConsolePath, resetDefaultConsolePath } from './static'
 
@@ -37,6 +40,7 @@ const componentMap: Record<string, Component> = {
   ConfigManagePage: markRaw(ConfigManagePage),
   NoticeManagePage: markRaw(NoticeManagePage),
   NoticeCenterPage: markRaw(NoticeCenterPage),
+  I18nManagePage: markRaw(I18nManagePage),
   OperationLogPage: markRaw(OperationLogPage),
   LoginLogPage: markRaw(LoginLogPage),
   ExceptionLogPage: markRaw(ExceptionLogPage),
@@ -70,7 +74,11 @@ export const hasPermission = (user: CurrentUser | null, code?: string): boolean 
 }
 
 // 收集所有带路径的菜单节点：DIR（目录）也要生成路由，否则目录路径会落进 404。
-const collectMenuRoutes = (nodes: MenuNode[] | undefined, output: DynamicEntry[] = []): DynamicEntry[] => {
+const collectMenuRoutes = (
+  nodes: MenuNode[] | undefined,
+  locale: string,
+  output: DynamicEntry[] = [],
+): DynamicEntry[] => {
   for (const node of nodes || []) {
     if (node.path) {
       output.push({
@@ -80,14 +88,14 @@ const collectMenuRoutes = (nodes: MenuNode[] | undefined, output: DynamicEntry[]
         name: `${DYNAMIC_PREFIX}${node.code}`,
         component: componentMap[node.componentKey || ''] || SystemPlaceholder,
         meta: {
-          title: node.title,
+          title: localizedMenu(node.title, node.i18n, locale),
           permission: node.permission,
           cache: Boolean(node.cache),
           icon: node.icon,
         },
       })
     }
-    if (node.children?.length) collectMenuRoutes(node.children, output)
+    if (node.children?.length) collectMenuRoutes(node.children, locale, output)
   }
   return output
 }
@@ -120,7 +128,7 @@ export const syncConsoleRoutes = async (router: Router, user: CurrentUser | null
   }
   useAuthStore().setMenus(menus)
 
-  const targetRoutes = collectMenuRoutes(menus)
+  const targetRoutes = collectMenuRoutes(menus, useLocaleStore().locale)
   const visibleRoutes = targetRoutes.filter((item) => hasPermission(user, item.meta.permission))
   const signature = JSON.stringify({
     id: user?.id,
@@ -163,7 +171,7 @@ export const syncConsoleRoutes = async (router: Router, user: CurrentUser | null
     path: ':pathMatch(.*)*',
     name: `${DYNAMIC_PREFIX}fallback`,
     component: NotFound,
-    meta: { title: '页面不存在' },
+    meta: { title: t('页面不存在') },
   })
   dynamicRouteNames.push(`${DYNAMIC_PREFIX}fallback`)
   routesSignature = signature

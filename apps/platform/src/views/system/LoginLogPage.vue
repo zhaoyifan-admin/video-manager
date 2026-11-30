@@ -6,15 +6,19 @@
       :page="page"
       v-model:search="search"
       @on-load="onLoad"
+      @search-change="onSearchChange"
+      @search-reset="onSearchReset"
     >
       <template #success="{ row }">
-        <el-tag :type="row.success ? 'success' : 'danger'" size="small">{{ row.success ? '成功' : '失败' }}</el-tag>
+        <el-tag :type="row.success ? 'success' : 'danger'" size="small">{{ row.success ? t('成功') : t('失败') }}</el-tag>
       </template>
     </tvue-crud>
   </div>
 </template>
 
 <script setup lang="ts">
+import { t } from '@/locales'
+import { useCrudSearch } from '@/utils/crud'
 import { reactive, ref } from 'vue'
 import { listLoginLogs, type LoginLogItem } from '../../api'
 
@@ -26,11 +30,11 @@ const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 60, index: true,
   addBtn: false, editBtn: false, delBtn: false, menu: false,
   column: [
-    { label: '账号', prop: 'account', search: true, width: 160 },
-    { label: '登录 IP', prop: 'loginIp', width: 150 },
-    { label: '结果', prop: 'success', width: 90 },
-    { label: '失败原因', prop: 'failReason', minWidth: 160 },
-    { label: '登录时间', prop: 'createdAt', width: 170 },
+    { label: t("账号"), prop: 'account', search: true, width: 160 },
+    { label: t("登录 IP"), prop: 'loginIp', width: 150 },
+    { label: t("结果"), prop: 'success', width: 90 },
+    { label: t("失败原因"), prop: 'failReason', minWidth: 160 },
+    { label: t("登录时间"), prop: 'createdAt', width: 170 },
   ],
 })
 
@@ -49,4 +53,6 @@ const onLoad = async (
     page.total = result.total
   } finally { done?.() }
 }
+
+const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
 </script>

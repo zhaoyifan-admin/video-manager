@@ -3,18 +3,16 @@
   <div class="detail-page">
     <header class="page-header">
       <button class="back-btn" @click="goBack">
-        <FaIcon :icon="ICONS.back" :fixed="false" class="text-[16px]" />
-        返回
-      </button>
-      <div class="page-title">影片详情</div>
+        <FaIcon :icon="ICONS.back" :fixed="false" class="text-[16px]" />{{ t("返回") }}</button>
+      <div class="page-title">{{ t("影片详情") }}</div>
     </header>
 
     <!-- 加载失败 -->
     <div v-if="error" class="error-panel">
       <div class="error-icon">⚠</div>
       <div class="error-title">{{ error }}</div>
-      <div class="error-sub">请确认后端服务已启动、视频记录存在</div>
-      <button class="nf-btn red" @click="goBack"><FaIcon :icon="ICONS.back" :fixed="false" />返回列表</button>
+      <div class="error-sub">{{ t("请确认后端服务已启动、视频记录存在") }}</div>
+      <button class="nf-btn red" @click="goBack"><FaIcon :icon="ICONS.back" :fixed="false" />{{ t("返回列表") }}</button>
     </div>
 
     <template v-else-if="video">
@@ -31,21 +29,17 @@
           <p v-if="video.description" class="backdrop-desc">{{ video.description }}</p>
           <div class="backdrop-actions">
             <button class="nf-btn red lg" @click="goPlay">
-              <FaIcon :icon="ICONS.play" :fixed="false" class="text-[18px]" />
-              立即播放
-            </button>
+              <FaIcon :icon="ICONS.play" :fixed="false" class="text-[18px]" />{{ t("立即播放") }}</button>
             <button
               class="nf-btn ghost lg nf-on-media"
               :class="{ faved: video.isFavorite }"
               @click="toggleFav"
             >
               <FaIcon :icon="ICONS.fav" :variant="video.isFavorite ? 'solid' : 'regular'" :fixed="false" />
-              {{ video.isFavorite ? '已收藏' : '收藏' }}
+              {{ video.isFavorite ? t('已收藏') : t('收藏') }}
             </button>
             <button class="nf-btn ghost lg nf-on-media" @click="playlistOpen = true">
-              <FaIcon :icon="ICONS.playlist" :fixed="false" class="text-[16px]" />
-              加入片单
-            </button>
+              <FaIcon :icon="ICONS.playlist" :fixed="false" class="text-[16px]" />{{ t("加入片单") }}</button>
             <button
               class="nf-btn ghost lg nf-on-media"
               :class="{ faved: engagement.isWantToWatch }"
@@ -56,7 +50,7 @@
                 :variant="engagement.isWantToWatch ? 'solid' : 'regular'"
                 :fixed="false"
               />
-              {{ engagement.isWantToWatch ? '已想看' : '想看' }}
+              {{ engagement.isWantToWatch ? t('已想看') : t('想看') }}
             </button>
           </div>
         </div>
@@ -65,28 +59,28 @@
       <!-- 元信息面板 -->
       <div class="info-panel">
         <div class="info-row">
-          <span class="info-label">影视类型</span>
-          <span class="info-value">{{ video.typeName || '未分类' }}</span>
+          <span class="info-label">{{ t("影视类型") }}</span>
+          <span class="info-value">{{ video.typeName || t('未分类') }}</span>
         </div>
         <div class="info-row">
-          <span class="info-label">标签</span>
+          <span class="info-label">{{ t("标签") }}</span>
           <span class="info-value">
             <template v-if="video.tags.length">
               <span v-for="name in video.tags" :key="name" class="chip">{{ name }}</span>
             </template>
-            <template v-else>无标签</template>
+            <template v-else>{{ t("无标签") }}</template>
           </span>
         </div>
         <div class="info-row">
-          <span class="info-label">文件路径</span>
+          <span class="info-label">{{ t("文件路径") }}</span>
           <span class="info-value path" :title="video.filePath">{{ video.filePath || '—' }}</span>
         </div>
         <div class="info-row">
-          <span class="info-label">备注</span>
+          <span class="info-label">{{ t("备注") }}</span>
           <span class="info-value">{{ video.description || '—' }}</span>
         </div>
         <div class="info-row">
-          <span class="info-label">更新时间</span>
+          <span class="info-label">{{ t("更新时间") }}</span>
           <span class="info-value">{{ video.updatedAt }}</span>
         </div>
       </div>
@@ -94,7 +88,7 @@
       <!-- 评分：本人星级可改，均分与评分人数是全体用户的聚合值 -->
       <div class="mt-6 rounded-xl border border-nf-line bg-nf-elevated px-6 py-5 max-[600px]:px-4">
         <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
-          <span class="text-[13px] font-semibold text-nf-sub">我的评分</span>
+          <span class="text-[13px] font-semibold text-nf-sub">{{ t("我的评分") }}</span>
           <div class="flex items-center gap-1" @mouseleave="hoverScore = 0">
             <button
               v-for="n in 5"
@@ -116,12 +110,9 @@
               v-if="engagement.myScore"
               class="ml-2 border-0 bg-transparent text-[12px] text-nf-muted cursor-pointer hover:text-nf-text"
               @click="submitRating(0)"
-            >
-              撤销评分
-            </button>
+            >{{ t("撤销评分") }}</button>
           </div>
-          <span class="text-[12.5px] text-nf-sub">
-            均分 <b class="text-[16px] text-nf-amber tabular-nums">{{ Number(engagement.avgScore).toFixed(1) }}</b>
+          <span class="text-[12.5px] text-nf-sub">{{ t("均分") }}<b class="text-[16px] text-nf-amber tabular-nums">{{ Number(engagement.avgScore).toFixed(1) }}</b>
             <span class="ml-1">· {{ engagement.ratingCount }} 人评分</span>
           </span>
         </div>
@@ -130,9 +121,7 @@
       <!-- 看了这个也看：按标签重合 / 同类型 / 同合集排序，横向滑动 -->
       <section v-if="recommendations.length" class="mt-8">
         <h2 class="mb-3 flex items-center gap-2 text-[18px] font-bold text-nf-text">
-          <FaIcon :icon="ICONS.recommend" :fixed="false" class="text-[16px] text-nf-red" />
-          看了这个也看
-        </h2>
+          <FaIcon :icon="ICONS.recommend" :fixed="false" class="text-[16px] text-nf-red" />{{ t("看了这个也看") }}</h2>
         <div class="nf-scroll-x flex gap-3 overflow-x-auto pb-2">
           <button
             v-for="row in recommendations"
@@ -155,7 +144,7 @@
             <div class="px-2 py-2">
               <div class="truncate text-[12.5px] font-semibold text-nf-text">{{ row.title }}</div>
               <div class="mt-0.5 truncate text-[11px] text-nf-muted">
-                {{ row.avgScore ? `${Number(row.avgScore).toFixed(1)} 分` : '暂无评分' }} · {{ row.viewCount }} 次播放
+                {{ row.avgScore ? `${Number(row.avgScore).toFixed(1)} 分` : t('暂无评分') }} · {{ row.viewCount }} 次播放
               </div>
             </div>
           </button>
@@ -168,6 +157,7 @@
 </template>
 
 <script setup lang="ts">
+import { t } from '@/locales'
 import { ICONS } from './composables/icons'
 import FaIcon from './ui/FaIcon.vue'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -212,7 +202,7 @@ const loadRecommendations = async (id) => {
 const submitRating = async (score) => {
   try {
     engagement.value = await rateVideo(video.value.id, score)
-    showToast(score ? `已评 ${score} 星` : '已撤销评分')
+    showToast(score ? `${t('已评 ')}${score} 星` : t("已撤销评分"))
   } catch (e) {
     showToast.error(e.message)
   }
@@ -221,7 +211,7 @@ const submitRating = async (score) => {
 const toggleWant = async () => {
   try {
     engagement.value = await toggleWantToWatch(video.value.id)
-    showToast(engagement.value.isWantToWatch ? '已加入想看清单' : '已从想看清单移除')
+    showToast(engagement.value.isWantToWatch ? '已加入想看清单' : t("已从想看清单移除"))
   } catch (e) {
     showToast.error(e.message)
   }
@@ -256,7 +246,7 @@ const load = async () => {
   try {
     const id = String(route.params.id)
     video.value = await getVideo(id)
-    document.title = `${video.value.title} - 影片详情`
+    document.title = `${video.value.title}${t(' - 影片详情')}`
     loadCover()
     loadEngagement(id)
     loadRecommendations(id)
@@ -274,7 +264,7 @@ const toggleFav = async () => {
   try {
     const data = await toggleFavorite(video.value.id)
     video.value.isFavorite = data.isFavorite
-    showToast(data.isFavorite ? '已收藏' : '已取消收藏')
+    showToast(data.isFavorite ? '已收藏' : t("已取消收藏"))
   } catch (e) {
     showToast.error(e.message)
   }

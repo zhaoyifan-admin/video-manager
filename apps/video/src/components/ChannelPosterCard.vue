@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/locales'
 import { computed } from 'vue'
 import FaIcon from '../ui/FaIcon.vue'
 import { ICONS } from '../composables/icons'
@@ -28,8 +29,8 @@ const TONES = [
   'bg-gradient-to-br from-[#123333] to-[#0c1f20]',
 ]
 const tone = computed(() => TONES[props.video.id % TONES.length])
-const badge = computed(() => props.video.tags?.[0] || props.video.typeName || '未分类')
-const subline = computed(() => props.video.description || props.video.tags?.join(' · ') || '暂无简介')
+const badge = computed(() => props.video.tags?.[0] || props.video.typeName || t("未分类"))
+const subline = computed(() => props.video.description || props.video.tags?.join(' · ') || t("暂无简介"))
 
 // 操作条图标改用 Font Awesome 语义表（原先是手写 SVG path，各图标粗细不一致）
 // 收藏用 solid 实心 / regular 空心区分，公开状态用 globe / lock 区分。
@@ -46,18 +47,18 @@ interface PosterActionItem {
 const actions = computed<PosterActionItem[]>(() => {
   const v = props.video
   const list: PosterActionItem[] = [
-    { key: 'detail', icon: ICONS.detail, title: '查看详情', show: true },
+    { key: 'detail', icon: ICONS.detail, title: t("查看详情"), show: true },
     {
       key: 'toggle-fav', icon: ICONS.fav, variant: v.isFavorite ? 'solid' : 'regular',
-      title: v.isFavorite ? '取消收藏' : '收藏', show: true, active: v.isFavorite,
+      title: v.isFavorite ? '取消收藏' : t("收藏"), show: true, active: v.isFavorite,
     },
-    { key: 'add-playlist', icon: ICONS.playlist, title: '加入片单', show: true },
-    { key: 'edit', icon: ICONS.edit, title: '编辑', show: props.manageable },
+    { key: 'add-playlist', icon: ICONS.playlist, title: t("加入片单"), show: true },
+    { key: 'edit', icon: ICONS.edit, title: t("编辑"), show: props.manageable },
     {
       key: 'toggle-public', icon: v.isPublic ? ICONS.publicOn : ICONS.publicOff,
-      title: v.isPublic ? '设为私有' : '设为公开', show: props.manageable, active: v.isPublic,
+      title: v.isPublic ? '设为私有' : t("设为公开"), show: props.manageable, active: v.isPublic,
     },
-    { key: 'remove', icon: ICONS.remove, title: '删除', show: props.manageable, danger: true },
+    { key: 'remove', icon: ICONS.remove, title: t("删除"), show: props.manageable, danger: true },
   ]
   return list.filter((a) => a.show)
 })
@@ -109,7 +110,7 @@ const actions = computed<PosterActionItem[]>(() => {
       <span
         v-if="video.ratingCount"
         class="absolute bottom-2 right-2 inline-flex items-center gap-1 rounded bg-black/65 px-1.5 py-[1px] text-[10px] font-semibold tabular-nums text-nf-amber"
-        :title="`${video.ratingCount} 人评分`"
+        :title="`${video.ratingCount}${t(' 人评分')}`"
       >
         <FaIcon :icon="ICONS.star" :fixed="false" />{{ Number(video.avgScore).toFixed(1) }}
       </span>

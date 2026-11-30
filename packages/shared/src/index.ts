@@ -15,12 +15,16 @@ export interface CurrentUser {
   permissions: string[]
 }
 
+/** 后端词条：语言代码 → 译文；中文源文案仍在 title 字段 */
+export type MenuI18n = Record<string, string>
+
 export interface MenuNode {
   id: number
   code: string
   parentId: number
   type: 'DIR' | 'MENU'
   title: string
+  i18n?: MenuI18n
   path: string
   componentKey?: string
   icon?: string
@@ -33,3 +37,5 @@ export interface MenuNode {
 
 export const VIDEO_BASE_PATH = '/video/'
 export const VIDEO_API_BASE = '/video/api'
+
+export * from './locales'

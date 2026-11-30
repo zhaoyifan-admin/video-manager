@@ -36,6 +36,7 @@ sys.path.insert(1, VIDEO_BACKEND_DIR)
 import config  # noqa: E402
 import db  # noqa: E402
 from core import audit  # noqa: E402
+from core import i18n_store  # noqa: E402
 from core.modules.system import bp as system_bp  # noqa: E402
 from core.modules.log import bp as log_bp  # noqa: E402
 from core.modules.video import bp as video_admin_bp  # noqa: E402
@@ -92,6 +93,12 @@ def create_platform_app():
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.teardown_appcontext(db.close_request_conn)
+
+    # 国际化词条按语言独立分表：启动时迁移旧混合表，并为已登记语言补齐表。
+    try:
+        i18n_store.ensure_schema()
+    except Exception as exc:  # noqa: BLE001 - 表结构自检失败不阻断服务启动
+        app.logger.warning("国际化词条表自检失败：%s", exc)
 
     # 平台登录与基座接口；视频子系统不在此注册，避免路由前缀重复。
     app.register_blueprint(auth_bp, url_prefix="/api/auth")

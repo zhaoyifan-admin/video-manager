@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/locales'
 import { computed, ref, type PropType } from 'vue'
 import FaIcon from '../ui/FaIcon.vue'
 import { ICONS } from '../composables/icons'
@@ -60,30 +61,30 @@ const optionsFor = (key) => {
   switch (key) {
     case 'channel':
       return [
-        { label: '首页', value: 0 },
+        { label: t("首页"), value: 0 },
         ...publishedChannels.value.map((c) => ({ label: c.name, value: c.id })),
       ]
     case 'genre':
       return [
-        { label: '全部', value: 0 },
+        { label: t("全部"), value: 0 },
         // badge 由后端 /video/api/tags/visible 下发（仅超管可见的非公开标签有值），前端只负责渲染
         ...props.tags.map((t) => ({ label: t.name, value: t.id, badge: t.badge || '' })),
       ]
     case 'collection':
       return [
-        { label: '全部', value: 0 },
+        { label: t("全部"), value: 0 },
         ...props.collections.map((c) => ({ label: c.name, value: c.id })),
       ]
     case 'region':
-      return [{ label: '全部', value: '' }, ...p.regions.map((x) => ({ label: x, value: x }))]
+      return [{ label: t("全部"), value: '' }, ...p.regions.map((x) => ({ label: x, value: x }))]
     case 'language':
-      return [{ label: '全部', value: '' }, ...p.languages.map((x) => ({ label: x, value: x }))]
+      return [{ label: t("全部"), value: '' }, ...p.languages.map((x) => ({ label: x, value: x }))]
     case 'year':
-      return [{ label: '全部', value: 0 }, ...p.years.map((y) => ({ label: String(y), value: y }))]
+      return [{ label: t("全部"), value: 0 }, ...p.years.map((y) => ({ label: String(y), value: y }))]
     case 'letter':
-      return [{ label: '全部', value: '' }, ...p.letters.map((l) => ({ label: l, value: l }))]
+      return [{ label: t("全部"), value: '' }, ...p.letters.map((l) => ({ label: l, value: l }))]
     default:
-      return [{ label: '全部', value: 0 }]
+      return [{ label: t("全部"), value: 0 }]
   }
 }
 
@@ -136,7 +137,7 @@ const activeSummary = computed(() =>
     .filter((row) => row.key !== 'channel')
     .flatMap((row) => {
       const opt = row.options.find((o) => o.value === row.value)
-      return opt && opt.label !== '全部' ? [`${row.label}·${opt.label}`] : []
+      return opt && opt.label !== t("全部") ? [`${row.label}·${opt.label}`] : []
     }),
 )
 </script>
@@ -172,13 +173,13 @@ const activeSummary = computed(() =>
           {{ preset.eyebrow }}
         </div>
         <h1 class="mt-1 truncate text-[23px] font-extrabold tracking-[1px] text-white">
-          {{ channelName || '全部影片' }}
+          {{ channelName || t('全部影片') }}
         </h1>
         <p class="mt-0.5 truncate text-[12.5px] text-white/55">{{ preset.desc }}</p>
       </div>
       <div class="hidden shrink-0 text-right sm:block">
         <div class="text-[26px] font-extrabold leading-none text-white tabular-nums">{{ total }}</div>
-        <div class="mt-1 text-[11px] tracking-[2px] text-white/45">部影片</div>
+        <div class="mt-1 text-[11px] tracking-[2px] text-white/45">{{ t("部影片") }}</div>
       </div>
     </div>
 
@@ -196,13 +197,13 @@ const activeSummary = computed(() =>
           @click="filterOpen = !filterOpen"
         >
           <FaIcon :icon="ICONS.filter" :fixed="false" class="shrink-0 text-[12px] text-nf-red" />
-          <span class="shrink-0 text-[13px] font-semibold text-nf-text">筛选</span>
+          <span class="shrink-0 text-[13px] font-semibold text-nf-text">{{ t("筛选") }}</span>
           <span
             v-if="activeFilterCount"
             class="shrink-0 rounded-full bg-nf-red px-1.5 text-[10px] font-bold leading-4 text-white"
           >{{ activeFilterCount }}</span>
           <span class="min-w-0 flex-1 truncate text-[11.5px] text-nf-muted">
-            {{ activeSummary.length ? activeSummary.slice(0, 2).join(' · ') : '按标签 / 地区 / 年份等条件定位' }}
+            {{ activeSummary.length ? activeSummary.slice(0, 2).join(' · ') : t('按标签 / 地区 / 年份等条件定位') }}
           </span>
           <FaIcon
             :icon="ICONS.caretDown"
@@ -215,9 +216,7 @@ const activeSummary = computed(() =>
           v-if="hasFilters"
           class="shrink-0 rounded-lg border border-nf-line bg-transparent px-2.5 py-2.5 text-[12px] text-nf-sub transition-colors hover:border-nf-red hover:text-nf-text"
           @click="emit('reset')"
-        >
-          清除
-        </button>
+        >{{ t("清除") }}</button>
       </div>
 
       <div
@@ -250,16 +249,14 @@ const activeSummary = computed(() =>
             <span
               v-if="row.key === 'genre' && row.options.length === 1"
               class="ml-1 text-[12px] text-nf-muted"
-            >
-              暂无已发布标签，可在「更多 → 标签 / 类型管理」中新增
-            </span>
+            >{{ t("暂无已发布标签，可在「更多 → 标签 / 类型管理」中新增") }}</span>
           </div>
         </div>
 
         <!-- 筛选口径说明：让「模糊匹配」维度可预期 -->
         <p v-if="!preset.minimal" class="mt-3 flex items-start gap-1.5 text-[11.5px] leading-relaxed text-nf-muted">
           <FaIcon :icon="ICONS.info" :fixed="false" class="mt-[3px] text-[11px]" />
-          <span>筛选口径：类型 / 合集按库内标签与合集精确匹配；地区、语言按标题或备注关键词匹配；年份按入库年份；字母按标题首字母。</span>
+          <span>{{ t("筛选口径：类型 / 合集按库内标签与合集精确匹配；地区、语言按标题或备注关键词匹配；年份按入库年份；字母按标题首字母。") }}</span>
         </p>
       </div>
     </div>
@@ -287,8 +284,7 @@ const activeSummary = computed(() =>
         class="ml-4 inline-flex shrink-0 items-center rounded border border-white/15 bg-transparent px-3 py-1 text-[12px] text-nf-sub transition-colors hover:border-nf-red hover:text-nf-text max-[900px]:hidden"
         @click="emit('reset')"
       >
-        <FaIcon :icon="ICONS.reset" :fixed="false" class="mr-1.5" />重置筛选
-      </button>
+        <FaIcon :icon="ICONS.reset" :fixed="false" class="mr-1.5" />{{ t("重置筛选") }}</button>
     </div>
   </section>
 </template>

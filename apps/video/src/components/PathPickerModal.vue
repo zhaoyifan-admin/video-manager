@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/locales'
 import { ICONS } from '../composables/icons'
 import FaIcon from '../ui/FaIcon.vue'
 import { ref, watch } from 'vue'
@@ -73,7 +74,7 @@ const createFolder = async () => {
 
 const confirmSaveDir = () => {
   if (!curDir.value) {
-    showToast.warning('请先选择一个磁盘并进入目标文件夹')
+    showToast.warning(t("请先选择一个磁盘并进入目标文件夹"))
     return
   }
   emit('confirm', { dir: curDir.value, fileName: customFileName.value.trim() })
@@ -100,10 +101,10 @@ watch(
 </script>
 
 <template>
-  <NfModal :model-value="modelValue" title="选择保存文件夹" width="520px" @update:model-value="emit('update:modelValue', $event)">
+  <NfModal :model-value="modelValue" :title="t('选择保存文件夹')" width="520px" @update:model-value="emit('update:modelValue', $event)">
     <!-- 磁盘根层级：外接硬盘 / 内置磁盘挂载点 -->
     <template v-if="!curDir">
-      <div class="picker-crumb">请选择磁盘（外接硬盘会出现在这里）</div>
+      <div class="picker-crumb">{{ t("请选择磁盘（外接硬盘会出现在这里）") }}</div>
       <div class="drive-list">
         <button
           v-for="d in drives"
@@ -114,7 +115,7 @@ watch(
           <span class="drive-icon">💽</span>
           <span class="drive-name">{{ d.name }}</span>
           <span class="drive-space">
-            {{ d.free !== undefined ? `剩余 ${fmtBytes(d.free)}` : '' }}
+            {{ d.free !== undefined ? `${t('剩余 ')}${fmtBytes(d.free)}` : '' }}
           </span>
         </button>
       </div>
@@ -123,7 +124,7 @@ watch(
     <!-- 目录浏览层级 -->
     <template v-else>
       <div class="picker-crumb">
-        <button class="crumb-up" title="返回上级" @click="goUpDir"><FaIcon icon="arrow-up" :fixed="false" />上级</button>
+        <button class="crumb-up" :title="t('返回上级')" @click="goUpDir"><FaIcon icon="arrow-up" :fixed="false" />{{ t("上级") }}</button>
         <span class="crumb-path" :title="curDir"><FaIcon :icon="ICONS.folderOpen" :fixed="false" /> {{ curDir }}</span>
       </div>
       <div class="folder-list">
@@ -138,7 +139,7 @@ watch(
             <span class="folder-name">{{ f }}</span>
           </button>
         </template>
-        <span v-else class="no-chip">此目录下没有子文件夹（可以直接保存到当前目录，或新建文件夹）</span>
+        <span v-else class="no-chip">{{ t("此目录下没有子文件夹（可以直接保存到当前目录，或新建文件夹）") }}</span>
       </div>
 
       <!-- 不存在的文件夹：自定义输入名称并创建 -->
@@ -146,11 +147,11 @@ watch(
         <input
           v-model="newFolderName"
           class="nf-input"
-          placeholder="在当前目录下新建文件夹（输入名称即可创建）"
+          :placeholder="t('在当前目录下新建文件夹（输入名称即可创建）')"
           maxlength="80"
           @keyup.enter="createFolder"
         />
-        <button class="nf-btn ghost" @click="createFolder"><FaIcon :icon="ICONS.create" :fixed="false" />新建</button>
+        <button class="nf-btn ghost" @click="createFolder"><FaIcon :icon="ICONS.create" :fixed="false" />{{ t("新建") }}</button>
       </div>
     </template>
 
@@ -159,15 +160,15 @@ watch(
       <input
         v-model="customFileName"
         class="nf-input"
-        :placeholder="initialFileName ? '保存的文件名，默认取原文件名' : '先选择文件后可自定义文件名'"
+        :placeholder="initialFileName ? t('保存的文件名，默认取原文件名') : t('先选择文件后可自定义文件名')"
         :disabled="!initialFileName"
         maxlength="150"
       />
     </div>
 
     <template #footer>
-      <button class="nf-btn ghost" @click="emit('update:modelValue', false)"><FaIcon :icon="ICONS.close" :fixed="false" />取消</button>
-      <button class="nf-btn red" :disabled="!curDir" @click="confirmSaveDir"><FaIcon :icon="ICONS.check" :fixed="false" />保存到此处</button>
+      <button class="nf-btn ghost" @click="emit('update:modelValue', false)"><FaIcon :icon="ICONS.close" :fixed="false" />{{ t("取消") }}</button>
+      <button class="nf-btn red" :disabled="!curDir" @click="confirmSaveDir"><FaIcon :icon="ICONS.check" :fixed="false" />{{ t("保存到此处") }}</button>
     </template>
   </NfModal>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { t } from '@/locales'
 import { ICONS } from './composables/icons'
 import FaIcon from './ui/FaIcon.vue'
 import { onMounted, ref } from 'vue'
@@ -22,10 +23,10 @@ const goPlay = (row) => router.push({ name: 'play', params: { id: row.id } })
 // ================= 状态页签 =================
 const activeTab = ref<number>(-1) // -1 全部 / 0 待审核 / 2 未通过 / 1 已通过
 const TABS = [
-  { value: -1, label: '全部提交' },
-  { value: 0, label: '待审核' },
-  { value: 2, label: '未通过' },
-  { value: 1, label: '已通过' },
+  { value: -1, label: t("全部提交") },
+  { value: 0, label: t("待审核") },
+  { value: 2, label: t("未通过") },
+  { value: 1, label: t("已通过") },
 ]
 
 // ================= 查询（scope=mine：本人所有状态） =================
@@ -93,7 +94,7 @@ const toggleFav = async (row) => {
   try {
     const data = await toggleFavorite(row.id)
     row.isFavorite = data.isFavorite
-    showToast(data.isFavorite ? '已收藏' : '已取消收藏')
+    showToast(data.isFavorite ? '已收藏' : t("已取消收藏"))
   } catch (e) {
     showToast.error(e.message)
   }
@@ -101,13 +102,13 @@ const toggleFav = async (row) => {
 
 const togglePub = async (row) => {
   if (row.auditStatus !== 1) {
-    showToast.warning('视频需先通过审核才能设为公开')
+    showToast.warning(t("视频需先通过审核才能设为公开"))
     return
   }
   try {
     const data = await togglePublic(row.id)
     row.isPublic = data.isPublic
-    showToast(data.isPublic ? '已设为公开，所有用户可观看' : '已设为私有，仅自己可见')
+    showToast(data.isPublic ? '已设为公开，所有用户可观看' : t("已设为私有，仅自己可见"))
   } catch (e) {
     showToast.error(e.message)
   }
@@ -115,10 +116,10 @@ const togglePub = async (row) => {
 
 const remove = async (row) => {
   const ok = await confirmAction({
-    title: '删除确认',
+    title: t("删除确认"),
     message:
-      `确认删除视频「${row.title}」？\n` +
-      `将同时删除数据库记录与磁盘上的视频源文件（含缩略图缓存），此操作不可恢复！`,
+      `${t('确认删除视频「')}${row.title}」？\n` +
+      `${t('将同时删除数据库记录与磁盘上的视频源文件（含缩略图缓存），此操作不可恢复！')}`,
   })
   if (!ok) return
   try {
@@ -142,21 +143,19 @@ onMounted(() => {
   <div class="sub-page">
     <!-- 页头 -->
     <div class="sub-head">
-      <button class="back-btn" title="返回影库" @click="goBack">
-        <FaIcon :icon="ICONS.back" :fixed="false" class="text-[15px]" />
-        返回
-      </button>
-      <h1 class="sub-title">审核结果</h1>
-      <span class="sub-desc">我上传的视频 · 通过审核后才会展示在影库中</span>
+      <button class="back-btn" :title="t('返回影库')" @click="goBack">
+        <FaIcon :icon="ICONS.back" :fixed="false" class="text-[15px]" />{{ t("返回") }}</button>
+      <h1 class="sub-title">{{ t("审核结果") }}</h1>
+      <span class="sub-desc">{{ t("我上传的视频 · 通过审核后才会展示在影库中") }}</span>
     </div>
 
     <!-- 流程说明 -->
     <div class="flow-note">
-      <span class="flow-item"><i class="dot pending"></i> 上传 → 待管理员审核</span>
+      <span class="flow-item"><i class="dot pending"></i>{{ t("上传 → 待管理员审核") }}</span>
       <span class="flow-arrow"><FaIcon :icon="ICONS.next" :fixed="false" /></span>
-      <span class="flow-item"><i class="dot pass"></i> 通过 → 进入影库，可设置是否公开</span>
+      <span class="flow-item"><i class="dot pass"></i>{{ t("通过 → 进入影库，可设置是否公开") }}</span>
       <span class="flow-arrow"><FaIcon :icon="ICONS.next" :fixed="false" /></span>
-      <span class="flow-item"><i class="dot reject"></i> 驳回 → 查看理由，修改后保存即重新送审</span>
+      <span class="flow-item"><i class="dot reject"></i>{{ t("驳回 → 查看理由，修改后保存即重新送审") }}</span>
     </div>
 
     <!-- 状态页签 -->
@@ -179,7 +178,7 @@ onMounted(() => {
     <div v-if="logVideo" class="log-panel">
       <div class="log-panel-head">
         <span class="log-panel-title">「{{ logVideo.title }}」的审核记录</span>
-        <button class="log-panel-close" @click="logVideo = null">收起 <FaIcon :icon="ICONS.close" :fixed="false" /></button>
+        <button class="log-panel-close" @click="logVideo = null">{{ t("收起") }}<FaIcon :icon="ICONS.close" :fixed="false" /></button>
       </div>
       <AuditTimeline :key="logVideo.id" :video-id="logVideo.id" />
     </div>
@@ -190,9 +189,9 @@ onMounted(() => {
     <!-- 空态 -->
     <div v-else-if="!items.length" class="sub-empty">
       <div class="empty-icon">📋</div>
-      <div class="empty-text">暂无相关提交</div>
-      <div class="empty-sub">上传新视频后，可在这里查看审核进度与未通过理由</div>
-      <button class="nf-btn red" @click="goBack"><FaIcon :icon="ICONS.create" :fixed="false" />返回影库上传视频</button>
+      <div class="empty-text">{{ t("暂无相关提交") }}</div>
+      <div class="empty-sub">{{ t("上传新视频后，可在这里查看审核进度与未通过理由") }}</div>
+      <button class="nf-btn red" @click="goBack"><FaIcon :icon="ICONS.create" :fixed="false" />{{ t("返回影库上传视频") }}</button>
     </div>
 
     <!-- 本人视频卡片墙（驳回视频带红色理由条） -->
