@@ -245,6 +245,20 @@ const loadConfig = async (): Promise<void> => {
 }
 configPromise = loadConfig()
 
+// 登录后的落点：平台内部路由走 SPA 导航，子系统路径（如 /video/play/1）走整页跳转。
+// 只接受站内绝对路径，避免 redirect 参数被利用为开放重定向。
+const PLATFORM_ROUTE_PREFIXES = ['/console', '/login', '/403']
+const goAfterLogin = (target: string): void => {
+  const safeTarget = target.startsWith('/') && !target.startsWith('//') ? target : '/console'
+  const isPlatformRoute = safeTarget === '/'
+    || PLATFORM_ROUTE_PREFIXES.some((prefix) => safeTarget === prefix || safeTarget.startsWith(`${prefix}/`))
+  if (isPlatformRoute) {
+    void router.push(safeTarget)
+    return
+  }
+  window.location.assign(safeTarget)
+}
+
 const doLogin = async (captchaVerification: string): Promise<void> => {
   loggingIn.value = true
   error.value = ''
@@ -253,7 +267,7 @@ const doLogin = async (captchaVerification: string): Promise<void> => {
     const user = await login(form.username, form.password, captchaVerification || undefined)
     auth.setUser(user)
     captchaDialogVisible.value = false
-    router.push(String(route.query.redirect || '/console'))
+    goAfterLogin(String(route.query.redirect || '/console'))
   } catch (err) {
     const message = err.message || t('登录失败')
     if (captchaDialogVisible.value) {

@@ -55,7 +55,7 @@ const handleLogout = async () => {
   }
   resetAuth()
   showToast('已退出登录')
-  router.push({ name: 'login' })
+  window.location.assign('/login')
 }
 
 // ================= 标签 / 类型（导航与筛选用） =================

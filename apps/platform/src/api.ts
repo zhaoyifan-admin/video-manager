@@ -229,6 +229,23 @@ export interface PostItem {
   userCount: number
 }
 
+/** 子系统登记项：系统切换器卡片的数据契约，字段与后端 _subsystem 对应。 */
+export interface SubsystemItem {
+  id: number
+  code: string
+  name: string
+  shortName: string
+  description: string
+  path: string
+  icon: string
+  accent: string
+  accent2: string
+  enabled: boolean
+  group: '接入系统' | '规划中'
+  badge: string
+  sortNo: number
+}
+
 export interface FormOptions {
   departments: Array<{ id: number; code: string; name: string }>
   posts: Array<{ id: number; code: string; name: string }>
@@ -401,6 +418,22 @@ export const updatePost = (id: number, data: Record<string, unknown>): Promise<{
 
 export const deletePost = (id: number): Promise<void> =>
   request<void>({ url: `/system/posts/${id}`, method: 'DELETE' })
+
+/** 切换器读取：仅返回已登记且启用的子系统，无需额外权限码。 */
+export const listActiveSubsystems = (): Promise<{ items: SubsystemItem[] }> =>
+  request<{ items: SubsystemItem[] }>({ url: '/system/subsystems/active', method: 'GET' })
+
+export const listSubsystems = (params: Record<string, unknown>): Promise<PageResult<SubsystemItem>> =>
+  request<PageResult<SubsystemItem>>({ url: `/system/subsystems${query(params)}`, method: 'GET' })
+
+export const createSubsystem = (data: Record<string, unknown>): Promise<{ id: number }> =>
+  request<{ id: number }>({ url: '/system/subsystems', method: 'POST', data })
+
+export const updateSubsystem = (id: number, data: Record<string, unknown>): Promise<{ id: number }> =>
+  request<{ id: number }>({ url: `/system/subsystems/${id}`, method: 'PUT', data })
+
+export const deleteSubsystem = (id: number): Promise<void> =>
+  request<void>({ url: `/system/subsystems/${id}`, method: 'DELETE' })
 
 export const getFormOptions = (): Promise<FormOptions> =>
   request<FormOptions>({ url: '/system/options', method: 'GET' })

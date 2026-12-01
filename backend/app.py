@@ -16,6 +16,7 @@ apps/ 下各建一个同名应用，并在此处按同样方式挂载即可。
 """
 import importlib.util
 import os
+import re
 import sys
 from datetime import timedelta
 
@@ -159,17 +160,75 @@ def create_platform_app():
     return app
 
 
-def load_video_app():
-    """按文件路径加载子系统 Flask 应用，避免与根入口 app.py 同名冲突。"""
-    path = os.path.join(VIDEO_BACKEND_DIR, "app.py")
-    spec = importlib.util.spec_from_file_location("video_subsystem_app", path)
+def load_subsystem_app(code):
+    """按约定加载 backend/<code>/app.py，避免与根入口 app.py 同名冲突。"""
+    path = os.path.join(BACKEND_DIR, code, "app.py")
+    spec = importlib.util.spec_from_file_location(f"{code}_subsystem_app", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module.create_app()
 
 
+def load_video_app():
+    """保留旧入口名，实际走通用的子系统加载约定。"""
+    return load_subsystem_app("video")
+
+
+def load_static_subsystem_app(code):
+    """纯前端子系统：托管 apps/<code>/dist，与平台共享签名会话。"""
+    dist_dir = os.path.join(PROJECT_ROOT, "apps", code, "dist")
+    sub_app = Flask(f"static_subsystem_{code}", static_folder=None)
+    sub_app.secret_key = config.SECRET_KEY
+    sub_app.permanent_session_lifetime = timedelta(days=config.SESSION_LIFETIME_DAYS)
+    sub_app.config["SESSION_COOKIE_HTTPONLY"] = True
+    sub_app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    sub_app.teardown_appcontext(db.close_request_conn)
+
+    @sub_app.route("/", defaults={"path": ""})
+    @sub_app.route("/<path:path>")
+    def spa(path):
+        if path and os.path.isfile(os.path.join(dist_dir, path)):
+            return send_from_directory(dist_dir, path)
+        if path.startswith("assets/"):
+            return jsonify({"code": 1, "msg": "静态资源不存在"}), 404
+        if path.startswith("api/"):
+            return jsonify({"code": 1, "msg": "接口不存在"}), 404
+        return send_from_directory(dist_dir, "index.html")
+
+    return sub_app
+
+
+def subsystem_mounts():
+    """按 sys_subsystem 登记自动挂载内部子系统；外链与平台 /console 不在此处理。"""
+    mounts = {}
+    if os.path.isfile(os.path.join(VIDEO_BACKEND_DIR, "app.py")):
+        mounts["/video"] = load_video_app()
+    try:
+        rows = db.query("SELECT sub_code, sub_path FROM sys_subsystem WHERE sub_path <> ''") or []
+    except Exception:  # noqa: BLE001 - 表未建立时仍保留视频子系统，不阻断主系统启动
+        return mounts
+    for row in rows:
+        code = str(row.get("sub_code") or "").strip()
+        sub_path = str(row.get("sub_path") or "").strip()
+        if code == "console" or not re.fullmatch(r"[A-Za-z0-9_-]+", code):
+            continue
+        if not sub_path.startswith("/") or sub_path.startswith("//"):
+            continue
+        prefix = f"/{sub_path.split('/')[1]}"
+        if prefix in mounts or prefix in ("/api", "/console"):
+            continue
+        try:
+            if os.path.isfile(os.path.join(BACKEND_DIR, code, "app.py")):
+                mounts[prefix] = load_subsystem_app(code)
+            elif os.path.isfile(os.path.join(PROJECT_ROOT, "apps", code, "dist", "index.html")):
+                mounts[prefix] = load_static_subsystem_app(code)
+        except Exception as exc:  # noqa: BLE001 - 单个子系统故障不影响其余系统
+            app.logger.warning("子系统 %s 挂载失败：%s", code, exc)
+    return mounts
+
+
 app = create_platform_app()
-application = DispatcherMiddleware(app, {"/video": load_video_app()})
+application = DispatcherMiddleware(app, subsystem_mounts())
 
 if __name__ == "__main__":
     from werkzeug.serving import run_simple

@@ -102,7 +102,7 @@ const statusTag = (s: number): 'warning' | 'success' | 'danger' =>
 
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 300, searchSpan: 6,
-  addBtn: true, editBtn: false, delBtn: false, overHidden: true,
+  addBtn: true, editBtn: false, delBtn: false,
   column: [
     { label: t("名称"), prop: 'name', minWidth: 160, search: true },
     { label: t("简介"), prop: 'description', minWidth: 180 },

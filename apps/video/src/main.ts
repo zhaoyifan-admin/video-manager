@@ -21,6 +21,21 @@ import { i18n } from './locales'
 import { setUnauthorizedHandler } from './api'
 
 // 视频子系统挂载在管理平台的 /video/ 下；独立开发时 vite 也按该 base 提供资源。
+const VIDEO_BASE = '/video'
+const videoHref = (path: string): string => {
+  if (path === VIDEO_BASE) return `${VIDEO_BASE}/`
+  if (path.startsWith(`${VIDEO_BASE}/`)) return path
+  if (!path || path === '/') return `${VIDEO_BASE}/`
+  return `${VIDEO_BASE}${path.startsWith('/') ? path : `/${path}`}`
+}
+
+// 统一登录入口在主系统：子系统不自行要求账号密码，过期后带原路径回到 /login。
+const gotoMainLogin = (redirect?: string): void => {
+  const from = `${window.location.pathname}${window.location.search}${window.location.hash}`
+  const target = redirect || videoHref(from)
+  window.location.assign(`/login?redirect=${encodeURIComponent(target)}`)
+}
+
 const routes: RouteRecordRaw[] = [
   { path: '/', name: 'list', component: App }, // 视频列表页
   { path: '/login', name: 'login', component: LoginPage }, // 登录 / 注册页（子系统直连兜底）
@@ -42,17 +57,16 @@ router.beforeEach(async (to) => {
     return user ? { name: 'list' } : true
   }
   if (!user) {
-    return { name: 'login', query: { redirect: to.fullPath } }
+    gotoMainLogin(videoHref(to.fullPath))
+    return false
   }
   return true
 })
 
-// 任意接口返回 401（登录过期）：清空登录态并回到登录页
+// 任意接口返回 401（登录过期）：清空登录态并回到主系统入口，登录后原路返回
 setUnauthorizedHandler(() => {
   useAuthStore().resetAuth()
-  if (router.currentRoute.value.name !== 'login') {
-    void router.push({ name: 'login' })
-  }
+  gotoMainLogin()
 })
 
 // 根组件：路由视图 + 全局 Toast / 确认框（全部手写，无 UI 框架）

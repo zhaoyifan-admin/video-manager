@@ -515,10 +515,26 @@ CREATE TABLE IF NOT EXISTS sys_menu (
   cache_flag      TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否缓存组件：1 keep-alive',
   sort_no         INT NOT NULL DEFAULT 0 COMMENT '排序号',
   status          TINYINT(1) NOT NULL DEFAULT 1 COMMENT '状态：1 启用 / 0 停用',
+  sub_code        VARCHAR(64) NOT NULL DEFAULT '' COMMENT '所属子系统编码：空表示主系统常驻，对应 sys_subsystem.sub_code',
   created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   KEY idx_parent (parent_id),
-  KEY idx_status (status)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='平台菜单表：动态路由 / 外链 / 缓存 / 权限标识';
+  KEY idx_status (status),
+  KEY idx_sub_code (sub_code)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='平台菜单表：动态路由 / 外链 / 缓存 / 权限标识 / 所属子系统';
+
+-- 存量库升级：菜单关联所属子系统（幂等）；空串表示主系统常驻，不受子系统启停影响。
+SET @menu_sub = (
+  SELECT COUNT(*) FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'sys_menu' AND column_name = 'sub_code'
+);
+SET @menu_sub_ddl = IF(
+  @menu_sub = 0,
+  "ALTER TABLE sys_menu ADD COLUMN sub_code VARCHAR(64) NOT NULL DEFAULT '' COMMENT '所属子系统编码：空表示主系统常驻，对应 sys_subsystem.sub_code' AFTER status",
+  'SELECT ''sys_menu.sub_code 已存在，跳过补列'' AS msg'
+);
+PREPARE stmt FROM @menu_sub_ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 -- 多语言词条：中文源文案仍存业务表（sys_menu.title / 按钮 title），这里只存译文。
 -- 按「语言 + 对象」分表，表名一眼可辨：
@@ -770,6 +786,24 @@ CREATE TABLE IF NOT EXISTS sys_post (
   remark      VARCHAR(255) NOT NULL DEFAULT '' COMMENT '备注',
   created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间'
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='岗位表：与用户多对多关联';
+
+-- 子系统登记表：系统切换器（Launchpad）的唯一数据源，前端不再硬编码系统清单。
+CREATE TABLE IF NOT EXISTS sys_subsystem (
+  id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY COMMENT '子系统 ID',
+  sub_code    VARCHAR(64) NOT NULL UNIQUE COMMENT '子系统编码：稳定键',
+  sub_name    VARCHAR(64) NOT NULL COMMENT '系统名称',
+  short_name  VARCHAR(16) NOT NULL DEFAULT '' COMMENT '简称',
+  description VARCHAR(255) NOT NULL DEFAULT '' COMMENT '一句话描述',
+  sub_path    VARCHAR(500) NOT NULL DEFAULT '' COMMENT '跳转地址（启用时必填）',
+  icon_key    VARCHAR(64) NOT NULL DEFAULT 'settings' COMMENT 'VbenIcon 图标名',
+  accent      VARCHAR(16) NOT NULL DEFAULT '#7c5cff' COMMENT '主题渐变主色',
+  accent2     VARCHAR(16) NOT NULL DEFAULT '#38bdf8' COMMENT '主题渐变副色',
+  group_name  VARCHAR(32) NOT NULL DEFAULT '接入系统' COMMENT '切换器分组',
+  badge       VARCHAR(32) NOT NULL DEFAULT '' COMMENT '角标文案',
+  sort_no     INT NOT NULL DEFAULT 0 COMMENT '排序号',
+  enabled_flag TINYINT(1) NOT NULL DEFAULT 1 COMMENT '启用标记：仅启用的记录在切换器显示',
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间'
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='子系统登记：系统切换器卡片数据源';
 
 CREATE TABLE IF NOT EXISTS sys_user_post (
   user_id INT UNSIGNED NOT NULL COMMENT '账号 ID，指向 users.id',
@@ -1119,6 +1153,15 @@ JOIN sys_menu p ON p.menu_code = m.parent_code
 SET m.parent_id = p.id
 WHERE m.parent_code <> '' AND m.parent_id = 0;
 
+-- 视频管理目录、菜单与按钮归属 video 子系统：该子系统停用时由 rbac.load_menus 隐藏，
+-- 但权限码与角色授权本身不变，避免误伤仍在进行中的业务（新增菜单需在管理页指定所属子系统）。
+UPDATE sys_menu SET sub_code = 'video'
+WHERE menu_code IN (
+  'video-mgmt-root', 'video-audit', 'video-taxonomy', 'video-site',
+  'video-audit-review', 'video-taxonomy-manage', 'video-taxonomy-review',
+  'video-admin-manage', 'video-admin-log'
+);
+
 -- 存量库：账号管理已统一到平台用户管理，按钮只保留存储路径职责（幂等）
 UPDATE sys_menu SET title = '维护存储路径' WHERE menu_code = 'video-admin-manage' AND title <> '维护存储路径';
 
@@ -1179,6 +1222,49 @@ JOIN sys_menu p ON p.menu_code = m.parent_code
 SET m.parent_id = p.id
 WHERE m.parent_code <> '' AND m.parent_id = 0;
 
+-- ==================== 子系统管理（切换器数据源） ====================
+-- 菜单与按钮权限 seed：INSERT IGNORE 保证重复执行不覆盖管理员后续调整。
+INSERT IGNORE INTO sys_menu
+  (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sort_no, visible_flag, cache_flag)
+VALUES
+  ('system-subsystem', 'system-root', 'MENU', '子系统管理', '/console/system/subsystem', 'SubsystemManagePage', 'gauge', 'system:subsystem:list', 155, 1, 0),
+  ('system-subsystem-create', 'system-subsystem', 'BUTTON', '新增子系统', '', '', '', 'system:subsystem:create', 156, 0, 0),
+  ('system-subsystem-update', 'system-subsystem', 'BUTTON', '编辑子系统', '', '', '', 'system:subsystem:update', 157, 0, 0),
+  ('system-subsystem-delete', 'system-subsystem', 'BUTTON', '删除子系统', '', '', '', 'system:subsystem:delete', 158, 0, 0);
+
+UPDATE sys_menu m
+JOIN sys_menu p ON p.menu_code = m.parent_code
+SET m.parent_id = p.id
+WHERE m.parent_code <> '' AND m.parent_id = 0;
+
+-- 初始登记：仅这两条真实接入的系统进入切换器，原前端"规划中"占位不再下发。
+INSERT INTO sys_subsystem
+  (sub_code, sub_name, short_name, description, sub_path, icon_key, accent, accent2, group_name, badge, sort_no, enabled_flag)
+SELECT 'console', '管理控制台', '控', '统一权限、组织、字典与运营管理中台', '/console/workbench',
+       'house', '#e50914', '#ff6a3d', '接入系统', '主系统', 10, 1
+WHERE NOT EXISTS (SELECT 1 FROM sys_subsystem WHERE sub_code = 'console');
+
+INSERT INTO sys_subsystem
+  (sub_code, sub_name, short_name, description, sub_path, icon_key, accent, accent2, group_name, badge, sort_no, enabled_flag)
+SELECT 'video', '视频子系统', '影', '影片浏览、上传播放与个人中心', '/video/',
+       'video', '#7c5cff', '#38bdf8', '接入系统', '', 20, 1
+WHERE NOT EXISTS (SELECT 1 FROM sys_subsystem WHERE sub_code = 'video');
+
+-- 超管获得全部子系统权限；管理员可查看/新增/编辑，不可删除。
+INSERT IGNORE INTO sys_role_menu (role_id, menu_id)
+SELECT r.id, m.id FROM sys_role r
+JOIN sys_menu m ON m.status = 1
+  AND (m.menu_code = 'system-subsystem' OR m.permission_code LIKE 'system:subsystem:%')
+WHERE r.role_code = 'admin';
+
+INSERT IGNORE INTO sys_role_menu (role_id, menu_id)
+SELECT r.id, m.id FROM sys_role r
+JOIN sys_menu m ON m.status = 1
+  AND (m.menu_code = 'system-subsystem' OR m.permission_code IN (
+    'system:subsystem:list', 'system:subsystem:create', 'system:subsystem:update'
+  ))
+WHERE r.role_code = 'manager';
+
 -- 内置英文菜单/按钮译文：此前由前端词典兜底，现统一落到后端词条表。
 -- 按 menu_code 匹配，重复执行只更新译文，不改动中文源文案。
 INSERT INTO sys_i18n_en_us_menu (ref_id, field, value)
@@ -1195,6 +1281,7 @@ JOIN (
   UNION ALL SELECT 'system-menu', 'Menu Management'
   UNION ALL SELECT 'system-dept', 'Department Management'
   UNION ALL SELECT 'system-post', 'Position Management'
+  UNION ALL SELECT 'system-subsystem', 'Subsystem Management'
   UNION ALL SELECT 'system-dict', 'Dictionary Management'
   UNION ALL SELECT 'system-config', 'Config Settings'
   UNION ALL SELECT 'system-notice', 'Notices'
@@ -1237,6 +1324,9 @@ JOIN (
   UNION ALL SELECT 'system-post-create', 'Add Position'
   UNION ALL SELECT 'system-post-update', 'Edit Position'
   UNION ALL SELECT 'system-post-delete', 'Delete Position'
+  UNION ALL SELECT 'system-subsystem-create', 'Add Subsystem'
+  UNION ALL SELECT 'system-subsystem-update', 'Edit Subsystem'
+  UNION ALL SELECT 'system-subsystem-delete', 'Delete Subsystem'
   UNION ALL SELECT 'system-dict-create', 'Add Dictionary Type'
   UNION ALL SELECT 'system-dict-update', 'Edit Dictionary Type'
   UNION ALL SELECT 'system-dict-delete', 'Delete Dictionary Type'

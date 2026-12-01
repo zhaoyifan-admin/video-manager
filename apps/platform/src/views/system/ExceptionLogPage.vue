@@ -29,7 +29,7 @@ const search = reactive<Record<string, unknown>>({})
 const page = reactive({ currentPage: 1, pageSize: 10, total: 0 })
 
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, menuWidth: 60, index: true, searchSpan: 6, overHidden: true,
+  card: true, border: false, stripe: true, menuWidth: 60, index: true, searchSpan: 6,
   addBtn: false, editBtn: false, delBtn: false, menu: false,
   column: [
     { label: t("异常类型"), prop: 'exceptionType', search: true, width: 160 },

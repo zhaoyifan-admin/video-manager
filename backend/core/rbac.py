@@ -122,6 +122,16 @@ def _build_tree(rows):
     return grow(0)
 
 
+def _disabled_subsystem_menu_codes():
+    """已禁用子系统关联的菜单编码；旧库没有关联字段时返回空集合，保持原行为。"""
+    rows = _safe_query(
+        "SELECT m.menu_code FROM sys_menu m "
+        "JOIN sys_subsystem s ON s.sub_code = m.sub_code "
+        "WHERE s.enabled_flag = 0"
+    )
+    return {row["menu_code"] for row in rows} if rows is not None else set()
+
+
 def load_menus(user):
     """返回当前用户可见菜单树；未授权角色返回空树而非报错。"""
     if not user:
@@ -151,6 +161,8 @@ def load_menus(user):
                 "AND r.status = 1 ORDER BY m.sort_no, m.id",
                 (user["id"],),
             )
-        return _build_tree(rows or [])
+        hidden = _disabled_subsystem_menu_codes()
+        visible_rows = [row for row in (rows or []) if row["menu_code"] not in hidden]
+        return _build_tree(visible_rows)
 
     return cache.remember(key, MENU_TTL, loader)

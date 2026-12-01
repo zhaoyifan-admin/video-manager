@@ -14,6 +14,7 @@ from .roles import bp as roles_bp
 from .menus import bp as menus_bp
 from .departments import bp as departments_bp
 from .posts import bp as posts_bp
+from .subsystems import bp as subsystems_bp
 from .dictionaries import bp as dictionaries_bp
 from .configs import bp as configs_bp
 from .notices import bp as notices_bp
@@ -87,6 +88,7 @@ bp.register_blueprint(roles_bp, url_prefix="/roles")
 bp.register_blueprint(menus_bp, url_prefix="/menus")
 bp.register_blueprint(departments_bp, url_prefix="/departments")
 bp.register_blueprint(posts_bp, url_prefix="/posts")
+bp.register_blueprint(subsystems_bp, url_prefix="/subsystems")
 
 # P2 基础设施：字典 / 参数 / 通知的子蓝图内部已声明完整路径，不再追加前缀。
 bp.register_blueprint(dictionaries_bp)

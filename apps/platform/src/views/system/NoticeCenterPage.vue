@@ -47,11 +47,11 @@ const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 80, index: true, searchSpan: 6,
   addBtn: false, editBtn: false, delBtn: false, overHidden: true,
   column: [
-    { label: t("标题"), prop: 'title', search: true, width: 240 },
-    { label: t("类型"), prop: 'noticeType', width: 90 },
-    { label: t("状态"), prop: 'read', width: 90 },
-    { label: t("发布时间"), prop: 'publishAt', width: 170 },
-    { label: t("发布人"), prop: 'publisherName', width: 110 },
+    { label: t("标题"), prop: 'title', search: true },
+    { label: t("类型"), prop: 'noticeType' },
+    { label: t("状态"), prop: 'read' },
+    { label: t("发布时间"), prop: 'publishAt' },
+    { label: t("发布人"), prop: 'publisherName' },
   ],
 })
 

@@ -17,7 +17,7 @@ bp = Blueprint("system_menus", __name__)
 # 与 apps/platform/src/router/dynamic.ts 的 componentMap 保持一致。
 COMPONENT_WHITELIST = {
     "", "WorkbenchPage", "SystemPlaceholder", "UserManagePage", "RoleManagePage", "MenuManagePage",
-    "DeptManagePage", "PostManagePage", "DictManagePage", "ConfigManagePage",
+    "DeptManagePage", "PostManagePage", "SubsystemManagePage", "DictManagePage", "ConfigManagePage",
     "NoticeManagePage", "NoticeCenterPage", "I18nManagePage",
     "OperationLogPage", "LoginLogPage", "ExceptionLogPage",
     "VideoAuditPage", "TaxonomyManagePage", "VideoSiteManagePage",
@@ -34,7 +34,8 @@ def _menu(row, title_i18n=None):
         "icon": row["icon_key"] or "", "permission": row["permission_code"] or "",
         "linkUrl": row["link_url"] or "", "visible": bool(row["visible_flag"]),
         "cache": bool(row["cache_flag"]), "sortNo": row["sort_no"],
-        "enabled": bool(row["status"]), "buttons": [], "children": [],
+        "enabled": bool(row["status"]), "subCode": row.get("sub_code") or "",
+        "buttons": [], "children": [],
     }
 
 
@@ -116,6 +117,7 @@ def _validate(data, existing=None):
         "cache_flag": 1 if data.get("cache") else 0,
         "sort_no": int(data.get("sortNo") or 0),
         "status": 1 if data.get("enabled", True) else 0,
+        "sub_code": str(data.get("subCode") or (existing or {}).get("sub_code") or "").strip()[:64],
     }, None
 
 

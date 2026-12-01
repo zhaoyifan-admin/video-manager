@@ -160,7 +160,7 @@ const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true,
   selection: true, selectionWidth: 46, selectionFixed: 'left',
   rowKey: 'id', tree: true, treeProps: { children: 'children' }, defaultExpandAll: false,
-  page: false, menuWidth: 300, menuAlign: 'right', overHidden: true,
+  page: false, menuWidth: 300, menuAlign: 'right',
   header: true, tip: false,
   // 原生搜索表单：由 column 上的 search:true 自动生成，搜索/清空按钮用组件默认
   searchShow: true, searchSpan: 6, searchBtnText: t("搜索"), emptyBtnText: t("重置"),

@@ -938,6 +938,33 @@ export const enMessages: Record<string, string> = {
   "请选择部门": "Select departments",
   "请选择指定部门": "Select designated departments",
   "数据权限已保存": "Data permission saved",
+
+  // 子系统管理 / 系统切换器
+  "子系统管理": "Subsystem Management",
+  "子系统编码": "Subsystem Code",
+  "系统名称": "System Name",
+  "简称": "Short Name",
+  "一句话描述": "Description",
+  "跳转地址": "Target URL",
+  "主色": "Primary Color",
+  "副色": "Accent Color",
+  "角标": "Badge",
+  "新增子系统": "Add Subsystem",
+  "编辑子系统": "Edit Subsystem",
+  "删除子系统": "Delete Subsystem",
+  "确认删除子系统「": "Delete subsystem \"",
+  "子系统已创建": "Subsystem created",
+  "子系统已更新": "Subsystem updated",
+  "子系统已删除": "Subsystem deleted",
+  "暂无可用的子系统，请联系管理员在子系统管理中登记": "No subsystem available. Ask an administrator to register one in Subsystem Management.",
+  "仪表盘": "Dashboard",
+  "图表": "Chart",
+  "列表": "List",
+  "外链": "External Link",
+  "放大": "Maximize",
+  "定位": "Pin",
+  "勾选": "Check",
+  "例如 /console/workbench 或 https://example.com": "e.g. /console/workbench or https://example.com",
 }
 
 /** 中文为源语言：key 即中文原文，无需再维护一份中文翻译。 */

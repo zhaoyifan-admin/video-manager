@@ -46,6 +46,10 @@
             </button>
           </header>
 
+          <p v-if="!systems.length" class="px-1 py-10 text-center text-sm text-[var(--nf-text-muted)]">
+            {{ t('暂无可用的子系统，请联系管理员在子系统管理中登记') }}
+          </p>
+
           <section v-for="group in groups" :key="group" class="launcher-section">
             <div class="section-label">{{ t(group) }}</div>
             <div class="launcher-grid-cards">
@@ -68,10 +72,10 @@
                 <span class="card-top-line"></span>
                 <span class="card-icon-wrap">
                   <span class="card-icon-ring"></span>
-                  <VbenIcon :name="sys.icon" :size="28" />
+                  <AppIcon :name="sys.icon" :size="28" />
                 </span>
                 <span class="card-name">{{ t(sys.name) }}</span>
-                <span class="card-desc">{{ t(sys.desc) }}</span>
+                <span class="card-desc">{{ t(sys.description) }}</span>
                 <span v-if="sys.badge" class="card-badge">{{ t(sys.badge) }}</span>
                 <span v-if="isCurrent(sys)" class="card-current"><i></i>{{ t("当前系统") }}</span>
               </button>
@@ -90,17 +94,39 @@
 
 <script setup lang="ts">
 import { t } from '@/locales'
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import VbenIcon from './VbenIcon.vue'
-import { SYSTEMS, SYSTEM_GROUPS, type SystemEntry } from '../config/systems'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import AppIcon from './AppIcon.vue'
+import { listActiveSubsystems, type SubsystemItem } from '../api'
+
+const GROUP_ORDER = ['接入系统', '规划中'] as const
 
 const visible = ref(false)
-const leavingId = ref('')
-const groups = SYSTEM_GROUPS
+const leavingId = ref<number | null>(null)
+const systems = ref<SubsystemItem[]>([])
+const groups = computed(() => GROUP_ORDER.filter((g) => systems.value.some((s) => s.group === g)))
 
-const grouped = (g: string): SystemEntry[] => SYSTEMS.filter((s) => s.group === g)
-const orderOf = (s: SystemEntry): number => SYSTEMS.indexOf(s)
-const isCurrent = (s: SystemEntry): boolean => !!s.activeWhen?.(window.location.pathname)
+const grouped = (g: string): SubsystemItem[] => systems.value.filter((s) => s.group === g)
+const orderOf = (s: SubsystemItem): number => systems.value.indexOf(s)
+
+/** 用跳转地址首段判断当前系统：/console/* 属控制台，/video/* 属视频；外链不算当前。 */
+const pathPrefix = (path: string): string => {
+  if (!path || /^https?:\/\//i.test(path)) return ''
+  return `/${path.split('/').filter(Boolean)[0] || ''}`
+}
+const isCurrent = (s: SubsystemItem): boolean => {
+  const prefix = pathPrefix(s.path)
+  return !!prefix && window.location.pathname.startsWith(prefix)
+}
+
+/** 每次打开都重新拉取，保证管理页新增/改启用后立即可见。 */
+const load = async (): Promise<void> => {
+  try {
+    const result = await listActiveSubsystems()
+    systems.value = result.items.filter((s) => s.enabled && !!s.path)
+  } catch {
+    systems.value = []
+  }
+}
 
 const onKeydown = (e: KeyboardEvent): void => {
   if (e.key === 'Escape' && visible.value) close()
@@ -114,6 +140,7 @@ onBeforeUnmount(() => {
 const open = (): void => {
   visible.value = true
   document.body.style.overflow = 'hidden'
+  void load()
 }
 const close = (): void => {
   visible.value = false
@@ -136,8 +163,8 @@ const onCardLeave = (e: MouseEvent): void => {
   el.style.setProperty('--ry', '0deg')
 }
 
-const onSelect = (s: SystemEntry): void => {
-  if (!s.enabled) return
+const onSelect = (s: SubsystemItem): void => {
+  if (!s.enabled || !s.path) return
   if (isCurrent(s)) {
     close()
     return

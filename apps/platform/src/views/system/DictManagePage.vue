@@ -1,14 +1,9 @@
 <template>
   <div class="console-page">
-    <div class="flex justify-end gap-2 mb-2">
-      <el-button v-permission="'system:dict:update'" size="small" :loading="refreshing" @click="doRefreshCache">
-        {{ t("刷新字典缓存") }}
-      </el-button>
-    </div>
     <tvue-crud
-      ref="typeCrudRef"
-      :permission="typePermission"
-      :option="option"
+        ref="typeCrudRef"
+        :permission="typePermission"
+        :option="option"
         :data="data"
         :page="page"
         v-model:search="search"
@@ -20,9 +15,18 @@
         @row-update="onUpdate"
         @row-del="onDelete"
     >
-      <template #menu="{ row }">
-        <el-button v-permission="'system:dict:item'" link type="primary" @click="openItems(row as DictType)">
-          {{ t("字典项") }}
+      <template #menu-left="{ size }">
+        <el-button v-if="can('system:dict:update')" type="primary" plain :size="size" :loading="refreshing"
+                   @click="doRefreshCache">
+          {{ t("刷新字典缓存") }}
+        </el-button>
+      </template>
+      <template #menu="{ row, size }">
+        <el-button v-if="can('system:dict:item')" link type="primary" @click="openItems(row as DictType)">
+          <el-icon :size="size">
+            <Menu/>
+          </el-icon>
+          <span>{{ t("字典项") }}</span>
         </el-button>
       </template>
       <template #name="{ row }">
@@ -47,9 +51,9 @@
     <el-dialog v-model="itemVisible" :title="`${t('字典项 · ')}${activeType ? dictName(activeType) : ''}`" width="820px"
                destroy-on-close>
       <tvue-crud
-        ref="itemCrudRef"
-        :permission="itemPermission"
-        :option="itemOption"
+          ref="itemCrudRef"
+          :permission="itemPermission"
+          :option="itemOption"
           :data="items"
           :page="itemPage"
           v-model:search="itemSearch"
@@ -85,7 +89,7 @@
 
 <script setup lang="ts">
 import {localizedMenu, t} from '@/locales'
-import { crudPermission } from '../../utils/permission'
+import {can, crudPermission} from '@/utils/permission'
 import {queryValue, useCrudSearch} from '@/utils/crud'
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
@@ -121,7 +125,7 @@ const search = reactive<Record<string, unknown>>({})
 const page = reactive({currentPage: 1, pageSize: 10, total: 0})
 const refreshing = ref(false)
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, index: true, searchSpan: 6, overHidden: true,
+  card: true, border: false, stripe: true, index: true, searchSpan: 6,
   addBtn: true, editBtn: true, delBtn: true,
   column: [
     {label: t("字典编码"), prop: 'code', search: true, width: 160},

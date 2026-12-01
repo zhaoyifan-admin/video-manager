@@ -158,7 +158,7 @@ const permission = crudPermission({
 })
 
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, menuWidth: 230, index: true,overHidden: true,
+  card: true, border: false, stripe: true, menuWidth: 230, index: true,
   // 树形展示：DEPT_TREE 数据范围依赖部门父子关系，列表直接呈现层级
   rowKey: 'id', tree: true, treeProps: { children: 'children' }, defaultExpandAll: true,
   page: false,

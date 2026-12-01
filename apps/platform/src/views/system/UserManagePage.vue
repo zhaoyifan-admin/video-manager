@@ -102,50 +102,15 @@ const templateUrl = userImportTemplateUrl()
 const roleName = (code: string): string =>
     formOptions.roles.find((item) => item.code === code)?.name || code
 
-const option = reactive<Record<string, unknown>>({
-  card: true,
-  border: false,
-  stripe: true,
-  index: true,
-  selection: false,
-  searchMenuSpan: 6,
-  height: 'auto',
-  overHidden: true,
+const option = reactive<Record<string, unknown>>({card: true, border: false, stripe: true, index: true, selection: false, searchMenuSpan: 6, height: 'auto',
   column: [
     {label: t("用户名"), prop: 'username', search: true, addDisplay: false, editDisplay: false, width: 130},
     {label: t("姓名"), prop: 'displayName', search: true, span: 12},
-    {
-      label: t("部门"),
-      prop: 'deptId',
-      type: 'select',
-      dicData: [],
-      props: {label: 'name', value: 'id'},
-      search: true,
-      span: 12,
-      hide: true
-    },
-    {
-      label: t("角色"),
-      prop: 'roleCodes',
-      type: 'select',
-      multiple: true,
-      dicData: [],
-      props: {label: 'name', value: 'code'},
-      span: 24,
-      minWidth: 160
-    },
+    {label: t("部门"), prop: 'deptId', type: 'select', dicData: [], props: {label: 'name', value: 'id'}, search: true, span: 12, hide: true},
+    {label: t("角色"), prop: 'roleCodes', type: 'select', multiple: true, dicData: [], props: {label: 'name', value: 'code'}, span: 24, minWidth: 160},
     {label: t("手机号"), prop: 'phone', span: 12},
     {label: t("邮箱"), prop: 'email', span: 12},
-    {
-      label: t("岗位"),
-      prop: 'postIds',
-      type: 'select',
-      multiple: true,
-      dicData: [],
-      props: {label: 'name', value: 'id'},
-      span: 24,
-      hide: true
-    },
+    {label: t("岗位"), prop: 'postIds', type: 'select', multiple: true, dicData: [], props: {label: 'name', value: 'id'}, span: 24, hide: true},
     {label: t("状态"), prop: 'enabled', type: 'switch', span: 12, value: true},
     {label: t("创建时间"), prop: 'createdAt', type: "date", addDisplay: false, editDisplay: false, width: 160},
   ],

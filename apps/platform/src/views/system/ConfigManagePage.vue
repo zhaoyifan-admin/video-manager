@@ -50,7 +50,7 @@ const valueTypes = [
 ]
 
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, menuWidth: 150, index: true, height: 'auto', searchSpan: 6, overHidden: true,
+  card: true, border: false, stripe: true, menuWidth: 150, index: true, height: 'auto', searchSpan: 6,
   addBtn: true, editBtn: true, delBtn: true,
   column: [
     {label: t("参数键"), prop: 'key', search: true, width: 190},
@@ -62,7 +62,7 @@ const option = reactive<Record<string, unknown>>({
     },
     {label: t("参与缓存"), prop: 'cache', type: 'switch', span: 12, value: true},
     {label: t("内核参数"), prop: 'builtIn', addDisplay: false, editDisplay: false, width: 90},
-    {label: t("备注"), prop: 'remark', span: 24, overHidden: true,},
+    {label: t("备注"), prop: 'remark', span: 24},
   ],
 })
 

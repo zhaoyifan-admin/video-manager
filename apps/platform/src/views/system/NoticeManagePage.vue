@@ -100,7 +100,7 @@ const statuses = [
 
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 230, index: true, searchSpan: 6,
-  addBtn: false, editBtn: false, overHidden: true,
+  addBtn: false, editBtn: false,
   delBtn: true,
   column: [
     { label: t("标题"), prop: 'title', search: true },

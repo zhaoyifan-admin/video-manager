@@ -8,9 +8,10 @@
           <span class="wb-eyebrow">VIDEO MANAGER · CONSOLE</span>
           <h1>{{ greeting }}，{{ user?.username || t('用户') }}</h1>
           <p>{{ today }} · {{ weekday }} · 今天也把内容打理得井井有条</p>
-          <div class="wb-hero-actions">
-            <el-button type="primary" @click="openVideo">
-              <el-icon><VideoCamera /></el-icon>{{ t("进入视频子系统") }}</el-button>
+          <div class="wb-hero-actions flex flex-wrap">
+            <el-button v-for="sys in heroSystems" :key="sys.code" type="primary" @click="openSubsystem(sys)">
+              <el-icon><AppIcon :name="sys.icon" :size="15" /></el-icon>{{ t(sys.name) }}
+            </el-button>
             <el-button @click="go('/console/notices')">
               <el-icon><Bell /></el-icon>{{ t("查看通知") }}</el-button>
           </div>
@@ -37,8 +38,8 @@
     </div>
 
     <!-- 趋势与快捷入口 -->
-    <div class="wb-grid">
-      <section class="wb-panel wb-trend">
+    <div class="wb-grid" :style="hasVideo ? undefined : { gridTemplateColumns: 'minmax(0, 1fr)' }">
+      <section v-if="hasVideo" class="wb-panel wb-trend">
         <div class="wb-panel-head">
           <div>
             <h2>{{ t("运营概览") }}</h2>
@@ -153,7 +154,7 @@
     </div>
 
     <!-- 公告与热门内容 -->
-    <div class="wb-bottom">
+    <div class="wb-bottom" :style="hasVideo ? undefined : { gridTemplateColumns: 'minmax(0, 1fr)' }">
       <section class="wb-panel">
         <div class="wb-panel-head">
           <div><h2>{{ t("通知公告") }}</h2><span class="wb-panel-desc">{{ t("最新 5 条，点击查看全部") }}</span></div>
@@ -170,7 +171,7 @@
         </button>
       </section>
 
-      <section class="wb-panel">
+      <section v-if="hasVideo" class="wb-panel">
         <div class="wb-panel-head"><div><h2>{{ t("热门影片") }}</h2><span class="wb-panel-desc">{{ t("按播放与收藏综合排序") }}</span></div></div>
         <div v-if="!overview?.hot.length" class="wb-empty-inline">{{ t("暂无影片数据") }}</div>
         <button v-for="(v, i) in overview?.hot || []" :key="v.id" class="wb-hot" @click="go('/console/video-mgmt/site')">
@@ -187,13 +188,13 @@
 import { t } from '@/locales'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowRight, Bell, DataAnalysis, VideoCamera } from '@element-plus/icons-vue'
+import { ArrowRight, Bell, DataAnalysis } from '@element-plus/icons-vue'
 import type { MenuNode } from '@video-manager/shared'
 import AppIcon from '../../components/AppIcon.vue'
 import {
   getSiteOverview, getStorageIntegrity, getUnreadNoticeCount,
-  listAuditVideos, listMyNotices,
-  type MyNoticeItem, type SiteOverview,
+  listActiveSubsystems, listAuditVideos, listMyNotices,
+  type MyNoticeItem, type SiteOverview, type SubsystemItem,
 } from '../../api'
 import { useAuthStore } from '../../stores/auth'
 import { can } from '../../utils/permission'
@@ -209,6 +210,30 @@ const pendingAudit = ref<number | null>(null)
 const missingFiles = ref<number | null>(null)
 const chart = ref<'views' | 'tags' | 'storage'>('views')
 
+// 子系统入口与运营信息统一由登记表驱动：未启用的系统不展示入口，也不展示其运营数据。
+const subsystems = ref<SubsystemItem[]>([])
+const activeSystems = computed(() => subsystems.value.filter((s) => s.enabled && !!s.path))
+const hasVideo = computed(() => activeSystems.value.some((s) => s.code === 'video'))
+
+const pathPrefix = (path: string): string => {
+  if (!path || /^https?:\/\//i.test(path)) return ''
+  return `/${path.split('/').filter(Boolean)[0] || ''}`
+}
+const isCurrentSubsystem = (s: SubsystemItem): boolean => {
+  const prefix = pathPrefix(s.path)
+  return !!prefix && window.location.pathname.startsWith(prefix)
+}
+const heroSystems = computed(() => activeSystems.value.filter((s) => !isCurrentSubsystem(s)))
+
+const loadActiveSystems = async (): Promise<void> => {
+  try {
+    const result = await listActiveSubsystems()
+    subsystems.value = result.items.filter((s) => s.enabled && !!s.path)
+  } catch {
+    subsystems.value = []
+  }
+}
+
 const now = new Date()
 const today = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }).format(now)
 const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' }).format(now)
@@ -216,7 +241,7 @@ const hour = now.getHours()
 const greeting = computed(() => hour < 6 ? '夜深了' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : t("晚上好"))
 
 const go = (path: string): void => { void router.push(path) }
-const openVideo = (): void => { window.location.assign('/video/') }
+const openSubsystem = (s: SubsystemItem): void => { window.location.assign(s.path) }
 const shortDate = (value: string | null): string => value ? value.slice(5, 10) : '—'
 const formatBytes = (bytes: number): string => {
   if (!bytes) return '0 B'
@@ -225,18 +250,18 @@ const formatBytes = (bytes: number): string => {
   return (bytes / 1024 ** i).toFixed(i ? 1 : 0) + ' ' + units[i]
 }
 
-// 统计卡：无对应权限时显示 —，不伪造数据
+// 统计卡：无对应权限时显示 —，不伪造数据；视频指标在 video 子系统停用时隐藏
 const stats = computed(() => {
   const v = overview.value?.videos
   const dash = '—'
   return [
-    { label: t("影片总数"), value: v?.total ?? dash, icon: 'VideoCamera', color: 'var(--el-color-primary)', tint: 'var(--el-color-primary-light-9)', sub: overview.value ? `${t('近 7 日 +')}${overview.value.addedLast7Days}` : '' },
-    { label: t("系统用户"), value: overview.value?.users ?? dash, icon: 'User', color: '#409eff', tint: 'rgba(64,158,255,.12)', sub: '' },
-    { label: t("待审核"), value: pendingAudit.value ?? v?.pending ?? dash, icon: 'Clock', color: 'var(--el-color-warning)', tint: 'rgba(230,162,30,.14)', sub: '' },
-    { label: t("累计播放"), value: v?.views ?? dash, icon: 'TrendCharts', color: '#67c23a', tint: 'rgba(103,194,58,.12)', sub: '' },
-    { label: t("收藏总数"), value: overview.value?.favorites ?? dash, icon: 'Star', color: '#e6a23c', tint: 'rgba(230,162,60,.12)', sub: '' },
-    { label: t("未读通知"), value: can('system:notice:read') ? unread.value : dash, icon: 'Bell', color: '#f56c6c', tint: 'rgba(245,108,108,.12)', sub: '' },
-  ]
+    { label: t("影片总数"), value: v?.total ?? dash, icon: 'VideoCamera', color: 'var(--el-color-primary)', tint: 'var(--el-color-primary-light-9)', sub: overview.value ? `${t('近 7 日 +')}${overview.value.addedLast7Days}` : '', video: true },
+    { label: t("系统用户"), value: overview.value?.users ?? dash, icon: 'User', color: '#409eff', tint: 'rgba(64,158,255,.12)', sub: '', video: false },
+    { label: t("待审核"), value: pendingAudit.value ?? v?.pending ?? dash, icon: 'Clock', color: 'var(--el-color-warning)', tint: 'rgba(230,162,30,.14)', sub: '', video: true },
+    { label: t("累计播放"), value: v?.views ?? dash, icon: 'TrendCharts', color: '#67c23a', tint: 'rgba(103,194,58,.12)', sub: '', video: true },
+    { label: t("收藏总数"), value: overview.value?.favorites ?? dash, icon: 'Star', color: '#e6a23c', tint: 'rgba(230,162,60,.12)', sub: '', video: true },
+    { label: t("未读通知"), value: can('system:notice:read') ? unread.value : dash, icon: 'Bell', color: '#f56c6c', tint: 'rgba(245,108,108,.12)', sub: '', video: false },
+  ].filter((item) => !item.video || hasVideo.value)
 })
 
 // 快捷入口直接取后端下发的可见菜单，天然跟着权限走
@@ -250,7 +275,7 @@ const shortcuts = computed(() => {
   return shortcutCodes.map((code) => map.get(code)).filter((n): n is MenuNode => Boolean(n)).slice(0, 8)
 })
 
-// Launchpad 风格：每个入口分配一组渐变主色，视频子系统固定用系统主色
+// Launchpad 风格：菜单入口分配一组渐变主色，子系统入口沿用登记表里的主/副色
 const ACCENTS: [string, string][] = [
   ['#e50914', '#ff6a3d'], ['#3b82f6', '#7dd3fc'], ['#8b5cf6', '#c4b5fd'],
   ['#10b981', '#6ee7b7'], ['#f59e0b', '#fcd34d'], ['#ec4899', '#f9a8d4'],
@@ -263,7 +288,20 @@ interface ShortcutItem {
   accent: [string, string]
   run: () => void
 }
+const subsystemShortcuts = computed<ShortcutItem[]>(() => activeSystems.value
+  .filter((s) => !isCurrentSubsystem(s))
+  .map((s, i) => ({
+    code: `subsystem-${s.code}`,
+    title: t(s.shortName || s.name),
+    icon: s.icon || 'Menu',
+    accent: [
+      s.accent || ACCENTS[i % ACCENTS.length][0],
+      s.accent2 || ACCENTS[i % ACCENTS.length][1],
+    ] as [string, string],
+    run: () => openSubsystem(s),
+  })))
 const shortcutItems = computed<ShortcutItem[]>(() => [
+  ...subsystemShortcuts.value,
   ...shortcuts.value.map((n, i) => ({
     code: n.code,
     title: n.title,
@@ -271,14 +309,7 @@ const shortcutItems = computed<ShortcutItem[]>(() => [
     accent: ACCENTS[i % ACCENTS.length],
     run: () => go(n.path),
   })),
-  {
-    code: 'video-subsystem',
-    title: t("视频子系统"),
-    icon: 'VideoCamera',
-    accent: ACCENTS[0],
-    run: openVideo,
-  },
-])
+].slice(0, 8))
 
 // 卡片跟随鼠标做轻微 3D 倾斜，光晕跟随指针；移出复位
 const onShortcutMove = (e: MouseEvent): void => {
@@ -298,10 +329,10 @@ const onShortcutLeave = (e: MouseEvent): void => {
 }
 
 const todos = computed(() => [
-  { label: t("待审核影片"), count: pendingAudit.value, path: '/console/video-mgmt/audit', color: 'var(--el-color-warning)' },
-  { label: t("未读通知"), count: can('system:notice:read') ? unread.value : null, path: '/console/notices', color: '#f56c6c' },
-  { label: t("存储异常文件"), count: missingFiles.value, path: '/console/video-mgmt/site', color: 'var(--el-color-danger)' },
-])
+  { label: t("待审核影片"), count: pendingAudit.value, path: '/console/video-mgmt/audit', color: 'var(--el-color-warning)', video: true },
+  { label: t("未读通知"), count: can('system:notice:read') ? unread.value : null, path: '/console/notices', color: '#f56c6c', video: false },
+  { label: t("存储异常文件"), count: missingFiles.value, path: '/console/video-mgmt/site', color: 'var(--el-color-danger)', video: true },
+].filter((item) => !item.video || hasVideo.value))
 
 const viewMax = computed(() => Math.max(1, ...(overview.value?.viewTrend.map((p) => p.views) || [0])))
 const tagMax = computed(() => Math.max(1, ...(overview.value?.hotTags.map((t) => t.videoCount) || [0])))
@@ -321,14 +352,17 @@ const storageLine = computed(() => {
 const storageArea = computed(() => storageLine.value ? `0,130 ${storageLine.value} 600,130` : '')
 
 onMounted(async () => {
+  await loadActiveSystems()
   const jobs: Promise<unknown>[] = []
-  if (can('video:admin:view')) {
-    jobs.push(getSiteOverview().then((r) => { overview.value = r }).catch(() => {}))
-    jobs.push(getStorageIntegrity().then((r) => { missingFiles.value = r.missing.length }).catch(() => {}))
-  }
-  if (can('video:audit:list')) {
-    jobs.push(listAuditVideos({ page: 1, pageSize: 1, auditStatus: 0 })
-      .then((r) => { pendingAudit.value = r.total }).catch(() => {}))
+  if (hasVideo.value) {
+    if (can('video:admin:view')) {
+      jobs.push(getSiteOverview().then((r) => { overview.value = r }).catch(() => {}))
+      jobs.push(getStorageIntegrity().then((r) => { missingFiles.value = r.missing.length }).catch(() => {}))
+    }
+    if (can('video:audit:list')) {
+      jobs.push(listAuditVideos({ page: 1, pageSize: 1, auditStatus: 0 })
+        .then((r) => { pendingAudit.value = r.total }).catch(() => {}))
+    }
   }
   if (can('system:notice:read')) {
     jobs.push(getUnreadNoticeCount().then((r) => { unread.value = r.count }).catch(() => {}))

@@ -8,6 +8,7 @@ import RoleManagePage from '../views/system/RoleManagePage.vue'
 import MenuManagePage from '../views/system/MenuManagePage.vue'
 import DeptManagePage from '../views/system/DeptManagePage.vue'
 import PostManagePage from '../views/system/PostManagePage.vue'
+import SubsystemManagePage from '../views/system/SubsystemManagePage.vue'
 import DictManagePage from '../views/system/DictManagePage.vue'
 import ConfigManagePage from '../views/system/ConfigManagePage.vue'
 import NoticeManagePage from '../views/system/NoticeManagePage.vue'
@@ -36,6 +37,7 @@ const componentMap: Record<string, Component> = {
   MenuManagePage: markRaw(MenuManagePage),
   DeptManagePage: markRaw(DeptManagePage),
   PostManagePage: markRaw(PostManagePage),
+  SubsystemManagePage: markRaw(SubsystemManagePage),
   DictManagePage: markRaw(DictManagePage),
   ConfigManagePage: markRaw(ConfigManagePage),
   NoticeManagePage: markRaw(NoticeManagePage),
