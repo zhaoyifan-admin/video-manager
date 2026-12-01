@@ -6,8 +6,9 @@
       </el-button>
     </div>
     <tvue-crud
-        ref="typeCrudRef"
-        :option="option"
+      ref="typeCrudRef"
+      :permission="typePermission"
+      :option="option"
         :data="data"
         :page="page"
         v-model:search="search"
@@ -46,8 +47,9 @@
     <el-dialog v-model="itemVisible" :title="`${t('字典项 · ')}${activeType ? dictName(activeType) : ''}`" width="820px"
                destroy-on-close>
       <tvue-crud
-          ref="itemCrudRef"
-          :option="itemOption"
+        ref="itemCrudRef"
+        :permission="itemPermission"
+        :option="itemOption"
           :data="items"
           :page="itemPage"
           v-model:search="itemSearch"
@@ -83,6 +85,7 @@
 
 <script setup lang="ts">
 import {localizedMenu, t} from '@/locales'
+import { crudPermission } from '../../utils/permission'
 import {queryValue, useCrudSearch} from '@/utils/crud'
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
@@ -91,19 +94,25 @@ import {
   listDictTypes, refreshDictCache, updateDictItem, updateDictType,
   type DictItem, type DictType,
 } from '../../api'
-import {useAuthStore} from '../../stores/auth'
 import {useLocaleStore} from '../../stores/locale'
 
-const auth = useAuthStore()
 const locale = useLocaleStore()
+const typePermission = crudPermission({
+  addBtn: 'system:dict:create',
+  editBtn: 'system:dict:update',
+  delBtn: 'system:dict:delete',
+})
+const itemPermission = crudPermission({
+  addBtn: 'system:dict:item',
+  editBtn: 'system:dict:item',
+  delBtn: 'system:dict:item',
+})
 
 /** 写入表单里 i18n 对象的某个语言译文。 */
 const setI18nField = (target: Record<string, unknown> | undefined, lang: string, text: unknown): void => {
   if (!target) return
   target[lang] = String(text ?? '')
 }
-const can = (code: string): boolean =>
-    Boolean(auth.user?.permissions?.includes('*') || auth.user?.permissions?.includes(code))
 
 const data = ref<DictType[]>([])
 const typeCrudRef = ref<{ tableForm?: Record<string, unknown> }>()
@@ -113,9 +122,7 @@ const page = reactive({currentPage: 1, pageSize: 10, total: 0})
 const refreshing = ref(false)
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, index: true, searchSpan: 6, overHidden: true,
-  addBtn: can('system:dict:create'),
-  editBtn: can('system:dict:update'),
-  delBtn: can('system:dict:delete'),
+  addBtn: true, editBtn: true, delBtn: true,
   column: [
     {label: t("字典编码"), prop: 'code', search: true, width: 160},
     {label: t("字典名称"), prop: 'name', search: true, span: 12},
@@ -218,9 +225,7 @@ const itemSearch = reactive<Record<string, unknown>>({})
 const itemPage = reactive({currentPage: 1, pageSize: 10, total: 0})
 const itemOption = reactive<Record<string, unknown>>({
   border: false, stripe: true, index: true, menuWidth: 130, size: 'small', searchSpan: 8,
-  addBtn: can('system:dict:item'),
-  editBtn: can('system:dict:item'),
-  delBtn: can('system:dict:item'),
+  addBtn: true, editBtn: true, delBtn: true,
   column: [
     {label: t("字典值"), prop: 'value', search: true, span: 12},
     {label: t("显示文案"), prop: 'label', search: true, span: 12},

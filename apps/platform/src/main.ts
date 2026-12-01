@@ -18,6 +18,7 @@ import { i18n } from './locales'
 import { useLocaleStore } from './stores/locale'
 import { useThemeStore } from './stores/theme'
 import { permissionDirective } from './directives/permission'
+import { can } from './utils/permission'
 
 const app = createApp({
   setup() {
@@ -28,6 +29,8 @@ const app = createApp({
 })
 const pinia = createPinia()
 app.use(pinia)
+// 模板中统一用 $can('system:user:create')，与 v-permission 共用同一判定逻辑。
+app.config.globalProperties.$can = can
 useThemeStore().init()
 useLocaleStore().init()
 app.use(i18n)

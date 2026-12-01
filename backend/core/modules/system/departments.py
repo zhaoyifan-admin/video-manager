@@ -2,12 +2,12 @@
 
 ancestor_path 形如 /1/3/，用 LIKE '/1/3/%' 可一次性查出所有后代部门（P3 数据范围消费）。
 """
-from flask import Blueprint, request
+from flask import Blueprint, g, request
 
 import db
 from auth import require_login
 from responses import fail, ok
-from core.security import require_perm
+from core.security import can_assign_dept, dept_scope, require_perm
 from .support import get_conn
 from .support import  page_args
 
@@ -92,10 +92,16 @@ def _path(conn, parent_id):
 @bp.get("")
 @require_login
 @require_perm("system:dept:list")
+@dept_scope()
 def list_departments():
+    where, args = "", []
+    if not g.scope_dept_all:
+        ids = g.scope_dept_ids or [0]
+        where = f"WHERE d.id IN ({','.join(['%s'] * len(ids))})"
+        args = ids
     rows = db.query(
         "SELECT d.*, (SELECT COUNT(*) FROM sys_user_profile p WHERE p.dept_id = d.id) user_count "
-        "FROM sys_dept d ORDER BY d.sort_no, d.id"
+        f"FROM sys_dept d {where} ORDER BY d.sort_no, d.id", args
     )
     return ok({"items": _tree(rows)})
 
@@ -114,6 +120,8 @@ def create_department():
     conn = get_conn()
     try:
         parent_id = int(data.get("parentId") or 0)
+        if not can_assign_dept(g.user, parent_id):
+            return fail("父部门不在当前数据范围内")
         path = _path(conn, parent_id)
         base_values = (
             code, parent_id, path, name,
@@ -157,7 +165,11 @@ def update_department(dept_id):
     existing = db.query("SELECT * FROM sys_dept WHERE id = %s", (dept_id,), one=True)
     if not existing:
         return fail("部门不存在", 404)
+    if not can_assign_dept(g.user, dept_id):
+        return fail("无权操作该部门", 403)
     parent_id = int(data.get("parentId") or 0)
+    if not can_assign_dept(g.user, parent_id):
+        return fail("父部门不在当前数据范围内")
     check_conn = get_conn()
     try:
         descendants = _descendant_ids(check_conn, dept_id)
@@ -207,6 +219,8 @@ def update_department(dept_id):
 @require_login
 @require_perm("system:dept:delete")
 def delete_department(dept_id):
+    if not can_assign_dept(g.user, dept_id):
+        return fail("无权操作该部门", 403)
     conn = get_conn()
     try:
         if conn.execute("SELECT id FROM sys_dept WHERE parent_id = %s LIMIT 1", (dept_id,)).fetchone():

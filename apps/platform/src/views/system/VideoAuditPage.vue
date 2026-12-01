@@ -13,7 +13,7 @@
         <el-button v-if="row.auditStatus === 0" link type="success" v-permission="'video:audit:review'" @click="doReview(row as AuditVideoItem, 1)">{{ t("通过") }}</el-button>
         <el-button v-if="row.auditStatus === 0" link type="danger" v-permission="'video:audit:review'" @click="openReject(row as AuditVideoItem)">{{ t("驳回") }}</el-button>
         <el-button v-if="row.auditStatus === 2" link type="success" v-permission="'video:audit:review'" @click="doReview(row as AuditVideoItem, 1)">{{ t("恢复通过") }}</el-button>
-        <el-button link type="primary" @click="openTimeline(row as AuditVideoItem)">{{ t("记录") }}</el-button>
+        <el-button link type="primary" v-permission="'video:audit:list'" @click="openTimeline(row as AuditVideoItem)">{{ t("记录") }}</el-button>
       </template>
       <template #auditStatus="{ row }">
         <el-tag :type="statusTag(row.auditStatus)" size="small">{{ statusText(row.auditStatus) }}</el-tag>

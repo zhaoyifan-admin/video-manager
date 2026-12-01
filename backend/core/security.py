@@ -7,7 +7,8 @@ from functools import wraps
 
 from flask import g, jsonify
 
-from .audit import scope_clause
+import db
+from .audit import scope_clause, visible_dept_ids
 from .rbac import load_identity
 
 
@@ -16,6 +17,38 @@ def has_permission(user, code):
         return False
     permissions = load_identity(user).get("permissions") or []
     return "*" in permissions or code in permissions
+
+
+def dept_scope():
+    """视图装饰器：注入当前用户可见的部门集合，供部门列表/表单候选复用。"""
+    def decorator(fn):
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            allow_all, ids = visible_dept_ids(g.user)
+            g.scope_dept_all = allow_all
+            g.scope_dept_ids = ids
+            return fn(*args, **kwargs)
+        return wrapper
+    return decorator
+
+
+def can_assign_dept(user, dept_id):
+    """目标部门是否落在当前用户数据范围内；dept_id=0 视为部门外，拒绝非 ALL。"""
+    allow_all, ids = visible_dept_ids(user)
+    return allow_all or int(dept_id or 0) in ids
+
+
+def can_access_user(user, target_user_id):
+    """目标账号是否落在当前用户数据范围内。"""
+    if not user:
+        return False
+    clause, params = scope_clause(user, "u.id")
+    row = db.query(
+        f"SELECT 1 AS ok FROM users u WHERE u.id = %s AND {clause}",
+        [target_user_id] + list(params),
+        one=True,
+    )
+    return bool(row)
 
 
 def require_perm(code):

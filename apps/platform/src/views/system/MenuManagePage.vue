@@ -106,6 +106,7 @@
 
 <script setup lang="ts">
 import { t } from '@/locales'
+import { crudPermission } from '../../utils/permission'
 import { useCrudSearch } from '@/utils/crud'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -149,11 +150,11 @@ const selectedRows = ref<MenuItem[]>([])
 const deleting = ref(false)
 
 // crud 原生按钮（新增/编辑/删除）的权限交给组件内置的 v-permission 指令校验
-const permission = {
+const permission = crudPermission({
   addBtn: 'system:menu:create',
   editBtn: 'system:menu:update',
   delBtn: 'system:menu:delete',
-}
+})
 
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true,

@@ -162,6 +162,52 @@ def _dept_of(user_id):
     return int(row["dept_id"]) if row and row["dept_id"] else 0
 
 
+def visible_dept_ids(user):
+    """返回 (是否可见全部部门, 可见部门 ID 列表)。
+
+    与 scope_clause 共用 effective_scope，但面向“部门/表单候选”这类
+    没有 owner 字段的资源。SELF 只暴露本人所属部门；未分配部门时一律空集。
+    """
+    if not user:
+        return False, []
+    scope = effective_scope(user)
+    if scope == "ALL":
+        return True, []
+    dept_id = _dept_of(user["id"])
+    if scope == "SELF":
+        return False, [dept_id] if dept_id else []
+    if not dept_id:
+        return False, []
+    if scope == "DEPT":
+        return False, [dept_id]
+    if scope == "DEPT_TREE":
+        row = db.query(
+            "SELECT ancestor_path FROM sys_dept WHERE id = %s", (dept_id,), one=True
+        )
+        base = (row or {}).get("ancestor_path") or "/"
+        pattern = f"{base}{dept_id}/%"
+        rows = db.query("SELECT id FROM sys_dept WHERE ancestor_path LIKE %s", (pattern,)) or []
+        return False, [dept_id] + [int(item["id"]) for item in rows]
+
+    # CUSTOM：仅 sys_role_dept 授权的部门。
+    codes = _user_roles(user)
+    try:
+        marks = ",".join(["%s"] * len(codes))
+        role_rows = db.query(
+            f"SELECT id FROM sys_role WHERE status = 1 AND role_code IN ({marks})", codes
+        ) or []
+        role_ids = [item["id"] for item in role_rows]
+    except Exception:  # noqa: BLE001 - 缺表兼容
+        role_ids = []
+    if not role_ids:
+        return False, []
+    marks = ",".join(["%s"] * len(role_ids))
+    rows = db.query(
+        f"SELECT DISTINCT dept_id FROM sys_role_dept WHERE role_id IN ({marks})", role_ids
+    ) or []
+    return False, [int(item["dept_id"]) for item in rows if item["dept_id"]]
+
+
 def scope_clause(user, owner_field="user_id", table_alias=""):
     """返回 (SQL 片段, 参数列表)，供列表接口参数化拼接。
 

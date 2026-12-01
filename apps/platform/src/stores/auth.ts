@@ -20,6 +20,7 @@ export const useAuthStore = defineStore('auth', {
     async fetchMe(): Promise<CurrentUser | null> {
       try {
         this.user = await getMe()
+        this.permissions = [...(this.user?.permissions || [])]
         // 角色授权变更后刷新身份时，必须同步 readyPromise，
         // 否则路由守卫会从旧的 Promise 拿到改动前的权限。
         readyPromise = Promise.resolve(this.user)
@@ -40,6 +41,7 @@ export const useAuthStore = defineStore('auth', {
       try {
         const user = await getMe()
         this.user = user
+        this.permissions = [...(user?.permissions || [])]
         readyPromise = Promise.resolve(user)
       } catch {
         // 保留当前 user 与 readyPromise，下一次导航仍按旧身份继续。
@@ -49,6 +51,7 @@ export const useAuthStore = defineStore('auth', {
 
     setUser(user: CurrentUser | null): void {
       this.user = user
+      this.permissions = [...(user?.permissions || [])]
       readyPromise = Promise.resolve(user)
     },
 

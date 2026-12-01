@@ -10,6 +10,7 @@
     </div>
 
     <tvue-crud
+      :permission="permission"
       :option="option"
       :data="data"
       @on-load="onLoad"
@@ -26,7 +27,7 @@
         </template>
         <el-button v-if="row.auditStatus === 2" link type="warning" v-permission="'video:taxonomy:manage'" @click="doResubmit(row as TaxonomyRow)">{{ t("重新提交") }}</el-button>
         <el-button link type="primary" v-permission="'video:taxonomy:manage'" @click="openEdit(row as TaxonomyRow)">{{ t("编辑") }}</el-button>
-        <el-button link type="primary" @click="openLogs(row as TaxonomyRow)">{{ t("留痕") }}</el-button>
+        <el-button link type="primary" v-permission="['video:taxonomy:review', 'video:taxonomy:manage']" @click="openLogs(row as TaxonomyRow)">{{ t("留痕") }}</el-button>
         <el-button link type="danger" v-permission="'video:taxonomy:manage'" @click="onDelete(row as TaxonomyRow)">{{ t("删除") }}</el-button>
       </template>
       <template #auditStatus="{ row }">
@@ -79,6 +80,7 @@
 
 <script setup lang="ts">
 import { t } from '@/locales'
+import { crudPermission } from '../../utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
 import { reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -91,6 +93,7 @@ const resource = ref('tag')
 const data = ref<TaxonomyRow[]>([])
 const saving = ref(false)
 const search = reactive<Record<string, unknown>>({})
+const permission = crudPermission({ addBtn: 'video:taxonomy:manage' })
 
 const statusMap: Record<number, string> = { 0: t("待审核"), 1: t("已通过"), 2: t("已驳回") }
 const statusText = (s: number): string => statusMap[s] || t("未知")

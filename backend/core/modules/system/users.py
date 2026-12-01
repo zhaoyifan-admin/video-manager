@@ -12,7 +12,7 @@ from flask import Blueprint, g, request, send_file
 import db
 from auth import hash_password, require_login
 from responses import fail, ok
-from core.security import require_perm
+from core.security import can_access_user, can_assign_dept, data_scope, require_perm
 from .support import get_conn
 from .support import  (
     VALID_ROLES, like, page_args, pwd_policy, sync_user_posts, sync_user_roles,
@@ -60,9 +60,10 @@ def _row(item):
 @bp.get("")
 @require_login
 @require_perm("system:user:list")
+@data_scope(owner_field="u.id")
 def list_users():
     page, size = page_args()
-    where, args = ["1 = 1"], []
+    where, args = ["1 = 1", g.scope_sql], list(g.scope_params)
     keyword = like(request.args.get("keyword"))
     if keyword:
         where.append("(u.username LIKE %s OR p.display_name LIKE %s)")
@@ -101,6 +102,8 @@ def create_user():
     roles = data.get("roleCodes") or ["user"]
     if not username:
         return fail("用户名不能为空")
+    if not can_assign_dept(g.user, data.get("deptId") or 0):
+        return fail("部门不在当前数据范围内", 403)
     if db.query("SELECT id FROM users WHERE username = %s", (username,), one=True):
         return fail("该用户名已被注册")
     error = validate_password(password)
@@ -146,6 +149,10 @@ def update_user(user_id):
     row = db.query("SELECT id, username, role FROM users WHERE id = %s", (user_id,), one=True)
     if not row:
         return fail("用户不存在", 404)
+    if not can_access_user(g.user, user_id):
+        return fail("无权操作该用户", 403)
+    if "deptId" in data and not can_assign_dept(g.user, data.get("deptId") or 0):
+        return fail("部门不在当前数据范围内", 403)
     if row["role"] == "admin" and data.get("enabled") is False and g.user["id"] == user_id:
         return fail("不能停用当前登录的超管账号")
     conn = get_conn()
@@ -188,6 +195,8 @@ def delete_user(user_id):
     row = db.query("SELECT role FROM users WHERE id = %s", (user_id,), one=True)
     if not row:
         return fail("用户不存在", 404)
+    if not can_access_user(g.user, user_id):
+        return fail("无权操作该用户", 403)
     if row["role"] == "admin":
         return fail("超级管理员账号不可删除")
     conn = get_conn()
@@ -211,6 +220,8 @@ def reset_password(user_id):
     password = str(data.get("password") or "")
     if not db.query("SELECT id FROM users WHERE id = %s", (user_id,), one=True):
         return fail("用户不存在", 404)
+    if not can_access_user(g.user, user_id):
+        return fail("无权操作该用户", 403)
     error = validate_password(password, user_id=user_id)
     if error:
         return fail(error)
@@ -308,6 +319,9 @@ def import_users():
             if not dept_code or not dept:
                 failed.append({"row": 0, "reason": f"部门编码不存在：{dept_code or '空'}"})
                 continue
+            if not can_assign_dept(g.user, dept["id"]):
+                failed.append({"row": 0, "reason": f"部门不在当前数据范围内：{dept_code}"})
+                continue
             posts = []
             for code in post_codes:
                 post = conn.execute(
@@ -349,10 +363,11 @@ def import_users():
 @bp.get("/export")
 @require_login
 @require_perm("system:user:export")
+@data_scope(owner_field="u.id")
 def export_users():
-    """按当前筛选条件导出，不偷跑全表。"""
+    """按当前筛选条件导出，不偷跑全表，并叠加数据范围。"""
     from openpyxl import Workbook
-    where, args = ["1 = 1"], []
+    where, args = ["1 = 1", g.scope_sql], list(g.scope_params)
     keyword = like(request.args.get("keyword"))
     if keyword:
         where.append("(u.username LIKE %s OR p.display_name LIKE %s)")

@@ -6,6 +6,7 @@
     <!--      </el-button>-->
     <!--    </div>-->
     <tvue-crud
+        :permission="permission"
         :option="option"
         :data="data"
         :page="page"
@@ -22,6 +23,7 @@
 
 <script setup lang="ts">
 import {t} from '@/locales'
+import { crudPermission } from '../../utils/permission'
 import {queryValue, useCrudSearch} from '@/utils/crud'
 import {reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
@@ -29,11 +31,12 @@ import {
   createConfig, deleteConfig, listConfigs, refreshConfigCache, updateConfig,
   type ConfigItem,
 } from '../../api'
-import {useAuthStore} from '../../stores/auth'
 
-const auth = useAuthStore()
-const can = (code: string): boolean =>
-    Boolean(auth.user?.permissions?.includes('*') || auth.user?.permissions?.includes(code))
+const permission = crudPermission({
+  addBtn: 'system:config:create',
+  editBtn: 'system:config:update',
+  delBtn: 'system:config:delete',
+})
 
 const data = ref<ConfigItem[]>([])
 const search = reactive<Record<string, unknown>>({})
@@ -48,9 +51,7 @@ const valueTypes = [
 
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 150, index: true, height: 'auto', searchSpan: 6, overHidden: true,
-  addBtn: can('system:config:create'),
-  editBtn: can('system:config:update'),
-  delBtn: can('system:config:delete'),
+  addBtn: true, editBtn: true, delBtn: true,
   column: [
     {label: t("参数键"), prop: 'key', search: true, width: 190},
     {label: t("参数值"), prop: 'value', span: 24},

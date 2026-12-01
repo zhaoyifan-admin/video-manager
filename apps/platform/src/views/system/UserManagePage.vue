@@ -1,6 +1,7 @@
 <template>
   <div class="console-page">
     <tvue-crud
+          :permission="permission"
           :option="option"
           :data="data"
           :page="page"
@@ -64,6 +65,7 @@
 
 <script setup lang="ts">
 import { t } from '@/locales'
+import { crudPermission } from '../../utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
 import {reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
@@ -78,6 +80,11 @@ import {
 const data = ref<SystemUser[]>([])
 const search = reactive<Record<string, unknown>>({})
 const page = reactive({currentPage: 1, pageSize: 10, total: 0})
+const permission = crudPermission({
+  addBtn: 'system:user:create',
+  editBtn: 'system:user:update',
+  delBtn: 'system:user:delete',
+})
 
 const formOptions = reactive<{
   departments: Array<{ id: number; name: string }>;

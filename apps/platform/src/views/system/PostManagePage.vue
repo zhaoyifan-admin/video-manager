@@ -1,6 +1,7 @@
 <template>
   <div class="console-page">
     <tvue-crud
+      :permission="permission"
       :option="option"
       :data="data"
       :page="page"
@@ -17,6 +18,7 @@
 
 <script setup lang="ts">
 import { t } from '@/locales'
+import { crudPermission } from '../../utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
 import { reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -25,6 +27,11 @@ import { createPost, deletePost, listPosts, updatePost, type PostItem } from '..
 const data = ref<PostItem[]>([])
 const search = reactive<Record<string, unknown>>({})
 const page = reactive({ currentPage: 1, pageSize: 10, total: 0 })
+const permission = crudPermission({
+  addBtn: 'system:post:create',
+  editBtn: 'system:post:update',
+  delBtn: 'system:post:delete',
+})
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 150, index: true, searchSpan: 6, overHidden: true,
   column: [

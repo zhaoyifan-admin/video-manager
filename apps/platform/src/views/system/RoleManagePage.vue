@@ -1,6 +1,7 @@
 <template>
   <div class="console-page">
     <tvue-crud
+      :permission="permission"
       :option="option"
       :data="data"
       :page="page"
@@ -108,6 +109,7 @@ import {
   OfficeBuilding, User, Lock, DataAnalysis, UserFilled,
 } from '@element-plus/icons-vue'
 import { useLocaleStore } from '../../stores/locale'
+import { crudPermission } from '../../utils/permission'
 import { useAuthStore } from '../../stores/auth'
 import {
   assignRoleDepts, assignRoleMenus, createRole, deleteRole, getRoleDepts, getRoleMenus,
@@ -118,6 +120,11 @@ import {
 const data = ref<SystemRole[]>([])
 const search = reactive<Record<string, unknown>>({})
 const page = reactive({ currentPage: 1, pageSize: 10, total: 0 })
+const permission = crudPermission({
+  addBtn: 'system:role:create',
+  editBtn: 'system:role:update',
+  delBtn: 'system:role:delete',
+})
 
 type ScopeValue = SystemRole['dataScope']
 

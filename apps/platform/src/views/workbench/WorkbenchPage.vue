@@ -196,6 +196,7 @@ import {
   type MyNoticeItem, type SiteOverview,
 } from '../../api'
 import { useAuthStore } from '../../stores/auth'
+import { can } from '../../utils/permission'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -207,11 +208,6 @@ const unread = ref(0)
 const pendingAudit = ref<number | null>(null)
 const missingFiles = ref<number | null>(null)
 const chart = ref<'views' | 'tags' | 'storage'>('views')
-
-const can = (code: string): boolean => {
-  const perms = user.value?.permissions || []
-  return perms.includes('*') || perms.includes(code)
-}
 
 const now = new Date()
 const today = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' }).format(now)

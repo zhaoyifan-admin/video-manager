@@ -4,6 +4,7 @@
       <el-button v-permission="'system:notice:create'" type="primary" size="small" @click="openForm()">{{ t("新增公告") }}</el-button>
     </div>
     <tvue-crud
+      :permission="permission"
       :option="option"
       :data="data"
       :page="page"
@@ -72,6 +73,7 @@
 
 <script setup lang="ts">
 import { t } from '@/locales'
+import { crudPermission } from '../../utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
 import { reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -79,11 +81,8 @@ import {
   createNotice, deleteNotice, listNotices, publishNotice, updateNotice, withdrawNotice,
   type NoticeItem,
 } from '../../api'
-import { useAuthStore } from '../../stores/auth'
 
-const auth = useAuthStore()
-const can = (code: string): boolean =>
-  Boolean(auth.user?.permissions?.includes('*') || auth.user?.permissions?.includes(code))
+const permission = crudPermission({ delBtn: 'system:notice:delete' })
 
 const data = ref<NoticeItem[]>([])
 const search = reactive<Record<string, unknown>>({})
@@ -102,7 +101,7 @@ const statuses = [
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 230, index: true, searchSpan: 6,
   addBtn: false, editBtn: false, overHidden: true,
-  delBtn: can('system:notice:delete'),
+  delBtn: true,
   column: [
     { label: t("标题"), prop: 'title', search: true },
     {

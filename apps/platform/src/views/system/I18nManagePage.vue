@@ -48,6 +48,7 @@
 
 <script setup lang="ts">
 import { t } from '@/locales'
+import { crudPermission } from '../../utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
 import { reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type UploadRawFile } from 'element-plus'
@@ -70,11 +71,11 @@ const data = ref<LanguageItem[]>([])
 const importing = ref(false)
 const crudRef = ref<{ tableForm?: FormRow }>()
 
-const permission = {
+const permission = crudPermission({
   addBtn: 'system:i18n:create',
   editBtn: 'system:i18n:update',
   delBtn: 'system:i18n:delete',
-}
+})
 
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, overHidden: true,

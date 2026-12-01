@@ -2,11 +2,12 @@
 
 所有子接口共用 /api/system 前缀；业务子模块按资源拆蓝图，URL 前缀保持 P0 约定。
 """
-from flask import Blueprint
+from flask import Blueprint, g
 
 from auth import current_user, require_login
 from responses import ok
 from ...rbac import load_identity, load_menus
+from ...security import dept_scope
 from .support import pwd_policy
 from .users import bp as users_bp
 from .roles import bp as roles_bp
@@ -45,15 +46,22 @@ def security_policy():
 
 @bp.get("/options")
 @require_login
+@dept_scope()
 def options():
-    """用户/角色表单的候选项：部门、岗位、角色。"""
+    """用户/角色表单的候选项：部门、岗位、角色（部门受数据范围约束）。"""
     import db
+    dept_where = "enabled_flag = 1"
+    dept_args: list[int] = []
+    if not g.scope_dept_all:
+        ids = g.scope_dept_ids or [0]
+        dept_where += f" AND id IN ({','.join(['%s'] * len(ids))})"
+        dept_args = ids
     return ok({
         "departments": [
             {"id": row["id"], "code": row["dept_code"], "name": row["dept_name"]}
             for row in db.query(
-                "SELECT id, dept_code, dept_name FROM sys_dept WHERE enabled_flag = 1 "
-                "ORDER BY sort_no, id"
+                f"SELECT id, dept_code, dept_name FROM sys_dept WHERE {dept_where} "
+                "ORDER BY sort_no, id", dept_args
             )
         ],
         "posts": [
