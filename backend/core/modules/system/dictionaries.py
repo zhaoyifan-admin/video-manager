@@ -11,13 +11,18 @@ import db
 from auth import require_login
 from responses import fail, ok
 from core.security import require_perm
-from ... import cache
+from ... import cache, i18n_store
 from .support import get_conn, page_args
 
 bp = Blueprint("system_dictionaries", __name__)
 
 DICT_TTL = 300
 CODE_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,63}$")
+# 译文存 other 分表：sub_module 区分对象，field 区分字段。
+I18N_TYPE_MODULE = "dict_type"
+I18N_ITEM_MODULE = "dict_item"
+I18N_TYPE_FIELD = "name"
+I18N_ITEM_FIELD = "label"
 
 
 def _dict_version():
@@ -45,20 +50,20 @@ def _bool(value, default=True):
     return 1 if value else 0
 
 
-def _type(row):
+def _type(row, i18n=None):
     return {
         "id": row["id"], "code": row["dict_code"], "name": row["dict_name"],
         "enabled": bool(row["enabled_flag"]), "remark": row["remark"] or "",
-        "itemCount": row.get("item_count", 0),
+        "itemCount": row.get("item_count", 0), "i18n": i18n or {},
     }
 
 
-def _item(row):
+def _item(row, i18n=None):
     return {
         "id": row["id"], "dictTypeId": row["dict_type_id"],
         "dictCode": row.get("dict_code", ""), "value": row["item_value"],
         "label": row["item_label"], "sortNo": row["sort_no"],
-        "enabled": bool(row["enabled_flag"]),
+        "enabled": bool(row["enabled_flag"]), "i18n": i18n or {},
     }
 
 
@@ -78,8 +83,11 @@ def list_types():
         f"FROM sys_dict_type t {where} ORDER BY t.dict_code, t.id LIMIT %s OFFSET %s",
         args + [size, (page - 1) * size],
     )
-    return ok({"items": [_type(row) for row in rows], "total": total,
-               "page": page, "pageSize": size})
+    i18n_map = i18n_store.load_map(
+        "other", [row["id"] for row in rows], I18N_TYPE_FIELD, I18N_TYPE_MODULE
+    )
+    return ok({"items": [_type(row, i18n_map.get(row["id"])) for row in rows],
+               "total": total, "page": page, "pageSize": size})
 
 
 @bp.post("/dict-types")
@@ -95,13 +103,24 @@ def create_type():
         return fail("字典名称不能为空")
     if db.query("SELECT id FROM sys_dict_type WHERE dict_code = %s", (code,), one=True):
         return fail("字典编码已存在")
-    result = db.execute(
-        "INSERT INTO sys_dict_type (dict_code, dict_name, enabled_flag, remark) "
-        "VALUES (%s, %s, %s, %s)",
-        (code, name, _bool(data.get("enabled")), str(data.get("remark") or "")),
-    )
-    _bump_version()
-    return ok({"id": result["lastrowid"]})
+    conn = get_conn()
+    try:
+        result = conn.execute(
+            "INSERT INTO sys_dict_type (dict_code, dict_name, enabled_flag, remark) "
+            "VALUES (%s, %s, %s, %s)",
+            (code, name, _bool(data.get("enabled")), str(data.get("remark") or "")),
+        )
+        type_id = result.lastrowid
+        i18n_store.save_map(conn, "other", type_id, I18N_TYPE_FIELD,
+                            data.get("i18n"), I18N_TYPE_MODULE)
+        _bump_version(conn)
+        conn.commit()
+        return ok({"id": type_id})
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 @bp.put("/dict-types/<int:type_id>")
@@ -119,14 +138,25 @@ def update_type(type_id):
     if db.query("SELECT id FROM sys_dict_type WHERE dict_code = %s AND id <> %s",
                 (code, type_id), one=True):
         return fail("字典编码已存在")
-    db.execute(
-        "UPDATE sys_dict_type SET dict_code = %s, dict_name = %s, enabled_flag = %s, "
-        "remark = %s WHERE id = %s",
-        (code, name, _bool(data.get("enabled", bool(existing["enabled_flag"]))),
-         str(data.get("remark") or existing["remark"] or ""), type_id),
-    )
-    _bump_version()
-    return ok({"id": type_id})
+    conn = get_conn()
+    try:
+        conn.execute(
+            "UPDATE sys_dict_type SET dict_code = %s, dict_name = %s, enabled_flag = %s, "
+            "remark = %s WHERE id = %s",
+            (code, name, _bool(data.get("enabled", bool(existing["enabled_flag"]))),
+             str(data.get("remark") or existing["remark"] or ""), type_id),
+        )
+        if "i18n" in data:
+            i18n_store.save_map(conn, "other", type_id, I18N_TYPE_FIELD,
+                                data["i18n"], I18N_TYPE_MODULE)
+        _bump_version(conn)
+        conn.commit()
+        return ok({"id": type_id})
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 @bp.delete("/dict-types/<int:type_id>")
@@ -135,9 +165,24 @@ def update_type(type_id):
 def delete_type(type_id):
     if not db.query("SELECT id FROM sys_dict_type WHERE id = %s", (type_id,), one=True):
         return fail("字典类型不存在", 404)
-    db.execute("DELETE FROM sys_dict_type WHERE id = %s", (type_id,))
-    _bump_version()
-    return ok({"id": type_id})
+    conn = get_conn()
+    try:
+        # 先清理类型及其下字典项的译文，再删业务记录（子表 FK 级联删除字典项）。
+        item_ids = [row["id"] for row in conn.execute(
+            "SELECT id FROM sys_dict_item WHERE dict_type_id = %s", (type_id,)
+        ).fetchall()]
+        i18n_store.delete_refs(conn, "other", [type_id], I18N_TYPE_MODULE)
+        if item_ids:
+            i18n_store.delete_refs(conn, "other", item_ids, I18N_ITEM_MODULE)
+        conn.execute("DELETE FROM sys_dict_type WHERE id = %s", (type_id,))
+        _bump_version(conn)
+        conn.commit()
+        return ok({"id": type_id})
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 # ---------------- 字典项 ----------------
@@ -171,8 +216,11 @@ def list_items():
         "ORDER BY t.dict_code, i.sort_no, i.id LIMIT %s OFFSET %s",
         args + [size, (page - 1) * size],
     )
-    return ok({"items": [_item(row) for row in rows], "total": total,
-               "page": page, "pageSize": size})
+    i18n_map = i18n_store.load_map(
+        "other", [row["id"] for row in rows], I18N_ITEM_FIELD, I18N_ITEM_MODULE
+    )
+    return ok({"items": [_item(row, i18n_map.get(row["id"])) for row in rows],
+               "total": total, "page": page, "pageSize": size})
 
 
 def _resolve_type(conn, data, existing=None):
@@ -220,6 +268,8 @@ def create_item():
         )
         # 先取自增 ID：随后的版本号 UPDATE 会覆盖连接上的 lastrowid。
         item_id = result.lastrowid
+        i18n_store.save_map(conn, "other", item_id, I18N_ITEM_FIELD,
+                            data.get("i18n"), I18N_ITEM_MODULE)
         _bump_version(conn)
         conn.commit()
         return ok({"id": item_id})
@@ -255,6 +305,9 @@ def update_item(item_id):
             (type_id, value, label, int(data.get("sortNo") or existing["sort_no"]),
              _bool(data.get("enabled", bool(existing["enabled_flag"]))), item_id),
         )
+        if "i18n" in data:
+            i18n_store.save_map(conn, "other", item_id, I18N_ITEM_FIELD,
+                                data["i18n"], I18N_ITEM_MODULE)
         _bump_version(conn)
         conn.commit()
         return ok({"id": item_id})
@@ -270,9 +323,18 @@ def update_item(item_id):
 def delete_item(item_id):
     if not db.query("SELECT id FROM sys_dict_item WHERE id = %s", (item_id,), one=True):
         return fail("字典项不存在", 404)
-    db.execute("DELETE FROM sys_dict_item WHERE id = %s", (item_id,))
-    _bump_version()
-    return ok({"id": item_id})
+    conn = get_conn()
+    try:
+        i18n_store.delete_refs(conn, "other", [item_id], I18N_ITEM_MODULE)
+        conn.execute("DELETE FROM sys_dict_item WHERE id = %s", (item_id,))
+        _bump_version(conn)
+        conn.commit()
+        return ok({"id": item_id})
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 # ---------------- 翻译缓存 ----------------
@@ -280,13 +342,15 @@ def delete_item(item_id):
 @bp.get("/dict/options")
 @require_login
 def dict_options():
-    """按 dict_code 返回启用的字典项；无 dictCode 时返回全部类型。"""
+    """按 dict_code 返回启用的字典项；lang 指定时译文覆盖中文源文案，缺失降级中文。"""
     code = (request.args.get("dictCode") or "").strip()
-    key = f"dict:{_dict_version()}:{code or '*'}"
+    lang = (request.args.get("lang") or "").strip()
+    key = f"dict:{_dict_version()}:{code or '*'}:{lang or '*'}"
 
     def loader():
         sql = (
-            "SELECT t.dict_code, t.dict_name, i.item_value, i.item_label "
+            "SELECT t.dict_code, t.dict_name, t.id AS type_id, "
+            "i.id AS item_id, i.item_value, i.item_label "
             "FROM sys_dict_type t LEFT JOIN sys_dict_item i "
             "ON i.dict_type_id = t.id AND i.enabled_flag = 1 "
             "WHERE t.enabled_flag = 1"
@@ -296,13 +360,25 @@ def dict_options():
             sql += " AND t.dict_code = %s"
             args.append(code)
         sql += " ORDER BY t.dict_code, i.sort_no, i.id"
+        rows = db.query(sql, args) or []
+        type_i18n = item_i18n = {}
+        if lang and lang != i18n_store.SOURCE_LANG:
+            type_i18n = i18n_store.load_map(
+                "other", [r["type_id"] for r in rows], I18N_TYPE_FIELD, I18N_TYPE_MODULE
+            )
+            item_i18n = i18n_store.load_map(
+                "other", [r["item_id"] for r in rows if r["item_id"] is not None],
+                I18N_ITEM_FIELD, I18N_ITEM_MODULE,
+            )
         grouped = {}
-        for row in db.query(sql, args):
+        for row in rows:
+            type_name = type_i18n.get(row["type_id"], {}).get(lang) or row["dict_name"]
             entry = grouped.setdefault(row["dict_code"], {
-                "code": row["dict_code"], "name": row["dict_name"], "items": [],
+                "code": row["dict_code"], "name": type_name, "items": [],
             })
             if row["item_value"] is not None:
-                entry["items"].append({"value": row["item_value"], "label": row["item_label"]})
+                label = item_i18n.get(row["item_id"], {}).get(lang) or row["item_label"]
+                entry["items"].append({"value": row["item_value"], "label": label})
         return {"items": [grouped[key_code] for key_code in sorted(grouped)]}
 
     return ok(cache.remember(key, DICT_TTL, loader))

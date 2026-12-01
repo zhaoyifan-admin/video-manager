@@ -22,7 +22,7 @@
     <template #menu-left="{ size }">
       <el-button v-permission="'system:menu:delete'" type="danger" plain :size="size"
                  :disabled="!selectedRows.length" :loading="deleting" @click="doBatchDelete">
-        <el-icon><Delete /></el-icon><span>{{ t("删除") }}</span>
+        <el-icon><Delete /></el-icon><span>{{ t("批量删除") }}</span>
       </el-button>
     </template>
 
@@ -395,7 +395,7 @@ const buildPayload = (row: Record<string, unknown>): Record<string, unknown> => 
     : [],
 })
 
-const onRowSave = async (row: Record<string, unknown>, done: () => void, hide?: () => void): Promise<void> => {
+const onRowSave = async (row: Record<string, unknown>, done: () => void, loading?: () => void): Promise<void> => {
   try {
     await createMenu(buildPayload(row))
     ElMessage.success(t("菜单已创建"))
@@ -403,19 +403,19 @@ const onRowSave = async (row: Record<string, unknown>, done: () => void, hide?: 
     await onLoad(null, search)
   } catch (error) {
     ElMessage.error((error as Error).message)
-    hide?.()
+    loading?.()
   }
 }
 
-const onRowUpdate = async (row: Record<string, unknown>, _index: number, done: () => void, hide?: () => void): Promise<void> => {
+const onRowUpdate = async (row: Record<string, unknown>, _index: number, done: () => void, loading?: () => void): Promise<void> => {
   try {
     await updateMenu(Number(row.id), buildPayload(row))
     ElMessage.success(t("菜单已更新"))
-    done()
+    done?.()
     await onLoad(null, search)
   } catch (error) {
     ElMessage.error((error as Error).message)
-    hide?.()
+    loading?.()
   }
 }
 

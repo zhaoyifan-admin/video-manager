@@ -13,13 +13,55 @@ from .support import  page_args
 
 bp = Blueprint("system_departments", __name__)
 
+# 部门详情字段：JSON key -> sys_dept 列名。树结构字段（parentId/ancestorPath）单独处理。
+DETAIL_FIELDS = (
+    ("shortName", "short_name"),
+    ("category", "category"),
+    ("nature", "nature"),
+    ("deptLevel", "dept_level"),
+    ("region", "region"),
+    ("contact", "contact"),
+    ("phone", "phone"),
+    ("email", "email"),
+    ("fax", "fax"),
+    ("zipCode", "zip_code"),
+    ("icon", "icon"),
+    ("address", "address"),
+    ("remark", "remark"),
+)
+DETAIL_COLUMNS = tuple(column for _, column in DETAIL_FIELDS)
+BASE_COLUMNS = (
+    "dept_code", "parent_id", "ancestor_path", "dept_name",
+    "leader_user_id", "sort_no", "enabled_flag",
+)
+UPDATE_COLUMNS = (
+    "dept_code", "parent_id", "dept_name",
+    "leader_user_id", "sort_no", "enabled_flag",
+) + DETAIL_COLUMNS
+
+
+def _text(value: object, limit: int | None = None) -> str:
+    text = str(value or "").strip()
+    return text[:limit] if limit else text
+
+
+def _detail_values(data: dict, existing: dict | None = None) -> tuple[str, ...]:
+    """新增时取 data；编辑时缺失字段沿用 existing，避免误清空。"""
+    return tuple(
+        _text(data[key] if key in data else (existing or {}).get(column, ""),
+              200 if key == "remark" else None)
+        for key, column in DETAIL_FIELDS
+    )
+
 
 def _dept(row):
+    detail = {key: _text(row.get(column)) for key, column in DETAIL_FIELDS}
     return {
         "id": row["id"], "code": row["dept_code"], "parentId": row["parent_id"] or 0,
         "ancestorPath": row["ancestor_path"], "name": row["dept_name"],
         "leaderUserId": row["leader_user_id"] or 0, "sortNo": row["sort_no"],
         "enabled": bool(row["enabled_flag"]), "userCount": row.get("user_count", 0),
+        **detail,
         "children": [],
     }
 
@@ -71,13 +113,18 @@ def create_department():
         return fail("部门编码已存在")
     conn = get_conn()
     try:
-        path = _path(conn, int(data.get("parentId") or 0))
+        parent_id = int(data.get("parentId") or 0)
+        path = _path(conn, parent_id)
+        base_values = (
+            code, parent_id, path, name,
+            int(data.get("leaderUserId") or 0), int(data.get("sortNo") or 0),
+            1 if data.get("enabled", True) else 0,
+        )
+        columns = BASE_COLUMNS + DETAIL_COLUMNS
+        marks = ", ".join(["%s"] * len(columns))
         result = conn.execute(
-            "INSERT INTO sys_dept (dept_code, parent_id, ancestor_path, dept_name, leader_user_id, "
-            "sort_no, enabled_flag) VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (code, int(data.get("parentId") or 0), path, name,
-             int(data.get("leaderUserId") or 0), int(data.get("sortNo") or 0),
-             1 if data.get("enabled", True) else 0),
+            f"INSERT INTO sys_dept ({', '.join(columns)}) VALUES ({marks})",
+            base_values + _detail_values(data),
         )
         conn.commit()
     except ValueError as exc:
@@ -124,13 +171,16 @@ def update_department(dept_id):
     conn = get_conn()
     try:
         path = _path(conn, parent_id)
+        base_values = (
+            code, parent_id, str(data.get("name") or existing["dept_name"]).strip(),
+            int(data.get("leaderUserId") or existing["leader_user_id"]),
+            int(data.get("sortNo") or existing["sort_no"]),
+            1 if data.get("enabled", True) else 0,
+        )
+        assignments = ", ".join(f"{column} = %s" for column in UPDATE_COLUMNS)
         conn.execute(
-            "UPDATE sys_dept SET dept_code = %s, parent_id = %s, dept_name = %s, "
-            "leader_user_id = %s, sort_no = %s, enabled_flag = %s WHERE id = %s",
-            (code, parent_id, str(data.get("name") or existing["dept_name"]).strip(),
-             int(data.get("leaderUserId") or existing["leader_user_id"]),
-             int(data.get("sortNo") or existing["sort_no"]),
-             1 if data.get("enabled", True) else 0, dept_id),
+            f"UPDATE sys_dept SET {assignments} WHERE id = %s",
+            base_values + _detail_values(data, existing) + (dept_id,),
         )
         # 父链变化后同步刷新所有后代的 ancestor_path。
         descendants = _descendant_ids(conn, dept_id)

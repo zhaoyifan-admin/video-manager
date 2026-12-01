@@ -687,6 +687,19 @@ CREATE TABLE IF NOT EXISTS sys_dept (
   parent_id      INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '父部门 ID，0 表示根',
   ancestor_path  VARCHAR(500) NOT NULL DEFAULT '/' COMMENT '祖先路径 /1/3/，用于后代部门批量查询',
   dept_name      VARCHAR(64) NOT NULL COMMENT '部门名称',
+  short_name     VARCHAR(64) NOT NULL DEFAULT '' COMMENT '部门简称',
+  category       VARCHAR(32) NOT NULL DEFAULT '' COMMENT '部门分类',
+  nature         VARCHAR(32) NOT NULL DEFAULT '' COMMENT '部门性质',
+  dept_level     VARCHAR(32) NOT NULL DEFAULT '' COMMENT '部门层级（业务标签，非树层级）',
+  region         VARCHAR(100) NOT NULL DEFAULT '' COMMENT '所属地区',
+  contact        VARCHAR(50) NOT NULL DEFAULT '' COMMENT '联系人',
+  phone          VARCHAR(30) NOT NULL DEFAULT '' COMMENT '联系电话',
+  email          VARCHAR(100) NOT NULL DEFAULT '' COMMENT '部门邮箱',
+  fax            VARCHAR(30) NOT NULL DEFAULT '' COMMENT '传真号码',
+  zip_code       VARCHAR(20) NOT NULL DEFAULT '' COMMENT '邮政编码',
+  icon           VARCHAR(255) NOT NULL DEFAULT '' COMMENT '部门图标标识',
+  address        VARCHAR(255) NOT NULL DEFAULT '' COMMENT '详细地址',
+  remark         VARCHAR(500) NOT NULL DEFAULT '' COMMENT '备注',
   leader_user_id INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '部门负责人账号 ID，0 表示未设置',
   sort_no        INT NOT NULL DEFAULT 0 COMMENT '排序号',
   enabled_flag   TINYINT(1) NOT NULL DEFAULT 1 COMMENT '启用标记：1 启用 / 0 停用',
@@ -694,6 +707,59 @@ CREATE TABLE IF NOT EXISTS sys_dept (
   KEY idx_dept_parent (parent_id),
   KEY idx_dept_path (ancestor_path)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='部门表：树形组织，ancestor_path 支持后代 IN 查询';
+
+-- 存量库升级：补齐部门详情字段（幂等，可重复执行 schema.sql）
+SET SESSION group_concat_max_len = 4096;
+SET @dept_detail_ddl = (
+  SELECT IFNULL(
+    CONCAT('ALTER TABLE sys_dept ADD COLUMN ', GROUP_CONCAT(definition SEPARATOR ', ADD COLUMN ')),
+    'SELECT ''sys_dept 详情字段已存在，跳过补列'' AS msg'
+  )
+  FROM (
+    SELECT "short_name VARCHAR(64) NOT NULL DEFAULT '' COMMENT '部门简称'" AS definition
+    WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND table_name = 'sys_dept' AND column_name = 'short_name')
+    UNION ALL SELECT "category VARCHAR(32) NOT NULL DEFAULT '' COMMENT '部门分类'"
+    WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND table_name = 'sys_dept' AND column_name = 'category')
+    UNION ALL SELECT "nature VARCHAR(32) NOT NULL DEFAULT '' COMMENT '部门性质'"
+    WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND table_name = 'sys_dept' AND column_name = 'nature')
+    UNION ALL SELECT "dept_level VARCHAR(32) NOT NULL DEFAULT '' COMMENT '部门层级（业务标签，非树层级）'"
+    WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND table_name = 'sys_dept' AND column_name = 'dept_level')
+    UNION ALL SELECT "region VARCHAR(100) NOT NULL DEFAULT '' COMMENT '所属地区'"
+    WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND table_name = 'sys_dept' AND column_name = 'region')
+    UNION ALL SELECT "contact VARCHAR(50) NOT NULL DEFAULT '' COMMENT '联系人'"
+    WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND table_name = 'sys_dept' AND column_name = 'contact')
+    UNION ALL SELECT "phone VARCHAR(30) NOT NULL DEFAULT '' COMMENT '联系电话'"
+    WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND table_name = 'sys_dept' AND column_name = 'phone')
+    UNION ALL SELECT "email VARCHAR(100) NOT NULL DEFAULT '' COMMENT '部门邮箱'"
+    WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND table_name = 'sys_dept' AND column_name = 'email')
+    UNION ALL SELECT "fax VARCHAR(30) NOT NULL DEFAULT '' COMMENT '传真号码'"
+    WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND table_name = 'sys_dept' AND column_name = 'fax')
+    UNION ALL SELECT "zip_code VARCHAR(20) NOT NULL DEFAULT '' COMMENT '邮政编码'"
+    WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND table_name = 'sys_dept' AND column_name = 'zip_code')
+    UNION ALL SELECT "icon VARCHAR(255) NOT NULL DEFAULT '' COMMENT '部门图标标识'"
+    WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND table_name = 'sys_dept' AND column_name = 'icon')
+    UNION ALL SELECT "address VARCHAR(255) NOT NULL DEFAULT '' COMMENT '详细地址'"
+    WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND table_name = 'sys_dept' AND column_name = 'address')
+    UNION ALL SELECT "remark VARCHAR(500) NOT NULL DEFAULT '' COMMENT '备注'"
+    WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns
+      WHERE table_schema = DATABASE() AND table_name = 'sys_dept' AND column_name = 'remark')
+  ) AS missing
+);
+PREPARE stmt FROM @dept_detail_ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS sys_post (
   id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY COMMENT '岗位 ID',
@@ -871,6 +937,33 @@ INSERT IGNORE INTO sys_dict_item (dict_type_id, item_value, item_label, sort_no,
 SELECT t.id, 'NOTICE', '通知', 10, 1 FROM sys_dict_type t WHERE t.dict_code = 'notice_type';
 INSERT IGNORE INTO sys_dict_item (dict_type_id, item_value, item_label, sort_no, enabled_flag)
 SELECT t.id, 'ANNOUNCEMENT', '公告', 20, 1 FROM sys_dict_type t WHERE t.dict_code = 'notice_type';
+
+-- 部门详情字典：分类 / 性质 / 层级，前端 DeptManagePage 按 dict_code 读取下拉选项
+INSERT IGNORE INTO sys_dict_type (dict_code, dict_name, enabled_flag, remark)
+VALUES
+  ('dept_category', '部门分类', 1, '部门管理-部门分类下拉'),
+  ('dept_nature', '部门性质', 1, '部门管理-部门性质下拉'),
+  ('dept_level', '部门层级', 1, '部门管理-部门层级下拉');
+INSERT IGNORE INTO sys_dict_item (dict_type_id, item_value, item_label, sort_no, enabled_flag)
+SELECT t.id, v.item_value, v.item_label, v.sort_no, 1
+FROM sys_dict_type t
+JOIN (
+  SELECT 'dept_category' AS dict_code, '职能部门' AS item_value, '职能部门' AS item_label, 10 AS sort_no
+  UNION ALL SELECT 'dept_category', '业务部门', '业务部门', 20
+  UNION ALL SELECT 'dept_category', '技术部门', '技术部门', 30
+  UNION ALL SELECT 'dept_category', '行政部门', '行政部门', 40
+  UNION ALL SELECT 'dept_category', '其他', '其他', 50
+  UNION ALL SELECT 'dept_nature', '总部', '总部', 10
+  UNION ALL SELECT 'dept_nature', '分公司', '分公司', 20
+  UNION ALL SELECT 'dept_nature', '分支机构', '分支机构', 30
+  UNION ALL SELECT 'dept_nature', '项目组', '项目组', 40
+  UNION ALL SELECT 'dept_nature', '其他', '其他', 50
+  UNION ALL SELECT 'dept_level', '一级', '一级', 10
+  UNION ALL SELECT 'dept_level', '二级', '二级', 20
+  UNION ALL SELECT 'dept_level', '三级', '三级', 30
+  UNION ALL SELECT 'dept_level', '四级', '四级', 40
+) v ON v.dict_code = t.dict_code
+WHERE t.dict_code IN ('dept_category', 'dept_nature', 'dept_level');
 
 -- P2 页面组件绑定：component_key 必须在 apps/platform/src/router/dynamic.ts 白名单内。
 UPDATE sys_menu SET component_key = 'DictManagePage' WHERE menu_code = 'system-dict';

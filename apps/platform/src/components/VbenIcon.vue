@@ -141,6 +141,13 @@ const icons: Record<string, Shape[]> = {
     { tag: 'path', attrs: { d: 'm16 7 5 5-5 5' } },
     { tag: 'path', attrs: { d: 'M3 12h18' } },
   ],
+  'arrow-right': [
+    { tag: 'path', attrs: { d: 'M5 12h14' } },
+    { tag: 'path', attrs: { d: 'm12 5 7 7-7 7' } },
+  ],
+  check: [
+    { tag: 'path', attrs: { d: 'M20 6 9 17l-5-5' } },
+  ],
 }
 
 const props = withDefaults(defineProps<{ name: string; size?: number | string; color?: string }>(), { size: 16 })

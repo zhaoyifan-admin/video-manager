@@ -27,7 +27,7 @@
       <el-tabs v-model="authTab" @tab-change="syncTreeChecks">
         <el-tab-pane :label="t('菜单与按钮')" name="menus">
           <div class="mb-2 text-xs text-[var(--el-text-color-secondary)]">
-            {{ t('勾选菜单或按钮，按钮权限需单独勾选') }}
+            {{ t('勾选菜单会同时勾选其下按钮，按钮也可单独调整') }}
           </div>
           <el-tree
             ref="menuTreeRef"
@@ -37,6 +37,7 @@
             node-key="id"
             :props="{ label: 'label', children: 'children' }"
             class="max-h-[340px] overflow-auto"
+            @check-change="handleCheckChange"
           />
         </el-tab-pane>
         <el-tab-pane :label="t('数据权限')" name="scope">
@@ -165,7 +166,7 @@ const buildGrantTree = (items: MenuItem[]): GrantTreeNode[] =>
   }))
 
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, index: true,
+  card: true, border: false, stripe: true, index: true,searchSpan: 6,
   column: [
     { label: t("角色编码"), prop: 'roleCode', search: true, editDisabled: true, width: 130 },
     { label: t("角色名称"), prop: 'roleName', search: true, span: 12 },
@@ -195,22 +196,33 @@ const onLoad = async (paged: { currentPage: number; pageSize: number }, params: 
 
 const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
 
-const onSave = async (form: Record<string, unknown>, done: () => void): Promise<void> => {
+const onSave = async (form: Record<string, unknown>, done: () => void, loading?: () => void): Promise<void> => {
   try {
     await createRole(form)
     ElMessage.success(t("角色已创建"))
     done()
     await onLoad(page, search)
-  } catch (error) { ElMessage.error((error as Error).message) }
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+    loading?.()
+  }
 }
-const onUpdate = async (form: Record<string, unknown> & { id: number }, done: () => void): Promise<void> => {
+const onUpdate = async (
+  form: Record<string, unknown> & { id: number },
+  _index: number,
+  done: () => void,
+  loading?: () => void,
+): Promise<void> => {
   try {
     const { id, ...payload } = form
     await updateRole(id, payload)
     ElMessage.success(t("角色已更新"))
-    done()
+    done?.()
     await onLoad(page, search)
-  } catch (error) { ElMessage.error((error as Error).message) }
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+    loading?.()
+  }
 }
 const onDelete = async (row: SystemRole, done: () => void): Promise<void> => {
   try {
@@ -251,10 +263,35 @@ const flattenDepts = (items: DeptItem[], depth = 0): Array<{ id: number; label: 
     ...flattenDepts(item.children || [], depth + 1),
   ])
 
+/** 递归收集节点下的全部后代 ID（含子菜单与按钮）。 */
+const descendantIds = (node: GrantTreeNode): number[] =>
+  node.children.flatMap((child) => [child.id, ...descendantIds(child)])
+
+// setCheckedKeys 也会触发 check-change，手动级联期间需屏蔽，避免递归。
+let suppressCascade = false
+
+/**
+ * check-strictly 下元素树不会自动联动，这里对非按钮节点显式级联：
+ * 勾选菜单/目录时全选其后代，取消时同步取消；按钮仍可单独勾选或取消。
+ */
+const handleCheckChange = (node: GrantTreeNode, checked: boolean): void => {
+  if (suppressCascade || node.type === 'BUTTON') return
+  const ids = descendantIds(node)
+  if (!ids.length) return
+  suppressCascade = true
+  const keys = new Set(menuTreeRef.value?.getCheckedKeys() || [])
+  ids.forEach((id) => (checked ? keys.add(id) : keys.delete(id)))
+  menuTreeRef.value?.setCheckedKeys([...keys], false)
+  void nextTick().then(() => { suppressCascade = false })
+}
+
 /** 弹窗每次打开或切换 Tab 都回写当前勾选，避免复用上一次的残留状态。 */
 const syncTreeChecks = async (): Promise<void> => {
   await nextTick()
+  suppressCascade = true
   menuTreeRef.value?.setCheckedKeys(checkedMenus.value, false)
+  await nextTick()
+  suppressCascade = false
 }
 
 const openAuth = async (row: SystemRole): Promise<void> => {

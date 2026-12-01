@@ -14,14 +14,16 @@ export const setUnauthorizedHandler = (fn: (() => void) | null): void => {
 }
 
 // 契约：{ code, msg, data }，code === 0 表示成功。
+// 标记 _raw 的请求（如滑块验证码 aj-captcha 协议 {repCode,repData}）直接返回原始 body。
 http.interceptors.response.use(
   (resp) => {
     const body = resp.data as ApiResult<unknown>
+    if ((resp.config as RequestConfig)?._raw) return resp.data as never
     if (body && body.code === 0) return body.data as never
     return Promise.reject(new Error(body?.msg || t('请求失败')))
   },
   (err: AxiosError<ApiResult<unknown>>) => {
-    const config = err.config as (AxiosRequestConfig & { _skipAuthRedirect?: boolean }) | undefined
+    const config = err.config as RequestConfig | undefined
     if (err.response?.status === 401 && !config?._skipAuthRedirect) {
       onUnauthorized?.()
     }
@@ -29,12 +31,29 @@ http.interceptors.response.use(
   },
 )
 
-const request = <T>(config: AxiosRequestConfig): Promise<T> =>
-  http.request<T>(config) as unknown as Promise<T>
+type RequestConfig = AxiosRequestConfig & { _raw?: boolean; _skipAuthRedirect?: boolean }
+
+const request = <T>(config: RequestConfig): Promise<T> =>
+  http.request<T>(config as AxiosRequestConfig) as unknown as Promise<T>
 
 export interface AuthConfig {
   registrationEnabled: boolean
   maxVideosPerUser: number
+  captchaEnabled: boolean
+}
+
+/** 滑块验证码接口响应（aj-captcha 协议） */
+export interface CaptchaResponse {
+  repCode: string
+  repMsg: string
+  repData?: {
+    originalImageBase64: string
+    jigsawImageBase64: string
+    token: string
+    secretKey: string
+    result?: boolean
+    captchaVerification?: string
+  }
 }
 
 export interface MenuResponse {
@@ -49,12 +68,28 @@ export interface PermissionResponse {
 export const getAuthConfig = (): Promise<AuthConfig> =>
   request<AuthConfig>({ url: '/auth/config', method: 'GET', _skipAuthRedirect: true })
 
-export const login = (username: string, password: string): Promise<CurrentUser> =>
+export const login = (username: string, password: string, captchaVerification?: string): Promise<CurrentUser> =>
   request<CurrentUser>({
     url: '/auth/login',
     method: 'POST',
-    data: { username, password },
+    data: { username, password, captchaVerification },
     _skipAuthRedirect: true,
+  })
+
+// ---------------- 滑块验证码 ----------------
+export const captchaGet = (): Promise<CaptchaResponse> =>
+  request<CaptchaResponse>({ url: '/captcha/get', method: 'POST', _raw: true })
+
+export const captchaCheck = (token: string, pointJson: string): Promise<CaptchaResponse> =>
+  request<CaptchaResponse>({
+    url: '/captcha/check', method: 'POST', _raw: true,
+    data: { token, pointJson, captchaType: 'blockPuzzle' },
+  })
+
+export const captchaVerify = (captchaVerification: string): Promise<CaptchaResponse> =>
+  request<CaptchaResponse>({
+    url: '/captcha/verify', method: 'POST', _raw: true,
+    data: { captchaVerification },
   })
 
 export const logout = (): Promise<void> =>
@@ -164,6 +199,19 @@ export interface DeptItem {
   parentId: number
   ancestorPath: string
   name: string
+  shortName: string
+  category: string
+  nature: string
+  deptLevel: string
+  region: string
+  contact: string
+  phone: string
+  email: string
+  fax: string
+  zipCode: string
+  icon: string
+  address: string
+  remark: string
   leaderUserId: number
   sortNo: number
   enabled: boolean
@@ -368,6 +416,7 @@ export interface DictType {
   enabled: boolean
   remark: string
   itemCount: number
+  i18n?: Record<string, string>
 }
 
 export interface DictItem {
@@ -378,6 +427,7 @@ export interface DictItem {
   label: string
   sortNo: number
   enabled: boolean
+  i18n?: Record<string, string>
 }
 
 export interface DictOptionSet {
@@ -437,9 +487,10 @@ export const updateDictItem = (id: number, data: Record<string, unknown>): Promi
 export const deleteDictItem = (id: number): Promise<void> =>
   request<void>({ url: `/system/dict-items/${id}`, method: 'DELETE' })
 
-export const getDictOptions = (dictCode?: string): Promise<{ items: DictOptionSet[] }> =>
+export const getDictOptions = (dictCode?: string, lang?: string): Promise<{ items: DictOptionSet[] }> =>
   request<{ items: DictOptionSet[] }>({
-    url: `/system/dict/options${query(dictCode ? { dictCode } : {})}`, method: 'GET',
+    url: `/system/dict/options${query({ ...(dictCode ? { dictCode } : {}), ...(lang ? { lang } : {}) })}`,
+    method: 'GET',
   })
 
 export const refreshDictCache = (): Promise<{ refreshed: boolean }> =>

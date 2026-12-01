@@ -21,6 +21,7 @@ from auth import (
 from responses import ok, fail
 from core.audit import record_login
 from core.rbac import load_identity
+from core import captcha as captcha_core
 
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
@@ -77,10 +78,11 @@ def _check_username(username):
 
 @bp.get("/config")
 def client_config():
-    """前端启动时读取的公开配置：注册开关、单用户配额"""
+    """前端启动时读取的公开配置：注册开关、单用户配额、滑块验证码开关"""
     return ok({
         "registrationEnabled": bool(getattr(config, "REGISTRATION_ENABLED", True)),
         "maxVideosPerUser": int(getattr(config, "MAX_VIDEOS_PER_USER", 0) or 0),
+        "captchaEnabled": bool(getattr(config, "CAPTCHA_ENABLED", False)),
     })
 
 
@@ -119,11 +121,23 @@ def register():
     return ok(_public(user))
 
 
+def _captcha_required() -> bool:
+    """是否强制滑块验证码：全局开关开启，且请求来自主系统（视频子系统 SCRIPT_NAME=/video 不校验）。"""
+    if not bool(getattr(config, "CAPTCHA_ENABLED", False)):
+        return False
+    return not (request.environ.get("SCRIPT_NAME") or "").lstrip("/").startswith("video")
+
+
 @bp.post("/login")
 def login():
     data = request.get_json(silent=True) or {}
     username = (data.get("username") or "").strip()
     password = str(data.get("password") or "")
+    # 滑块验证码二次校验：主系统登录必须先通过 /api/captcha/verify。
+    if _captcha_required():
+        verification = captcha_core.verify_captcha(str(data.get("captchaVerification") or ""))
+        if verification["repCode"] != "0000":
+            return fail(verification.get("repMsg") or "请先完成滑块验证")
     user = db.query(
         "SELECT id, username, role, password_hash FROM users WHERE username = %s",
         (username,),

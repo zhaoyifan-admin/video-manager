@@ -47,7 +47,7 @@ const valueTypes = [
 ]
 
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, menuWidth: 150, index: true, height: 'auto',
+  card: true, border: false, stripe: true, menuWidth: 150, index: true, height: 'auto', searchSpan: 6,
   addBtn: can('system:config:create'),
   editBtn: can('system:config:update'),
   delBtn: can('system:config:delete'),
@@ -87,7 +87,7 @@ const onLoad = async (paged: {
 
 const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
 
-const onSave = async (form: Record<string, unknown>, done: () => void): Promise<void> => {
+const onSave = async (form: Record<string, unknown>, done: () => void, loading?: () => void): Promise<void> => {
   try {
     await createConfig(form)
     ElMessage.success(t("参数已创建"))
@@ -95,18 +95,25 @@ const onSave = async (form: Record<string, unknown>, done: () => void): Promise<
     await onLoad(page, search)
   } catch (error) {
     ElMessage.error((error as Error).message)
+    loading?.()
   }
 }
 
-const onUpdate = async (form: Record<string, unknown> & { id: number }, done: () => void): Promise<void> => {
+const onUpdate = async (
+  form: Record<string, unknown> & { id: number },
+  _index: number,
+  done: () => void,
+  loading?: () => void,
+): Promise<void> => {
   try {
     const {id, ...payload} = form
     await updateConfig(id, payload)
     ElMessage.success(t("参数已更新并刷新缓存"))
-    done()
+    done?.()
     await onLoad(page, search)
   } catch (error) {
     ElMessage.error((error as Error).message)
+    loading?.()
   }
 }
 

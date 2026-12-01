@@ -98,7 +98,7 @@ const statusTag = (s: number): 'warning' | 'success' | 'danger' =>
   s === 0 ? 'warning' : s === 1 ? 'success' : 'danger'
 
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, menuWidth: 300,
+  card: true, border: false, stripe: true, menuWidth: 300, searchSpan: 6,
   addBtn: true, editBtn: false, delBtn: false,
   column: [
     { label: t("名称"), prop: 'name', minWidth: 160, search: true },
@@ -135,21 +135,32 @@ const buildPayload = (form: Record<string, unknown>): Record<string, unknown> =>
   if (resource.value === 'collection') payload.description = String(form.description || '').trim()
   return payload
 }
-const onSave = async (form: Record<string, unknown>, done: () => void): Promise<void> => {
+const onSave = async (form: Record<string, unknown>, done: () => void, loading?: () => void): Promise<void> => {
   try {
     await createTaxonomy(resource.value, buildPayload(form))
     ElMessage.success(t("已创建，等待审核"))
     done()
     await load()
-  } catch (error) { ElMessage.error((error as Error).message) }
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+    loading?.()
+  }
 }
-const onUpdate = async (form: Record<string, unknown> & { id: number }, done: () => void): Promise<void> => {
+const onUpdate = async (
+  form: Record<string, unknown> & { id: number },
+  _index: number,
+  done: () => void,
+  loading?: () => void,
+): Promise<void> => {
   try {
     await updateTaxonomy(resource.value, form.id, buildPayload(form))
     ElMessage.success(t("已更新"))
-    done()
+    done?.()
     await load()
-  } catch (error) { ElMessage.error((error as Error).message) }
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+    loading?.()
+  }
 }
 const onDelete = async (row: TaxonomyRow, done?: () => void): Promise<void> => {
   try {

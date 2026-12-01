@@ -183,7 +183,7 @@ const onLoad = async (paged: {
 
 const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
 
-const onSave = async (form: UserPayload, done: () => void): Promise<void> => {
+const onSave = async (form: UserPayload, done: () => void, loading?: () => void): Promise<void> => {
   try {
     await createUser(form)
     ElMessage.success(t("用户已创建"))
@@ -191,18 +191,25 @@ const onSave = async (form: UserPayload, done: () => void): Promise<void> => {
     await onLoad(page, search)
   } catch (error) {
     ElMessage.error((error as Error).message)
+    loading?.()
   }
 }
 
-const onUpdate = async (form: UserPayload & { id: number }, index: number, done: () => void): Promise<void> => {
+const onUpdate = async (
+  form: UserPayload & { id: number },
+  _index: number,
+  done: () => void,
+  loading?: () => void,
+): Promise<void> => {
   try {
     const {id, ...payload} = form
     await updateUser(id, payload)
     ElMessage.success(t("用户已更新"))
-    done()
+    done?.()
     await onLoad(page, search)
   } catch (error) {
     ElMessage.error((error as Error).message)
+    loading?.()
   }
 }
 

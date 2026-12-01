@@ -3,3 +3,5 @@ flask-cors>=4.0
 pymysql>=1.1
 waitress>=3.0
 openpyxl>=3.1
+Pillow>=10.0
+pycryptodome>=3.20

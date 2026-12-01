@@ -137,7 +137,13 @@
               />
             </el-form-item>
             <p v-if="error" class="mb-3 text-xs" style="color: var(--nf-danger-text)">{{ error }}</p>
-            <el-button type="primary" size="large" class="w-full" :loading="submitting" @click="submit">
+            <el-button
+              type="primary"
+              size="large"
+              class="w-full"
+              :loading="loggingIn && !captchaDialogVisible"
+              @click="submit"
+            >
               {{ t("登录") }}
             </el-button>
           </el-form>
@@ -148,6 +154,28 @@
         </section>
       </div>
     </div>
+
+    <!-- 登录前置二次校验：点击登录后弹出，验证通过自动继续登录 -->
+    <el-dialog
+      v-model="captchaDialogVisible"
+      :title="t('安全验证')"
+      width="min(90vw, 380px)"
+      align-center
+      :close-on-click-modal="false"
+      :close-on-press-escape="!loggingIn"
+      :show-close="!loggingIn"
+      destroy-on-close
+    >
+      <div class="flex flex-col items-center">
+        <SliderCaptcha
+          v-if="captchaDialogVisible"
+          ref="captchaRef"
+          @success="onCaptchaSuccess"
+          @error="onCaptchaFail"
+        />
+        <p v-if="captchaError" class="mb-0 mt-3 text-center text-xs" style="color: var(--nf-danger-text)">{{ captchaError }}</p>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -155,12 +183,13 @@
 import { t } from '@/locales'
 import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { login } from './api'
+import { getAuthConfig, login } from './api'
 import { useAuthStore } from './stores/auth'
 import { useThemeStore } from './stores/theme'
 import { useLocaleStore } from './stores/locale'
 import PlatformLogo from './components/PlatformLogo.vue'
 import VbenIcon from './components/VbenIcon.vue'
+import SliderCaptcha from './components/SliderCaptcha.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -189,24 +218,72 @@ const isLight = computed(() => theme.effectiveTheme === 'light')
 const bgImage = computed(() => (isLight.value ? '/login-bg-light.svg' : '/login-bg.svg'))
 
 const form = reactive({ username: '', password: '' })
-const submitting = ref(false)
+const loggingIn = ref(false)
 const error = ref('')
 
-const submit = async () => {
-  if (!form.username || !form.password) {
-    error.value = t("请输入用户名与密码")
-    return
-  }
-  submitting.value = true
-  error.value = ''
+// 滑块验证码：开关由后端 /auth/config 下发，校验放在登录弹窗中
+const captchaEnabled = ref(false)
+const captchaDialogVisible = ref(false)
+const captchaError = ref('')
+const captchaRef = ref<InstanceType<typeof SliderCaptcha> | null>(null)
+let configPromise: Promise<void>
+
+const onCaptchaFail = (): void => {
+  captchaError.value = ''
+}
+const onCaptchaSuccess = (verification: string): void => {
+  void doLogin(verification)
+}
+
+const loadConfig = async (): Promise<void> => {
   try {
-    const user = await login(form.username, form.password)
+    const cfg = await getAuthConfig()
+    captchaEnabled.value = !!cfg.captchaEnabled
+  } catch {
+    captchaEnabled.value = false
+  }
+}
+configPromise = loadConfig()
+
+const doLogin = async (captchaVerification: string): Promise<void> => {
+  loggingIn.value = true
+  error.value = ''
+  captchaError.value = ''
+  try {
+    const user = await login(form.username, form.password, captchaVerification || undefined)
     auth.setUser(user)
+    captchaDialogVisible.value = false
     router.push(String(route.query.redirect || '/console'))
   } catch (err) {
-    error.value = err.message || t("登录失败")
+    const message = err.message || t('登录失败')
+    if (captchaDialogVisible.value) {
+      // 验证码凭证一次性消费：登录失败后原地换新图重试
+      captchaError.value = message
+      captchaRef.value?.refresh()
+    } else {
+      error.value = message
+    }
   } finally {
-    submitting.value = false
+    loggingIn.value = false
   }
+}
+
+const submit = async () => {
+  if (loggingIn.value) return
+  // 等待验证码开关加载完成，避免配置竞态导致绕过前端校验
+  await configPromise
+  if (loggingIn.value) return
+  if (!form.username || !form.password) {
+    error.value = t('请输入用户名与密码')
+    return
+  }
+  error.value = ''
+  if (captchaEnabled.value) {
+    // 先校验账号密码是否填写，再弹出滑块验证；验证成功自动继续登录
+    captchaError.value = ''
+    captchaDialogVisible.value = true
+    return
+  }
+  await doLogin('')
 }
 </script>

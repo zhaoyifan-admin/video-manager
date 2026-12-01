@@ -26,7 +26,7 @@ const data = ref<PostItem[]>([])
 const search = reactive<Record<string, unknown>>({})
 const page = reactive({ currentPage: 1, pageSize: 10, total: 0 })
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, menuWidth: 150, index: true,
+  card: true, border: false, stripe: true, menuWidth: 150, index: true, searchSpan: 6,
   column: [
     { label: t("岗位编码"), prop: 'code', search: true, width: 140 },
     { label: t("岗位名称"), prop: 'name', search: true, span: 12 },
@@ -50,22 +50,33 @@ const onLoad = async (paged: { currentPage: number; pageSize: number }, params: 
 }
 
 const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
-const onSave = async (form: Record<string, unknown>, done: () => void): Promise<void> => {
+const onSave = async (form: Record<string, unknown>, done: () => void, loading?: () => void): Promise<void> => {
   try {
     await createPost(form)
     ElMessage.success(t("岗位已创建"))
     done()
     await onLoad(page, search)
-  } catch (error) { ElMessage.error((error as Error).message) }
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+    loading?.()
+  }
 }
-const onUpdate = async (form: Record<string, unknown> & { id: number }, done: () => void): Promise<void> => {
+const onUpdate = async (
+  form: Record<string, unknown> & { id: number },
+  _index: number,
+  done: () => void,
+  loading?: () => void,
+): Promise<void> => {
   try {
     const { id, ...payload } = form
     await updatePost(id, payload)
     ElMessage.success(t("岗位已更新"))
-    done()
+    done?.()
     await onLoad(page, search)
-  } catch (error) { ElMessage.error((error as Error).message) }
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+    loading?.()
+  }
 }
 const onDelete = async (row: PostItem, done: () => void): Promise<void> => {
   try {

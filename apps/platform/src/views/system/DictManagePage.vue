@@ -1,78 +1,139 @@
 <template>
   <div class="console-page">
     <div class="flex justify-end gap-2 mb-2">
-      <el-button v-permission="'system:dict:update'" size="small" :loading="refreshing" @click="doRefreshCache">{{ t("刷新字典缓存") }}</el-button>
+      <el-button v-permission="'system:dict:update'" size="small" :loading="refreshing" @click="doRefreshCache">
+        {{ t("刷新字典缓存") }}
+      </el-button>
     </div>
     <tvue-crud
-      :option="option"
-      :data="data"
-      :page="page"
-      v-model:search="search"
-      @on-load="onLoad"
-      @search-change="onSearchChange"
-      @search-reset="onSearchReset"
-      @row-save="onSave"
-      @row-update="onUpdate"
-      @row-del="onDelete"
+        ref="typeCrudRef"
+        :option="option"
+        :data="data"
+        :page="page"
+        v-model:search="search"
+        :before-open="onBeforeOpen"
+        @on-load="onLoad"
+        @search-change="onSearchChange"
+        @search-reset="onSearchReset"
+        @row-save="onSave"
+        @row-update="onUpdate"
+        @row-del="onDelete"
     >
       <template #menu="{ row }">
-        <el-button v-permission="'system:dict:item'" link type="primary" @click="openItems(row as DictType)">{{ t("字典项") }}</el-button>
+        <el-button v-permission="'system:dict:item'" link type="primary" @click="openItems(row as DictType)">
+          {{ t("字典项") }}
+        </el-button>
+      </template>
+      <template #name="{ row }">
+        <span>{{ dictName(row as DictType) }}</span>
+      </template>
+      <!-- 字典名称译文：中文源文案在上面「字典名称」录入，译文由语言注册表驱动 -->
+      <template #i18n-form="{ value }">
+        <div class="w-full flex flex-col gap-2">
+          <div v-for="lang in locale.translateOptions" :key="lang.code" class="flex items-center gap-3">
+            <span class="w-20 shrink-0 truncate text-xs text-[var(--el-text-color-secondary)]">{{ lang.label }}</span>
+            <el-input class="flex-1" :model-value="String(value?.[lang.code] || '')"
+                      :placeholder="t('选填，留空则显示中文')"
+                      @update:model-value="setI18nField(value, lang.code, $event)"/>
+          </div>
+          <div v-if="!locale.translateOptions.length" class="text-xs text-[var(--el-text-color-placeholder)]">
+            {{ t('请先在「国际化管理」中启用一种非中文语言') }}
+          </div>
+        </div>
       </template>
     </tvue-crud>
 
-    <el-dialog v-model="itemVisible" :title="`${t('字典项 · ')}${activeType?.name || ''}`" width="820px">
+    <el-dialog v-model="itemVisible" :title="`${t('字典项 · ')}${activeType ? dictName(activeType) : ''}`" width="820px"
+               destroy-on-close>
       <tvue-crud
-        :option="itemOption"
-        :data="items"
-        :page="itemPage"
-        v-model:search="itemSearch"
-        @on-load="onItemLoad"
-        @search-change="onItemSearchChange"
-        @search-reset="onItemSearchReset"
-        @row-save="onItemSave"
-        @row-update="onItemUpdate"
-        @row-del="onItemDelete"
-      />
+          ref="itemCrudRef"
+          :option="itemOption"
+          :data="items"
+          :page="itemPage"
+          v-model:search="itemSearch"
+          :before-open="onItemBeforeOpen"
+          @on-load="onItemLoad"
+          @search-change="onItemSearchChange"
+          @search-reset="onItemSearchReset"
+          @row-save="onItemSave"
+          @row-update="onItemUpdate"
+          @row-del="onItemDelete"
+      >
+        <template #label="{ row }">
+          <span>{{ dictItemLabel(row as DictItem) }}</span>
+        </template>
+        <!-- 字典项文案译文：中文源文案在「显示文案」录入 -->
+        <template #i18n-form="{ value }">
+          <div class="w-full flex flex-col gap-2">
+            <div v-for="lang in locale.translateOptions" :key="lang.code" class="flex items-center gap-3">
+              <span class="w-20 shrink-0 truncate text-xs text-[var(--el-text-color-secondary)]">{{ lang.label }}</span>
+              <el-input class="flex-1" :model-value="String(value?.[lang.code] || '')"
+                        :placeholder="t('选填，留空则显示中文')"
+                        @update:model-value="setI18nField(value, lang.code, $event)"/>
+            </div>
+            <div v-if="!locale.translateOptions.length" class="text-xs text-[var(--el-text-color-placeholder)]">
+              {{ t('请先在「国际化管理」中启用一种非中文语言') }}
+            </div>
+          </div>
+        </template>
+      </tvue-crud>
     </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { t } from '@/locales'
-import { queryValue, useCrudSearch } from '@/utils/crud'
-import { reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import {localizedMenu, t} from '@/locales'
+import {queryValue, useCrudSearch} from '@/utils/crud'
+import {onMounted, reactive, ref} from 'vue'
+import {ElMessage, ElMessageBox} from 'element-plus'
 import {
   createDictItem, createDictType, deleteDictItem, deleteDictType, listDictItems,
   listDictTypes, refreshDictCache, updateDictItem, updateDictType,
   type DictItem, type DictType,
 } from '../../api'
-import { useAuthStore } from '../../stores/auth'
+import {useAuthStore} from '../../stores/auth'
+import {useLocaleStore} from '../../stores/locale'
 
 const auth = useAuthStore()
+const locale = useLocaleStore()
+
+/** 写入表单里 i18n 对象的某个语言译文。 */
+const setI18nField = (target: Record<string, unknown> | undefined, lang: string, text: unknown): void => {
+  if (!target) return
+  target[lang] = String(text ?? '')
+}
 const can = (code: string): boolean =>
-  Boolean(auth.user?.permissions?.includes('*') || auth.user?.permissions?.includes(code))
+    Boolean(auth.user?.permissions?.includes('*') || auth.user?.permissions?.includes(code))
 
 const data = ref<DictType[]>([])
+const typeCrudRef = ref<{ tableForm?: Record<string, unknown> }>()
+const itemCrudRef = ref<{ tableForm?: Record<string, unknown> }>()
 const search = reactive<Record<string, unknown>>({})
-const page = reactive({ currentPage: 1, pageSize: 10, total: 0 })
+const page = reactive({currentPage: 1, pageSize: 10, total: 0})
 const refreshing = ref(false)
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, index: true,
+  card: true, border: false, stripe: true, index: true, searchSpan: 6,
   addBtn: can('system:dict:create'),
   editBtn: can('system:dict:update'),
   delBtn: can('system:dict:delete'),
   column: [
-    { label: t("字典编码"), prop: 'code', search: true, width: 160 },
-    { label: t("字典名称"), prop: 'name', search: true, span: 12 },
-    { label: t("字典项数"), prop: 'itemCount', addDisplay: false, editDisplay: false, width: 100 },
-    { label: t("状态"), prop: 'enabled', type: 'switch', span: 12, value: true },
-    { label: t("备注"), prop: 'remark', span: 24 },
+    {label: t("字典编码"), prop: 'code', search: true, width: 160},
+    {label: t("字典名称"), prop: 'name', search: true, span: 12},
+    {label: t("字典项数"), prop: 'itemCount', addDisplay: false, editDisplay: false, width: 100},
+    {label: t("状态"), prop: 'enabled', type: 'switch', span: 12, value: true},
+    {label: t("备注"), prop: 'remark', span: 24},
+    {label: t("国际化词条"), prop: 'i18n', hide: true, span: 24, display: true},
   ],
 })
 
-const onLoad = async (paged: { currentPage: number; pageSize: number }, params: Record<string, unknown>, done?: () => void): Promise<void> => {
-  if (paged) { page.currentPage = paged.currentPage; page.pageSize = paged.pageSize }
+const onLoad = async (paged: {
+  currentPage: number;
+  pageSize: number
+}, params: Record<string, unknown>, done?: () => void): Promise<void> => {
+  if (paged) {
+    page.currentPage = paged.currentPage;
+    page.pageSize = paged.pageSize
+  }
   try {
     const result = await listDictTypes({
       page: page.currentPage, pageSize: page.pageSize,
@@ -80,33 +141,53 @@ const onLoad = async (paged: { currentPage: number; pageSize: number }, params: 
     })
     data.value = result.items
     page.total = result.total
-  } finally { done?.() }
+  } finally {
+    done?.()
+  }
 }
 
-const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
+const {onSearchChange, onSearchReset} = useCrudSearch(onLoad, page, search)
 
-const onSave = async (form: Record<string, unknown>, done: () => void): Promise<void> => {
+/** 打开新增/编辑弹窗时确保 i18n 是独立对象，避免复用上次表单状态。 */
+const onBeforeOpen = (callback: () => void): void => {
+  const form = typeCrudRef.value?.tableForm
+  if (form) form.i18n = {...((form.i18n as Record<string, string>) || {})}
+  callback()
+}
+
+const onSave = async (form: Record<string, unknown>, done: () => void, loading?: () => void): Promise<void> => {
   try {
-    await createDictType(form)
+    await createDictType({...form, i18n: form.i18n || {}})
     ElMessage.success(t("字典类型已创建"))
     done()
     await onLoad(page, search)
-  } catch (error) { ElMessage.error((error as Error).message) }
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+    loading?.()
+  }
 }
 
-const onUpdate = async (form: Record<string, unknown> & { id: number }, done: () => void): Promise<void> => {
+const onUpdate = async (
+    form: Record<string, unknown> & { id: number },
+    _index: number,
+    done: () => void,
+    loading?: () => void,
+): Promise<void> => {
   try {
-    const { id, ...payload } = form
-    await updateDictType(id, payload)
+    const {id, ...payload} = form
+    await updateDictType(id, {...payload, i18n: payload.i18n || {}})
     ElMessage.success(t("字典类型已更新"))
-    done()
+    done?.()
     await onLoad(page, search)
-  } catch (error) { ElMessage.error((error as Error).message) }
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+    loading?.()
+  }
 }
 
 const onDelete = async (row: DictType, done: () => void): Promise<void> => {
   try {
-    await ElMessageBox.confirm(`${t('确认删除字典「')}${row.name}${t('」及其全部字典项？')}`, t("提示"), { type: 'warning' })
+    await ElMessageBox.confirm(`${t('确认删除字典「')}${row.name}${t('」及其全部字典项？')}`, t("提示"), {type: 'warning'})
     await deleteDictType(row.id)
     ElMessage.success(t("字典类型已删除"))
     done?.()
@@ -121,8 +202,11 @@ const doRefreshCache = async (): Promise<void> => {
   try {
     await refreshDictCache()
     ElMessage.success(t("字典缓存已刷新"))
-  } catch (error) { ElMessage.error((error as Error).message) }
-  finally { refreshing.value = false }
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  } finally {
+    refreshing.value = false
+  }
 }
 
 // ---------------- 字典项 ----------------
@@ -131,29 +215,45 @@ const itemVisible = ref(false)
 const activeType = ref<DictType | null>(null)
 const items = ref<DictItem[]>([])
 const itemSearch = reactive<Record<string, unknown>>({})
-const itemPage = reactive({ currentPage: 1, pageSize: 10, total: 0 })
+const itemPage = reactive({currentPage: 1, pageSize: 10, total: 0})
 const itemOption = reactive<Record<string, unknown>>({
-  border: false, stripe: true, menuWidth: 130, index: true,
+  border: false, stripe: true, index: true, menuWidth: 130, size: 'small', searchSpan: 8,
   addBtn: can('system:dict:item'),
   editBtn: can('system:dict:item'),
   delBtn: can('system:dict:item'),
   column: [
-    { label: t("字典值"), prop: 'value', search: true, span: 12 },
-    { label: t("显示文案"), prop: 'label', search: true, span: 12 },
-    { label: t("排序"), prop: 'sortNo', type: 'number', span: 12, hide: true },
-    { label: t("状态"), prop: 'enabled', type: 'switch', span: 12, value: true },
-    { label: t("字典类型"), prop: 'dictCode', addDisplay: false, editDisplay: false, width: 140 },
+    {label: t("字典值"), prop: 'value', search: true, span: 12},
+    {label: t("显示文案"), prop: 'label', search: true, span: 12},
+    {label: t("排序"), prop: 'sortNo', type: 'number', span: 12, hide: true},
+    {label: t("状态"), prop: 'enabled', type: 'switch', span: 12, value: true},
+    {label: t("字典类型"), prop: 'dictCode', addDisplay: false, editDisplay: false, width: 140},
+    {label: t("国际化词条"), prop: 'i18n', hide: true, span: 24, display: true},
   ],
 })
 
 const openItems = (row: DictType): void => {
   activeType.value = row
+  // 弹窗内 crud 会随 destroy-on-close 重建，这里先清掉上一次的数据与查询条件，
+  // 避免新字典类型打开瞬间展示上一个类型的内容。
+  items.value = []
+  Object.keys(itemSearch).forEach((key) => delete itemSearch[key])
+  itemPage.currentPage = 1
+  itemPage.total = 0
   itemVisible.value = true
 }
 
-const onItemLoad = async (paged: { currentPage: number; pageSize: number }, params: Record<string, unknown>, done?: () => void): Promise<void> => {
-  if (!activeType.value) { done?.(); return }
-  if (paged) { itemPage.currentPage = paged.currentPage; itemPage.pageSize = paged.pageSize }
+const onItemLoad = async (paged: {
+  currentPage: number;
+  pageSize: number
+}, params: Record<string, unknown>, done?: () => void): Promise<void> => {
+  if (!activeType.value) {
+    done?.();
+    return
+  }
+  if (paged) {
+    itemPage.currentPage = paged.currentPage;
+    itemPage.pageSize = paged.pageSize
+  }
   try {
     const result = await listDictItems({
       page: itemPage.currentPage, pageSize: itemPage.pageSize,
@@ -162,34 +262,53 @@ const onItemLoad = async (paged: { currentPage: number; pageSize: number }, para
     })
     items.value = result.items
     itemPage.total = result.total
-  } finally { done?.() }
+  } finally {
+    done?.()
+  }
 }
 
-const { onSearchChange: onItemSearchChange, onSearchReset: onItemSearchReset } =
-  useCrudSearch(onItemLoad, itemPage, itemSearch)
+const {onSearchChange: onItemSearchChange, onSearchReset: onItemSearchReset} =
+    useCrudSearch(onItemLoad, itemPage, itemSearch)
 
-const onItemSave = async (form: Record<string, unknown>, done: () => void): Promise<void> => {
+const onItemBeforeOpen = (callback: () => void): void => {
+  const form = itemCrudRef.value?.tableForm
+  if (form) form.i18n = {...((form.i18n as Record<string, string>) || {})}
+  callback()
+}
+
+const onItemSave = async (form: Record<string, unknown>, done: () => void, loading?: () => void): Promise<void> => {
   try {
-    await createDictItem({ ...form, dictTypeId: activeType.value?.id })
+    await createDictItem({...form, dictTypeId: activeType.value?.id, i18n: form.i18n || {}})
     ElMessage.success(t("字典项已创建"))
     done()
     await onItemLoad(itemPage, itemSearch)
-  } catch (error) { ElMessage.error((error as Error).message) }
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+    loading?.()
+  }
 }
 
-const onItemUpdate = async (form: Record<string, unknown> & { id: number }, done: () => void): Promise<void> => {
+const onItemUpdate = async (
+    form: Record<string, unknown> & { id: number },
+    _index: number,
+    done: () => void,
+    loading?: () => void,
+): Promise<void> => {
   try {
-    const { id, ...payload } = form
-    await updateDictItem(id, { ...payload, dictTypeId: activeType.value?.id })
+    const {id, ...payload} = form
+    await updateDictItem(id, {...payload, dictTypeId: activeType.value?.id, i18n: payload.i18n || {}})
     ElMessage.success(t("字典项已更新"))
-    done()
+    done?.()
     await onItemLoad(itemPage, itemSearch)
-  } catch (error) { ElMessage.error((error as Error).message) }
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+    loading?.()
+  }
 }
 
 const onItemDelete = async (row: DictItem, done: () => void): Promise<void> => {
   try {
-    await ElMessageBox.confirm(`${t('确认删除字典项「')}${row.label}」？`, t("提示"), { type: 'warning' })
+    await ElMessageBox.confirm(`${t('确认删除字典项「')}${row.label}」？`, t("提示"), {type: 'warning'})
     await deleteDictItem(row.id)
     ElMessage.success(t("字典项已删除"))
     done?.()
@@ -198,4 +317,11 @@ const onItemDelete = async (row: DictItem, done: () => void): Promise<void> => {
     if ((error as Error).message !== 'cancel') ElMessage.error((error as Error).message)
   }
 }
+
+const dictName = (row: DictType): string => localizedMenu(row.name, row.i18n, locale.locale)
+const dictItemLabel = (row: DictItem): string => localizedMenu(row.label, row.i18n, locale.locale)
+
+onMounted(() => {
+  void locale.loadLanguages()
+})
 </script>

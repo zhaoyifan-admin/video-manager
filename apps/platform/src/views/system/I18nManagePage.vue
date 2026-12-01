@@ -84,7 +84,7 @@ const option = reactive<Record<string, unknown>>({
   refreshBtn: true, columnBtn: true,
   viewBtn: false, copyBtn: false,
   gridBtn: false, dataToolsBtn: false, queryViewBtn: false, excelBtn: false, importBtn: false,
-  header: true, tip: false,
+  header: true, tip: false, searchSpan: 6,
   addBtnText: t('新增语言'), editBtnText: t('编辑'), delBtnText: t('删除'),
   addTitle: t('新增语言'), editTitle: t('编辑语言'),
   saveBtnText: t('确定'), updateBtnText: t('确定'), cancelBtnText: t('取消'),
@@ -146,7 +146,7 @@ const refreshLanguageOptions = (): void => {
   void locale.loadLanguages(true).catch(() => {})
 }
 
-const onSave = async (row: FormRow, done: () => void): Promise<void> => {
+const onSave = async (row: FormRow, done: () => void, loading?: () => void): Promise<void> => {
   try {
     await createLanguage(payloadOf(row))
     ElMessage.success(t('语言已新增'))
@@ -155,19 +155,26 @@ const onSave = async (row: FormRow, done: () => void): Promise<void> => {
     await onLoad(null, {})
   } catch (error) {
     ElMessage.error((error as Error).message)
+    loading?.()
   }
 }
 
-const onUpdate = async (row: FormRow & { id: number }, done: () => void): Promise<void> => {
+const onUpdate = async (
+  row: FormRow & { id: number },
+  _index: number,
+  done: () => void,
+  loading?: () => void,
+): Promise<void> => {
   try {
     const { id, ...payload } = row
     await updateLanguage(id, payloadOf(payload))
     ElMessage.success(t('语言已更新'))
-    done()
+    done?.()
     refreshLanguageOptions()
     await onLoad(null, {})
   } catch (error) {
     ElMessage.error((error as Error).message)
+    loading?.()
   }
 }
 
