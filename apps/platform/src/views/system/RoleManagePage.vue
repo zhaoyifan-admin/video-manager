@@ -166,7 +166,7 @@ const buildGrantTree = (items: MenuItem[]): GrantTreeNode[] =>
   }))
 
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, index: true,searchSpan: 6,
+  card: true, border: false, stripe: true, index: true,searchSpan: 6, overHidden: true,
   column: [
     { label: t("角色编码"), prop: 'roleCode', search: true, editDisabled: true, width: 130 },
     { label: t("角色名称"), prop: 'roleName', search: true, span: 12 },

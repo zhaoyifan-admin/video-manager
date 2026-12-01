@@ -45,7 +45,7 @@ const page = reactive({ currentPage: 1, pageSize: 10, total: 0 })
 
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 80, index: true, searchSpan: 6,
-  addBtn: false, editBtn: false, delBtn: false,
+  addBtn: false, editBtn: false, delBtn: false, overHidden: true,
   column: [
     { label: t("标题"), prop: 'title', search: true, width: 240 },
     { label: t("类型"), prop: 'noticeType', width: 90 },

@@ -1,10 +1,10 @@
 <template>
   <div class="console-page">
-<!--  <div class="flex justify-end gap-2 mb-2">-->
-<!--      <el-button v-permission="'system:config:refresh'" size="small" :loading="refreshing" @click="doRefreshCache">-->
-<!--        刷新参数缓存-->
-<!--      </el-button>-->
-<!--    </div>-->
+    <!--  <div class="flex justify-end gap-2 mb-2">-->
+    <!--      <el-button v-permission="'system:config:refresh'" size="small" :loading="refreshing" @click="doRefreshCache">-->
+    <!--        刷新参数缓存-->
+    <!--      </el-button>-->
+    <!--    </div>-->
     <tvue-crud
         :option="option"
         :data="data"
@@ -21,8 +21,8 @@
 </template>
 
 <script setup lang="ts">
-import { t } from '@/locales'
-import { queryValue, useCrudSearch } from '@/utils/crud'
+import {t} from '@/locales'
+import {queryValue, useCrudSearch} from '@/utils/crud'
 import {reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {
@@ -47,7 +47,7 @@ const valueTypes = [
 ]
 
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, menuWidth: 150, index: true, height: 'auto', searchSpan: 6,
+  card: true, border: false, stripe: true, menuWidth: 150, index: true, height: 'auto', searchSpan: 6, overHidden: true,
   addBtn: can('system:config:create'),
   editBtn: can('system:config:update'),
   delBtn: can('system:config:delete'),
@@ -61,7 +61,7 @@ const option = reactive<Record<string, unknown>>({
     },
     {label: t("参与缓存"), prop: 'cache', type: 'switch', span: 12, value: true},
     {label: t("内核参数"), prop: 'builtIn', addDisplay: false, editDisplay: false, width: 90},
-    {label: t("备注"), prop: 'remark', span: 24},
+    {label: t("备注"), prop: 'remark', span: 24, overHidden: true,},
   ],
 })
 
@@ -85,7 +85,7 @@ const onLoad = async (paged: {
   }
 }
 
-const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
+const {onSearchChange, onSearchReset} = useCrudSearch(onLoad, page, search)
 
 const onSave = async (form: Record<string, unknown>, done: () => void, loading?: () => void): Promise<void> => {
   try {
@@ -100,10 +100,10 @@ const onSave = async (form: Record<string, unknown>, done: () => void, loading?:
 }
 
 const onUpdate = async (
-  form: Record<string, unknown> & { id: number },
-  _index: number,
-  done: () => void,
-  loading?: () => void,
+    form: Record<string, unknown> & { id: number },
+    _index: number,
+    done: () => void,
+    loading?: () => void,
 ): Promise<void> => {
   try {
     const {id, ...payload} = form

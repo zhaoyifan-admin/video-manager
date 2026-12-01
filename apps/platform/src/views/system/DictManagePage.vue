@@ -112,7 +112,7 @@ const search = reactive<Record<string, unknown>>({})
 const page = reactive({currentPage: 1, pageSize: 10, total: 0})
 const refreshing = ref(false)
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, index: true, searchSpan: 6,
+  card: true, border: false, stripe: true, index: true, searchSpan: 6, overHidden: true,
   addBtn: can('system:dict:create'),
   editBtn: can('system:dict:update'),
   delBtn: can('system:dict:delete'),

@@ -28,7 +28,7 @@ const page = reactive({ currentPage: 1, pageSize: 10, total: 0 })
 
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 60, index: true, searchSpan: 6,
-  addBtn: false, editBtn: false, delBtn: false, menu: false,
+  addBtn: false, editBtn: false, delBtn: false, menu: false, overHidden: true,
   column: [
     { label: t("账号"), prop: 'account', search: true, width: 160 },
     { label: t("登录 IP"), prop: 'loginIp', width: 150 },

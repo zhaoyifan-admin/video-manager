@@ -52,19 +52,21 @@
     <!-- crud 没有内置“新增子级”，用官方插槽追加在原生编辑/删除之前 -->
     <template #menu-before="{ row, size }">
       <el-button v-if="(row as MenuItem).type === 'DIR'" v-permission="'system:menu:create'"
-                 type="primary" plain :size="size" @click="openAddChild(row as MenuItem)">{{ t("新增子级") }}</el-button>
+                 type="text" plain :size="size" @click="openAddChild(row as MenuItem)">
+        <el-icon><Plus /></el-icon> <span>{{ t("新增子级") }}</span>
+      </el-button>
     </template>
 
     <!-- 复用 crud 自带弹窗的字段插槽：父级只读 -->
     <template #parentId-form>
-      <el-tag type="info" effect="plain" size="small">{{ parentPathText }}</el-tag>
+      <el-tag type="primary" effect="plain">{{ parentPathText }}</el-tag>
     </template>
 
     <!-- 国际化词条：中文源文案在上面的「菜单名称」录入，译文列由「国际化管理」的语言注册表驱动 -->
-    <template #i18n-form="{ value }">
+    <template #i18n-form="{ value, size }">
       <div class="w-full flex flex-col gap-2">
         <div v-for="lang in locale.translateOptions" :key="lang.code" class="flex items-center gap-3">
-          <span class="w-20 shrink-0 truncate text-xs text-[var(--el-text-color-secondary)]">{{ lang.label }}</span>
+          <el-tag type="primary" :size="size" class="w-20 shrink-0 truncate text-xs text-[var(--el-text-color-secondary)]">{{ lang.label }}</el-tag>
           <el-input class="flex-1" :model-value="String(value?.[lang.code] || '')"
                     :placeholder="t('选填，留空则显示中文')"
                     @update:model-value="setI18nField(value, lang.code, $event)" />
@@ -87,7 +89,7 @@
           <div class="flex flex-1 flex-wrap items-center gap-2">
             <div v-for="lang in locale.translateOptions" :key="lang.code"
                  class="flex min-w-[190px] flex-1 items-center gap-2">
-              <span class="w-16 shrink-0 truncate text-xs text-[var(--el-text-color-secondary)]">{{ lang.label }}</span>
+              <el-tag class="w-16 shrink-0 truncate text-xs text-[var(--el-text-color-secondary)]">{{ lang.label }}</el-tag>
               <el-input class="flex-1" :model-value="String(item.i18n?.[lang.code] || '')"
                         :placeholder="t('{lang} 描述（选填）', { lang: lang.label })"
                         @update:model-value="setButtonI18n(item, lang.code, $event)" />
@@ -157,7 +159,7 @@ const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true,
   selection: true, selectionWidth: 46, selectionFixed: 'left',
   rowKey: 'id', tree: true, treeProps: { children: 'children' }, defaultExpandAll: false,
-  page: false, menuType: 'button', menuWidth: 300, menuAlign: 'right',
+  page: false, menuWidth: 300, menuAlign: 'right', overHidden: true,
   header: true, tip: false,
   // 原生搜索表单：由 column 上的 search:true 自动生成，搜索/清空按钮用组件默认
   searchShow: true, searchSpan: 6, searchBtnText: t("搜索"), emptyBtnText: t("重置"),

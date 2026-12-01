@@ -16,7 +16,7 @@
       <!-- 行内新增子级：父级由当前行注入，避免手填 ID -->
       <template #menu-before="{ row, size }">
         <el-button type="text" plain :size="size" @click="openAddChild(row as DeptItem)">
-          {{ t("新增子级") }}
+          <el-icon><Plus /></el-icon> <span>{{ t("新增子级") }}</span>
         </el-button>
       </template>
 
@@ -150,7 +150,7 @@ const setFormValue = (key: string, value: unknown): void => {
 const focusLeaderSelect = (): void => { leaderSelectRef.value?.focus?.() }
 
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, menuWidth: 230, index: true,
+  card: true, border: false, stripe: true, menuWidth: 230, index: true,overHidden: true,
   // 树形展示：DEPT_TREE 数据范围依赖部门父子关系，列表直接呈现层级
   rowKey: 'id', tree: true, treeProps: { children: 'children' }, defaultExpandAll: true,
   page: false,

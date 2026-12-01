@@ -77,7 +77,7 @@ const statusTag = (s: number): 'warning' | 'success' | 'danger' =>
 
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 260, index: true, searchSpan: 6,
-  addBtn: false, editBtn: false, delBtn: false,
+  addBtn: false, editBtn: false, delBtn: false, overHidden: true,
   column: [
     { label: t("影片"), prop: 'title', search: true, minWidth: 180 },
     { label: t("归属用户"), prop: 'ownerName', width: 120 },

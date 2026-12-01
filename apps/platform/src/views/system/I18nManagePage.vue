@@ -77,7 +77,7 @@ const permission = {
 }
 
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true,
+  card: true, border: false, stripe: true, overHidden: true,
   page: false, index: true, rowKey: 'id',
   menuWidth: 180, menuAlign: 'right',
   addBtn: true, editBtn: true, delBtn: true,

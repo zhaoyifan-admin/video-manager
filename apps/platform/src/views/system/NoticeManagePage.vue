@@ -101,18 +101,18 @@ const statuses = [
 
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 230, index: true, searchSpan: 6,
-  addBtn: false, editBtn: false,
+  addBtn: false, editBtn: false, overHidden: true,
   delBtn: can('system:notice:delete'),
   column: [
-    { label: t("标题"), prop: 'title', search: true, width: 220 },
+    { label: t("标题"), prop: 'title', search: true },
     {
       label: t("类型"), prop: 'noticeType', type: 'select', dicData: noticeTypes,
-      props: { label: 'label', value: 'value' }, width: 90,
+      props: { label: 'label', value: 'value' }
     },
-    { label: t("状态"), prop: 'status', width: 100 },
-    { label: t("发布时间"), prop: 'publishAt', addDisplay: false, editDisplay: false, width: 160 },
-    { label: t("已读"), prop: 'readCount', addDisplay: false, editDisplay: false, width: 80 },
-    { label: t("发布人"), prop: 'publisherName', addDisplay: false, editDisplay: false, width: 110 },
+    { label: t("状态"), prop: 'status' },
+    { label: t("发布时间"), prop: 'publishAt', addDisplay: false, editDisplay: false },
+    { label: t("已读"), prop: 'readCount', addDisplay: false, editDisplay: false },
+    { label: t("发布人"), prop: 'publisherName', addDisplay: false, editDisplay: false },
   ],
 })
 
