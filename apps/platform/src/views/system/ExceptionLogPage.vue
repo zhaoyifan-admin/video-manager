@@ -32,6 +32,8 @@ const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 60, index: true, searchSpan: 6,
   addBtn: false, editBtn: false, delBtn: false, menu: false,
   column: [
+    { label: t("客户ID"), prop: 'customerId', search: true, width: 100 },
+    { label: t("子系统"), prop: 'subCode', search: true, width: 120 },
     { label: t("异常类型"), prop: 'exceptionType', search: true, width: 160 },
     { label: t("请求路径"), prop: 'requestPath', search: true, minWidth: 210 },
     { label: t("摘要"), prop: 'messageDigest', minWidth: 240 },
@@ -50,6 +52,7 @@ const onLoad = async (
     const result = await listExceptionLogs({
       page: page.currentPage, pageSize: page.pageSize,
       exceptionType: params?.exceptionType, requestPath: params?.requestPath,
+      customerId: params?.customerId, subCode: params?.subCode,
     })
     data.value = result.items
     page.total = result.total

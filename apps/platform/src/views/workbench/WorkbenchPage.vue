@@ -10,10 +10,10 @@
           <p>{{ today }} · {{ weekday }} · 今天也把内容打理得井井有条</p>
           <div class="wb-hero-actions flex flex-wrap">
             <el-button v-for="sys in heroSystems" :key="sys.code" type="primary" @click="openSubsystem(sys)">
-              <el-icon><AppIcon :name="sys.icon" :size="15" /></el-icon>{{ t(sys.name) }}
+              <el-icon><AppIcon :name="sys.icon" :size="15" /></el-icon><span>{{ t(sys.name) }}</span>
             </el-button>
             <el-button @click="go('/console/notices')">
-              <el-icon><Bell /></el-icon>{{ t("查看通知") }}</el-button>
+              <el-icon><Bell /></el-icon><span>{{ t("查看通知") }}</span></el-button>
           </div>
         </div>
         <div class="wb-hero-badge">

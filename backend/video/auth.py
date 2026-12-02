@@ -1,7 +1,7 @@
 """认证工具：密码哈希、会话登录态、登录校验装饰器"""
 from functools import wraps
 
-from flask import g, jsonify, session
+from flask import g, has_app_context, jsonify, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 import db
@@ -41,8 +41,8 @@ def current_user():
 
 
 def is_super_admin(user):
-    """判断是否超级管理员（role = 'admin'，可查看/管理所有用户的视频）"""
-    return bool(user) and user.get("role") == "admin"
+    """判断是否视频子系统超管：权限码 video:admin:* 或 users.role 快照 admin。"""
+    return bool(user) and video_role_level(user) == "admin"
 
 
 # 角色层级：admin 超级管理员(3) > manager 管理员(2) / reviewer 审核员(2) > user 普通用户(1)
@@ -52,15 +52,58 @@ ROLE_LEVELS = {"admin": 3, "manager": 2, "reviewer": 2, "user": 1}
 LOWER_ROLES = ("manager", "reviewer", "user")
 LOWER_ROLES_SQL = "('manager', 'reviewer', 'user')"
 
+# 视频子系统权限码 → 角色的推导规则（中控按 sub_code 切片授权）
+# admin 专属：站点/存储管理；audit/taxonomy 为审核与分类管理，推导 reviewer。
+ADMIN_PERMISSION_CODES = ("video:admin:view", "video:admin:manage", "video:admin:log")
+AUDIT_PERMISSION_CODES = (
+    "video:audit:list", "video:audit:review",
+    "video:taxonomy:list", "video:taxonomy:manage", "video:taxonomy:review",
+)
+
+
+def _video_permission_codes(user):
+    """取用户在 video 子系统下的权限码；读取失败返回空集，回退 users.role 快照。"""
+    if not user:
+        return set()
+    try:
+        from core.customer_context import permissions_for
+        return set(permissions_for(user, "video") or [])
+    except Exception:  # noqa: BLE001 - RBAC 不可用时维持旧行为
+        return set()
+
+
+def video_role_level(user):
+    """兼容层：返回视频子系统的有效角色编码。
+
+    优先按用户在 video 子系统下的权限码推导：
+    - 含 video:admin:* → admin（超管）；
+    - 含 video:audit:* / video:taxonomy:* → reviewer（审核/分类管理）；
+    - 无任何 video 权限码 → 回退 users.role 快照，保证现网账号行为不变。
+
+    现网 manager/reviewer 分配的权限码完全一致（audit + taxonomy），无法仅凭权限码
+    区分；两者审核权相同。保留 manager 快照时按 manager 返回以维持其「平级及以下」
+    可见范围，其余快照按 reviewer（全量可见）推导。
+    """
+    if not user:
+        return "user"
+    codes = _video_permission_codes(user)
+    if any(code in codes for code in ADMIN_PERMISSION_CODES):
+        return "admin"
+    if any(code in codes for code in AUDIT_PERMISSION_CODES):
+        # 快照为 manager 时保留 manager 的受限可见范围，其余按 reviewer。
+        snapshot = user.get("role")
+        return "manager" if snapshot == "manager" else "reviewer"
+    return user.get("role") or "user"
+
 
 def role_level(user):
     """返回角色层级数字，用于平级及以下判断；未知角色按普通用户处理"""
-    return ROLE_LEVELS.get(user.get("role") if user else None, 1)
+    return ROLE_LEVELS.get(video_role_level(user), 1)
 
 
 def can_audit(user):
     """是否有审核权：超管 admin、管理员 manager（限平级及以下）与独立审核员 reviewer"""
-    return bool(user) and user.get("role") in ("admin", "reviewer", "manager")
+    return bool(user) and video_role_level(user) in ("admin", "reviewer", "manager")
 
 
 def visible_sql(user):
@@ -72,8 +115,11 @@ def visible_sql(user):
     - 超管 / 审核员：全部视频可见；
     - 管理员（manager）：平级及以下用户（manager / reviewer / user）的全部视频可见（含待审核），
       超管上传的视频不可见；
-    - 普通用户：本人视频 OR 已通过审核的公开视频。"""
-    role = user.get("role") if user else None
+    - 普通用户：本人视频 OR 已通过审核的公开视频。
+
+    角色判定走 video_role_level 兼容层：中控按 video 子系统授予的权限码优先，
+    无权限码时回退 users.role 快照。"""
+    role = video_role_level(user)
     if role in ("admin", "reviewer"):
         return "TRUE", []
     if role == "manager":

@@ -131,14 +131,27 @@ const load = async (): Promise<void> => {
 const onKeydown = (e: KeyboardEvent): void => {
   if (e.key === 'Escape' && visible.value) close()
 }
-onMounted(() => window.addEventListener('keydown', onKeydown))
+/** 点击卡片跳子系统后按浏览器后退，平台页可能从 bfcache 恢复，组件不重新挂载，
+ *  leavingId 仍是上次点击的 id，该卡片会因 .is-leaving 动画 forwards 停在 opacity:0。 */
+const onPageShow = (e: PageTransitionEvent): void => {
+  if (!e.persisted) return
+  leavingId.value = null
+  visible.value = false
+  document.body.style.overflow = ''
+}
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  window.addEventListener('pageshow', onPageShow)
+})
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('pageshow', onPageShow)
   document.body.style.overflow = ''
 })
 
 const open = (): void => {
   visible.value = true
+  leavingId.value = null
   document.body.style.overflow = 'hidden'
   void load()
 }

@@ -9,6 +9,19 @@ import db
 
 from . import cache, i18n_store
 
+PLATFORM_CUSTOMER_ID = 1
+
+
+def _customer_id_of(user_id):
+    """读取用户客户归属；避免与 customer_context 循环导入，此处内联查询。"""
+    try:
+        row = db.query(
+            "SELECT customer_id FROM users WHERE id = %s", (user_id,), one=True
+        )
+        return int((row or {}).get("customer_id") or 0)
+    except Exception:  # noqa: BLE001 - 缺列/缺表兼容，回退平台方语义
+        return PLATFORM_CUSTOMER_ID
+
 PERMISSION_TTL = 60
 MENU_TTL = 60
 
@@ -47,11 +60,14 @@ def _load_roles(user_id, legacy_role):
     return [row["role_code"] for row in rows]
 
 
-def _load_permissions(user_id, roles, version):
+def _load_permissions(user_id, roles, version, customer_id=None):
     key = f"permissions:{user_id}:{version}"
 
     def loader():
-        if "admin" in roles:
+        cid = _customer_id_of(user_id) if customer_id is None else int(customer_id or 0)
+        # 共用角色模型下，客户方 admin 只能拿到本客户授权的菜单权限；
+        # 只有平台运营方(customer_id=1)的 admin 才享受全量权限码。
+        if "admin" in roles and cid == PLATFORM_CUSTOMER_ID:
             rows = _safe_query(
                 "SELECT DISTINCT permission_code FROM sys_menu "
                 "WHERE status = 1 AND permission_code <> ''"
@@ -61,13 +77,24 @@ def _load_permissions(user_id, roles, version):
             return [row["permission_code"] for row in rows] or ["*"]
         rows = _safe_query(
             "SELECT DISTINCT m.permission_code FROM sys_menu m "
-            "JOIN sys_role_menu rm ON rm.menu_id = m.id "
+            "JOIN sys_role_menu rm ON rm.menu_id = m.id AND rm.customer_id = %s "
             "JOIN sys_user_role ur ON ur.role_id = rm.role_id "
             "JOIN sys_role r ON r.id = ur.role_id "
             "WHERE ur.user_id = %s AND m.status = 1 AND r.status = 1 "
             "AND m.permission_code <> ''",
-            (user_id,),
+            (cid, user_id),
         )
+        if rows is None:
+            # 旧库 sys_role_menu 无 customer_id 列时回退到不隔离语义，保证兼容。
+            rows = _safe_query(
+                "SELECT DISTINCT m.permission_code FROM sys_menu m "
+                "JOIN sys_role_menu rm ON rm.menu_id = m.id "
+                "JOIN sys_user_role ur ON ur.role_id = rm.role_id "
+                "JOIN sys_role r ON r.id = ur.role_id "
+                "WHERE ur.user_id = %s AND m.status = 1 AND r.status = 1 "
+                "AND m.permission_code <> ''",
+                (user_id,),
+            )
         return [row["permission_code"] for row in rows] if rows else []
 
     return cache.remember(key, PERMISSION_TTL, loader)
@@ -81,7 +108,8 @@ def load_identity(user):
     legacy_role = user.get("role") or "user"
     roles = _load_roles(user_id, legacy_role)
     version = _permission_version()
-    permissions = _load_permissions(user_id, roles, version)
+    cid = _customer_id_of(user_id)
+    permissions = _load_permissions(user_id, roles, version, cid)
     return {"roles": roles, "permissions": permissions}
 
 
@@ -95,6 +123,8 @@ def _build_tree(rows):
         items.append({
             "id": row["id"],
             "code": row["menu_code"],
+            # 历史 console 菜单 sub_code 为空，归一为 console 与 subPermissions 口径一致。
+            "subCode": row.get("sub_code") or "console",
             "parentId": row["parent_id"] or 0,
             "type": row["menu_type"],
             "title": row["title"],
@@ -132,6 +162,17 @@ def _disabled_subsystem_menu_codes():
     return {row["menu_code"] for row in rows} if rows is not None else set()
 
 
+def _is_console_menu(row):
+    """中控菜单树的防御过滤：只接纳 /console 路由（空路径目录由子节点决定）。
+
+    不能按 sub_code 一刀切排除 video——视频运营管理入口虽 sub_code='video'，
+    但 route_path 为 /console/video-mgmt，按规范归属主系统控制台。以路由前缀判定
+    可挡住将来误设 visible_flag=1 的 /property、/video 业务菜单串进中控侧栏。
+    """
+    path = (row.get("route_path") or "").strip()
+    return not path or path.startswith("/console")
+
+
 def load_menus(user):
     """返回当前用户可见菜单树；未授权角色返回空树而非报错。"""
     if not user:
@@ -141,28 +182,46 @@ def load_menus(user):
     roles = _load_roles(user["id"], user.get("role") or "user")
 
     def loader():
-        if "admin" in roles:
+        cid = _customer_id_of(user["id"])
+        if "admin" in roles and cid == PLATFORM_CUSTOMER_ID:
             rows = _safe_query(
-                "SELECT id, menu_code, parent_id, menu_type, title, route_path, "
+                "SELECT id, menu_code, sub_code, parent_id, menu_type, title, route_path, "
                 "component_key, icon_key, permission_code, link_url, cache_flag, sort_no "
                 "FROM sys_menu WHERE status = 1 AND visible_flag = 1 "
                 "ORDER BY sort_no, id"
             )
         else:
             rows = _safe_query(
-                "SELECT DISTINCT m.id, m.menu_code, m.parent_id, m.menu_type, m.title, "
+                "SELECT DISTINCT m.id, m.menu_code, m.sub_code, m.parent_id, m.menu_type, m.title, "
                 "m.route_path, m.component_key, m.icon_key, m.permission_code, "
                 "m.link_url, m.cache_flag, m.sort_no "
                 "FROM sys_menu m "
-                "JOIN sys_role_menu rm ON rm.menu_id = m.id "
+                "JOIN sys_role_menu rm ON rm.menu_id = m.id AND rm.customer_id = %s "
                 "JOIN sys_user_role ur ON ur.role_id = rm.role_id "
                 "JOIN sys_role r ON r.id = ur.role_id "
                 "WHERE ur.user_id = %s AND m.status = 1 AND m.visible_flag = 1 "
                 "AND r.status = 1 ORDER BY m.sort_no, m.id",
-                (user["id"],),
+                (cid, user["id"]),
             )
+            if rows is None:
+                # 旧库无 customer_id 列时回退不隔离语义。
+                rows = _safe_query(
+                    "SELECT DISTINCT m.id, m.menu_code, m.sub_code, m.parent_id, m.menu_type, m.title, "
+                    "m.route_path, m.component_key, m.icon_key, m.permission_code, "
+                    "m.link_url, m.cache_flag, m.sort_no "
+                    "FROM sys_menu m "
+                    "JOIN sys_role_menu rm ON rm.menu_id = m.id "
+                    "JOIN sys_user_role ur ON ur.role_id = rm.role_id "
+                    "JOIN sys_role r ON r.id = ur.role_id "
+                    "WHERE ur.user_id = %s AND m.status = 1 AND m.visible_flag = 1 "
+                    "AND r.status = 1 ORDER BY m.sort_no, m.id",
+                    (user["id"],),
+                )
         hidden = _disabled_subsystem_menu_codes()
-        visible_rows = [row for row in (rows or []) if row["menu_code"] not in hidden]
+        visible_rows = [
+            row for row in (rows or [])
+            if row["menu_code"] not in hidden and _is_console_menu(row)
+        ]
         return _build_tree(visible_rows)
 
     return cache.remember(key, MENU_TTL, loader)

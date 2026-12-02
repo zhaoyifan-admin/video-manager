@@ -1,0 +1,349 @@
+"""跨系统权限配置：按「客户 + 子系统」隔离的角色授权树与保存。
+
+核心约束：
+1. 共用角色模型下可配置两类角色：客户已启用的平台模板（sys_customer_role 登记）
+   与本客户自建角色（sys_role.customer_id=客户id）；不碰其他客户的授权；
+2. 菜单树 SQL 强制按 sub_code 过滤，杜绝跨系统菜单混入；
+3. 保存只替换当前 (customer_id, role_id) 在该 sub_code 下的 sys_role_menu 行，
+   不触碰其他客户或该角色在其他子系统的授权；
+4. 审计上下文写入 g.audit_*，由 after_request 统一落库。
+"""
+from flask import Blueprint, g, request
+
+import db
+from auth import require_login
+from responses import fail, ok
+from core.security import require_perm
+from .customers import _guard
+from .support import bump_permission_version, get_conn
+
+bp = Blueprint("system_customer_auth", __name__)
+
+AUDIT_PERMISSION = "system:customer:auth:save"
+
+# console 的历史菜单 sub_code 为空串，统一归并为 console。
+SUB_CODE_SQL = "COALESCE(NULLIF(%s, ''), 'console')"
+
+
+def _customer_role(customer_id, role_id):
+    """目标客户可配置的角色：本客户自建角色，或客户已启用(sys_customer_role)的平台模板。"""
+    return db.query(
+        "SELECT r.id, r.role_code, r.role_name, r.built_in, r.status, "
+        "CASE WHEN r.customer_id = 0 THEN 'template' ELSE 'own' END AS role_kind "
+        "FROM sys_role r WHERE r.id = %s AND r.status = 1 "
+        "AND (r.customer_id = %s OR (r.customer_id = 0 AND EXISTS "
+        "  (SELECT 1 FROM sys_customer_role cr WHERE cr.customer_id = %s "
+        "   AND cr.role_id = r.id AND cr.enabled_flag = 1)))",
+        (role_id, customer_id, customer_id), one=True,
+    )
+
+
+def _subsystem_enabled(sub_code):
+    return db.query(
+        "SELECT id FROM sys_subsystem WHERE sub_code = %s AND enabled_flag = 1",
+        (sub_code,), one=True,
+    )
+
+
+def _subscribed(customer_id, sub_code):
+    return db.query(
+        "SELECT id FROM sys_customer_subsystem WHERE customer_id = %s AND sub_code = %s "
+        "AND enabled_flag = 1 AND (expires_at IS NULL OR expires_at > NOW())",
+        (customer_id, sub_code), one=True,
+    ) is not None
+
+
+def _parse_menu_ids(value):
+    """归一化菜单 ID：正整数、去重、保序；非法输入返回错误信息。"""
+    if not isinstance(value, list):
+        return None, "menuIds 必须是数组"
+    ids: list[int] = []
+    for item in value:
+        if not str(item).isdigit():
+            return None, "menuIds 只能是正整数"
+        menu_id = int(item)
+        if menu_id > 0 and menu_id not in ids:
+            ids.append(menu_id)
+    return ids, None
+
+
+def _menu_brief(row):
+    return {
+        "id": row["id"],
+        "code": row["menu_code"],
+        "title": row["title"],
+    }
+
+
+@bp.get("/<int:customer_id>/roles")
+@require_login
+@require_perm("system:customer:auth:view")
+def customer_roles(customer_id):
+    """客户可配置角色：启用的平台模板角色 + 本客户自建角色。
+
+    data_scope 取客户维度 sys_customer_role（模板）或 sys_role（自建），按客户隔离。
+    """
+    if _guard(customer_id) is None:
+        return fail("无权访问其他客户", 403)
+    rows = db.query(
+        "SELECT r.id, r.role_code, r.role_name, r.built_in, r.status, r.sort_no, "
+        "CASE WHEN r.customer_id = 0 THEN 'template' ELSE 'own' END AS role_kind, "
+        "COALESCE(cr.data_scope, r.data_scope) AS data_scope "
+        "FROM sys_role r "
+        "LEFT JOIN sys_customer_role cr ON cr.role_id = r.id AND cr.customer_id = %s "
+        "WHERE (r.customer_id = %s OR (r.customer_id = 0 AND cr.enabled_flag = 1)) "
+        "ORDER BY (r.customer_id <> 0) DESC, r.sort_no, r.id",
+        (customer_id, customer_id),
+    )
+    return ok({"customerId": customer_id, "items": [{
+        "id": row["id"],
+        "code": row["role_code"],
+        "name": row["role_name"],
+        "dataScope": row["data_scope"],
+        "builtIn": bool(row["built_in"]),
+        "roleKind": row["role_kind"],
+        "enabled": bool(row["status"]),
+    } for row in rows]})
+
+
+@bp.get("/<int:customer_id>/subsystems/<sub_code>/permissions")
+@require_login
+@require_perm("system:customer:auth:view")
+def customer_permissions(customer_id, sub_code):
+    """角色在该子系统下的授权树；SQL 强制 sub_code 过滤。"""
+    if _guard(customer_id) is None:
+        return fail("无权访问其他客户", 403)
+    role_id = request.args.get("roleId")
+    if not str(role_id or "").isdigit():
+        return fail("roleId 无效")
+    role_id = int(role_id)
+    if not _customer_role(customer_id, role_id):
+        return fail("角色不属于该客户", 404)
+    rows = db.query(
+        "SELECT m.id, m.menu_code, m.menu_type, m.title, m.parent_id, m.permission_code, "
+        "CASE WHEN rm.role_id IS NULL THEN 0 ELSE 1 END AS granted "
+        "FROM sys_menu m LEFT JOIN sys_role_menu rm "
+        "ON rm.menu_id = m.id AND rm.role_id = %s AND rm.customer_id = %s "
+        f"WHERE m.status = 1 AND {SUB_CODE_SQL % 'm.sub_code'} = %s "
+        "ORDER BY m.sort_no, m.id", (role_id, customer_id, sub_code),
+    )
+    return ok({
+        "customerId": customer_id,
+        "subCode": sub_code,
+        "roleId": role_id,
+        "items": [{
+            "id": row["id"],
+            "code": row["menu_code"],
+            "type": row["menu_type"],
+            "title": row["title"],
+            "parentId": row["parent_id"],
+            "permission": row["permission_code"],
+            "granted": bool(row["granted"]),
+        } for row in rows],
+    })
+
+
+@bp.put("/<int:customer_id>/subsystems/<sub_code>/permissions")
+@require_login
+@require_perm("system:customer:auth:save")
+def save_customer_permissions(customer_id, sub_code):
+    """单事务替换该角色在目标子系统下的授权，其他子系统保持原样。"""
+    if _guard(customer_id) is None:
+        return fail("无权配置其他客户", 403)
+    if not _subsystem_enabled(sub_code):
+        return fail("子系统不存在或已停用", 400)
+    if not _subscribed(customer_id, sub_code):
+        return fail("客户未订阅该子系统，无法配置权限", 400)
+    data = request.get_json(silent=True) or {}
+    role_id = data.get("roleId")
+    if not str(role_id or "").isdigit():
+        return fail("roleId 无效")
+    role_id = int(role_id)
+    if not _customer_role(customer_id, role_id):
+        return fail("角色不属于该客户", 404)
+    ids, error = _parse_menu_ids(data.get("menuIds"))
+    if error:
+        return fail(error)
+    if ids:
+        marks = ",".join(["%s"] * len(ids))
+        rows = db.query(
+            f"SELECT id FROM sys_menu WHERE status = 1 AND id IN ({marks}) "
+            f"AND {SUB_CODE_SQL % 'sub_code'} = %s",
+            tuple(ids) + (sub_code,),
+        )
+        valid = {row["id"] for row in rows}
+        invalid = [menu_id for menu_id in ids if menu_id not in valid]
+        if invalid:
+            return fail(
+                f"菜单不属于 {sub_code} 或已停用：{', '.join(str(i) for i in invalid[:5])}"
+            )
+    conn = get_conn()
+    try:
+        # 只删除本客户、本角色、本子系统的授权行，避免清掉其他客户或视频/物业等系统的按钮权限。
+        conn.execute(
+            "DELETE FROM sys_role_menu WHERE role_id = %s AND customer_id = %s AND menu_id IN ("
+            f"SELECT id FROM sys_menu WHERE {SUB_CODE_SQL % 'sub_code'} = %s)",
+            (role_id, customer_id, sub_code),
+        )
+        for menu_id in ids:
+            conn.execute(
+                "INSERT INTO sys_role_menu (customer_id, role_id, menu_id) VALUES (%s, %s, %s)",
+                (customer_id, role_id, menu_id),
+            )
+        bump_permission_version(conn)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    g.audit_customer_id = customer_id
+    g.audit_sub_code = sub_code
+    g.audit_permission_code = AUDIT_PERMISSION
+    return ok({
+        "customerId": customer_id,
+        "subCode": sub_code,
+        "roleId": role_id,
+        "count": len(ids),
+    })
+
+
+@bp.get("/<int:customer_id>/audit-preview")
+@require_login
+@require_perm("system:customer:auth:view")
+def auth_audit_preview(customer_id):
+    """只读预览：审计三元组 + 将新增/移除的菜单，不写库。"""
+    if _guard(customer_id) is None:
+        return fail("无权访问其他客户", 403)
+    body = request.get_json(silent=True) or {}
+    sub_code = str(request.args.get("subCode") or body.get("subCode") or "").strip()
+    role_id = request.args.get("roleId") or body.get("roleId")
+    if not str(role_id or "").isdigit():
+        return fail("roleId 无效")
+    role_id = int(role_id)
+    if not _customer_role(customer_id, role_id):
+        return fail("角色不属于该客户", 404)
+    raw = request.args.get("menuIds")
+    if raw is None and "menuIds" in body:
+        value = body["menuIds"]
+        raw_ids = value if isinstance(value, list) else str(value).split(",")
+    else:
+        raw_ids = [part for part in str(raw or "").split(",") if part]
+    ids, error = _parse_menu_ids(raw_ids)
+    if error:
+        return fail(error)
+    menu_rows = db.query(
+        "SELECT id, menu_code, title FROM sys_menu "
+        f"WHERE status = 1 AND {SUB_CODE_SQL % 'sub_code'} = %s ORDER BY sort_no, id",
+        (sub_code,),
+    ) or []
+    menus = {row["id"]: row for row in menu_rows}
+    current_rows = db.query(
+        "SELECT rm.menu_id FROM sys_role_menu rm JOIN sys_menu m ON m.id = rm.menu_id "
+        f"WHERE rm.role_id = %s AND rm.customer_id = %s AND {SUB_CODE_SQL % 'm.sub_code'} = %s",
+        (role_id, customer_id, sub_code),
+    ) or []
+    current = {row["menu_id"] for row in current_rows}
+    wanted = set(ids)
+    return ok({
+        "customerId": customer_id,
+        "subCode": sub_code,
+        "roleId": role_id,
+        "audit": {
+            "module": "system:customer:auth",
+            "action": "update",
+            "customerId": customer_id,
+            "subCode": sub_code,
+            "permissionCode": AUDIT_PERMISSION,
+        },
+        "added": [_menu_brief(menus[i]) for i in ids if i in menus and i not in current],
+        "removed": [_menu_brief(menus[i]) for i in sorted(current) if i in menus and i not in wanted],
+        "unchangedCount": len(wanted & current),
+        "warnings": ([] if _subscribed(customer_id, sub_code)
+                     else [f"客户尚未订阅 {sub_code}，保存前需先开通订阅"]),
+    })
+
+
+@bp.get("/<int:customer_id>/roles/<int:role_id>/scope")
+@require_login
+@require_perm("system:customer:auth:view")
+def customer_role_scope(customer_id, role_id):
+    """按客户维度读取角色数据范围与授权部门（模板角色不污染全局定义）。"""
+    if _guard(customer_id) is None:
+        return fail("无权访问其他客户", 403)
+    role = _customer_role(customer_id, role_id)
+    if not role:
+        return fail("角色不属于该客户", 404)
+    reg = db.query(
+        "SELECT data_scope FROM sys_customer_role WHERE customer_id = %s AND role_id = %s",
+        (customer_id, role_id), one=True,
+    )
+    # 模板角色的数据范围在 sys_customer_role（客户维度）；自建角色回退 sys_role。
+    scope = (reg["data_scope"] if reg else None) or (
+        db.query("SELECT data_scope FROM sys_role WHERE id = %s", (role_id,), one=True) or {}
+    ).get("data_scope") or "SELF"
+    rows = db.query(
+        "SELECT dept_id FROM sys_role_dept WHERE customer_id = %s AND role_id = %s",
+        (customer_id, role_id),
+    ) or []
+    return ok({
+        "customerId": customer_id, "roleId": role_id,
+        "dataScope": scope,
+        "deptIds": [int(row["dept_id"]) for row in rows if row["dept_id"]],
+    })
+
+
+@bp.put("/<int:customer_id>/roles/<int:role_id>/scope")
+@require_login
+@require_perm("system:customer:auth:save")
+def save_customer_role_scope(customer_id, role_id):
+    """按客户维度写角色数据范围与授权部门；模板角色只改客户维度登记，不改 sys_role 全局。"""
+    if _guard(customer_id) is None:
+        return fail("无权配置其他客户", 403)
+    role = _customer_role(customer_id, role_id)
+    if not role:
+        return fail("角色不属于该客户", 404)
+    data = request.get_json(silent=True) or {}
+    scope = str(data.get("dataScope") or "SELF")
+    if scope not in ("ALL", "DEPT", "DEPT_TREE", "SELF", "CUSTOM"):
+        return fail("数据范围无效")
+    dept_ids, error = _parse_menu_ids(data.get("deptIds") or [])
+    if error:
+        return fail("deptIds 必须是正整数数组")
+    conn = get_conn()
+    try:
+        # 确保客户维度登记存在（模板角色首次配置时）。
+        conn.execute(
+            "INSERT IGNORE INTO sys_customer_role "
+            "(customer_id, role_id, role_kind, data_scope, sort_no, enabled_flag) "
+            "SELECT %s, %s, CASE WHEN r.customer_id = 0 THEN 'template' ELSE 'own' END, "
+            "r.data_scope, r.sort_no, r.status FROM sys_role r WHERE r.id = %s",
+            (customer_id, role_id, role_id),
+        )
+        conn.execute(
+            "UPDATE sys_customer_role SET data_scope = %s WHERE customer_id = %s AND role_id = %s",
+            (scope, customer_id, role_id),
+        )
+        # 自建角色同步 sys_role 全局 data_scope；模板角色不动全局定义。
+        if role["role_kind"] == "own":
+            conn.execute("UPDATE sys_role SET data_scope = %s WHERE id = %s", (scope, role_id))
+        conn.execute(
+            "DELETE FROM sys_role_dept WHERE customer_id = %s AND role_id = %s",
+            (customer_id, role_id),
+        )
+        for dept_id in dept_ids:
+            conn.execute(
+                "INSERT INTO sys_role_dept (customer_id, role_id, dept_id) VALUES (%s, %s, %s)",
+                (customer_id, role_id, dept_id),
+            )
+        bump_permission_version(conn)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    g.audit_customer_id = customer_id
+    g.audit_sub_code = "console"
+    g.audit_permission_code = AUDIT_PERMISSION
+    return ok({"customerId": customer_id, "roleId": role_id, "dataScope": scope, "count": len(dept_ids)})

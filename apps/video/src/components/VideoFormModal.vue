@@ -16,8 +16,8 @@ import { showToast } from '../ui/toast'
 const emit = defineEmits(['saved'])
 const router = useRouter()
 
-const { user } = useAuth()
-const isSuperAdmin = computed(() => user.value?.role === 'admin')
+const { effectiveRole } = useAuth()
+const isSuperAdmin = computed(() => effectiveRole.value === 'admin')
 
 const visible = ref(false)
 const submitting = ref(false)

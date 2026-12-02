@@ -104,6 +104,7 @@
 import { localizedMenu, t } from '@/locales'
 import { queryValue, useCrudSearch } from '@/utils/crud'
 import { computed, nextTick, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   OfficeBuilding, User, Lock, DataAnalysis, UserFilled,
@@ -111,10 +112,11 @@ import {
 import { useLocaleStore } from '../../stores/locale'
 import { crudPermission } from '../../utils/permission'
 import { useAuthStore } from '../../stores/auth'
+import { invalidateConsoleRoutes, syncConsoleRoutes } from '../../router/dynamic'
 import {
   assignRoleDepts, assignRoleMenus, createRole, deleteRole, getRoleDepts, getRoleMenus,
-  listDepartments, listMenus, listRoles, updateRole,
-  type DeptItem, type MenuItem, type SystemRole,
+  listCustomers, listDepartments, listMenus, listRoles, updateRole,
+  type CustomerItem, type DeptItem, type MenuItem, type SystemRole,
 } from '../../api'
 
 const data = ref<SystemRole[]>([])
@@ -147,6 +149,7 @@ const scopeCards: Array<{ label: string; value: ScopeValue; icon: unknown }> = [
 
 const localeStore = useLocaleStore()
 const auth = useAuthStore()
+const router = useRouter()
 
 interface GrantTreeNode {
   id: number
@@ -172,9 +175,15 @@ const buildGrantTree = (items: MenuItem[]): GrantTreeNode[] =>
     ],
   }))
 
+/** 客户归属选项：0=平台内置模板，其余来自客户表；非超管下游接口只会返回本客户。 */
+const customerOptions = ref<Array<{ id: number; name: string }>>([
+  { id: 0, name: t('平台内置') },
+])
+
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, index: true,searchSpan: 6,
   column: [
+    { label: t("归属客户"), prop: 'customerId', type: 'select', dicData: [], props: { label: 'name', value: 'id' }, search: true, span: 12, minWidth: 120, editDisabled: true, rules: [{ required: true, message: t('请选择归属客户'), trigger: 'change' }] },
     { label: t("角色编码"), prop: 'roleCode', search: true, editDisabled: true, width: 130 },
     { label: t("角色名称"), prop: 'roleName', search: true, span: 12 },
     {
@@ -185,9 +194,29 @@ const option = reactive<Record<string, unknown>>({
     { label: t("用户数"), prop: 'userCount', editDisabled: true, width: 90 },
     { label: t("状态"), prop: 'enabled', type: 'switch', span: 12, value: true },
     { label: t("内置"), prop: 'builtIn', editDisabled: true, width: 80 },
-    { label: t("备注"), prop: 'remark', span: 24 },
+    { label: t("备注"), prop: 'remark', type:'textarea', span: 24 },
   ],
 })
+
+const loadCustomers = async (): Promise<void> => {
+  try {
+    await auth.ensureLoaded()
+    const result = await listCustomers({ pageNum: 1, pageSize: 200, status: 1 })
+    // 客户方管理员不能创建/管理内置角色（后端 _resolve_customer_id 会拒绝 0），故不暴露该选项。
+    const builtin: Array<{ id: number; name: string }> =
+      auth.user?.customerId === 1 ? [{ id: 0, name: t('平台内置') }] : []
+    customerOptions.value = [
+      ...builtin,
+      ...result.items.map((item: CustomerItem) => ({ id: item.id, name: item.name })),
+    ]
+    const column = (option.column as Array<Record<string, unknown>>)
+      .find((item) => item.prop === 'customerId')
+    if (column) column.dicData = customerOptions.value
+  } catch {
+    // 无 system:customer:list 权限时仅保留平台内置选项，后端按操作者归属兜底。
+  }
+}
+void loadCustomers()
 
 const onLoad = async (paged: { currentPage: number; pageSize: number }, params: Record<string, unknown>, done?: () => void): Promise<void> => {
   if (paged) { page.currentPage = paged.currentPage; page.pageSize = paged.pageSize }
@@ -195,6 +224,7 @@ const onLoad = async (paged: { currentPage: number; pageSize: number }, params: 
     const result = await listRoles({
       page: page.currentPage, pageSize: page.pageSize,
       keyword: queryValue(params, 'keyword', 'roleCode', 'roleName'),
+      customerId: params?.customerId,
     })
     data.value = result.items
     page.total = result.total
@@ -231,7 +261,7 @@ const onUpdate = async (
     loading?.()
   }
 }
-const onDelete = async (row: SystemRole, done: () => void): Promise<void> => {
+const onDelete = async (row: SystemRole, index: number, done: () => void): Promise<void> => {
   try {
     await ElMessageBox.confirm(`${t('确认删除角色「')}${row.roleName}」？`, t("提示"), { type: 'warning' })
     await deleteRole(row.id)
@@ -334,8 +364,16 @@ const submitAuth = async (): Promise<void> => {
       authTarget.value.id,
       scopeForm.dataScope === 'CUSTOM' ? scopeForm.deptIds : [],
     )
-    // 当前账号可能正在使用该角色；同步刷新身份，让 v-permission 立即按新授权生效。
+    // 当前账号使用该角色时，同步刷新身份并让菜单/路由立即按新授权重建。
+    const affected = Boolean(authTarget.value)
+      && (auth.user?.roles.includes(authTarget.value!.roleCode)
+        || auth.user?.role === authTarget.value!.roleCode)
     await auth.refreshMe()
+    if (affected) {
+      auth.invalidateMenus()
+      invalidateConsoleRoutes(router)
+      await syncConsoleRoutes(router, auth.user)
+    }
     ElMessage.success(t("授权已保存"))
     authVisible.value = false
     await onLoad(page, search)

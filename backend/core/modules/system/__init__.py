@@ -10,6 +10,8 @@ from ...rbac import load_identity, load_menus
 from ...security import dept_scope
 from .support import pwd_policy
 from .users import bp as users_bp
+from .customers import bp as customers_bp
+from .customer_auth import bp as customer_auth_bp
 from .roles import bp as roles_bp
 from .menus import bp as menus_bp
 from .departments import bp as departments_bp
@@ -49,7 +51,7 @@ def security_policy():
 @require_login
 @dept_scope()
 def options():
-    """用户/角色表单的候选项：部门、岗位、角色（部门受数据范围约束）。"""
+    """用户/角色表单的候选项：部门（树形）、岗位、角色（部门受数据范围约束）。"""
     import db
     dept_where = "enabled_flag = 1"
     dept_args: list[int] = []
@@ -57,14 +59,31 @@ def options():
         ids = g.scope_dept_ids or [0]
         dept_where += f" AND id IN ({','.join(['%s'] * len(ids))})"
         dept_args = ids
+    dept_rows = db.query(
+        f"SELECT id, dept_code, dept_name, parent_id FROM sys_dept WHERE {dept_where} "
+        "ORDER BY sort_no, id", dept_args
+    )
+    # 组装部门树：数据范围裁剪后父节点可能不在结果集中，此时把该节点提升为根，避免丢失选项。
+    dept_nodes = {
+        row["id"]: {
+            "id": row["id"],
+            "code": row["dept_code"],
+            "name": row["dept_name"],
+            "parentId": row["parent_id"] or 0,
+            "children": [],
+        }
+        for row in dept_rows
+    }
+    departments: list[dict] = []
+    for row in dept_rows:
+        node = dept_nodes[row["id"]]
+        parent = dept_nodes.get(row["parent_id"])
+        if parent and parent["id"] != node["id"]:
+            parent["children"].append(node)
+        else:
+            departments.append(node)
     return ok({
-        "departments": [
-            {"id": row["id"], "code": row["dept_code"], "name": row["dept_name"]}
-            for row in db.query(
-                f"SELECT id, dept_code, dept_name FROM sys_dept WHERE {dept_where} "
-                "ORDER BY sort_no, id", dept_args
-            )
-        ],
+        "departments": departments,
         "posts": [
             {"id": row["id"], "code": row["post_code"], "name": row["post_name"]}
             for row in db.query(
@@ -84,6 +103,8 @@ def options():
 
 # P1 业务子蓝图：路径分别为 /users、/roles、/menus、/departments、/posts。
 bp.register_blueprint(users_bp, url_prefix="/users")
+bp.register_blueprint(customers_bp, url_prefix="/customers")
+bp.register_blueprint(customer_auth_bp, url_prefix="/customers")
 bp.register_blueprint(roles_bp, url_prefix="/roles")
 bp.register_blueprint(menus_bp, url_prefix="/menus")
 bp.register_blueprint(departments_bp, url_prefix="/departments")

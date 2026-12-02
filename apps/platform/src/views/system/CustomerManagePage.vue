@@ -1,0 +1,792 @@
+<template>
+  <div class="console-page">
+    <tvue-crud
+      :permission="permission"
+      :option="option"
+      :data="data"
+      :page="page"
+      v-model:search="search"
+      @on-load="onLoad"
+      @search-change="onSearchChange"
+      @search-reset="onSearchReset"
+      @row-save="onSave"
+      @row-update="onUpdate"
+      @row-del="onDelete"
+    >
+      <template #menu="{ row }">
+        <el-button
+          v-permission="['system:subscription:list', 'system:subscription:assign']"
+          link
+          type="primary"
+          @click="openSubscriptions(row as CustomerItem)"
+        >
+          {{ t('子系统订阅') }}
+        </el-button>
+        <el-button
+          v-permission="'system:customer:auth:view'"
+          link
+          type="primary"
+          @click="openAuth(row as CustomerItem)"
+        >
+          {{ t('权限配置') }}
+        </el-button>
+      </template>
+      <template #status="{ row }">
+        <el-tag :type="(row as CustomerItem).status ? 'success' : 'info'" size="small">
+          {{ (row as CustomerItem).status ? t('启用') : t('停用') }}
+        </el-tag>
+      </template>
+    </tvue-crud>
+
+    <el-dialog v-model="subVisible" :title="subscriptionTitle" width="680px">
+      <!-- 常驻上下文条：明确当前配置属于哪个客户的哪个功能 -->
+      <div class="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-[var(--el-fill-color-lighter)] px-4 py-3 text-sm">
+        <span class="text-[var(--el-text-color-secondary)]">{{ t('当前位置') }}</span>
+        <span class="text-[var(--el-text-color-placeholder)]">/</span>
+        <span>{{ t('客户与授权') }}</span>
+        <span class="text-[var(--el-text-color-placeholder)]">/</span>
+        <span>{{ target?.name }}</span>
+        <span class="text-[var(--el-text-color-placeholder)]">/</span>
+        <span class="font-medium">{{ t('子系统订阅') }}</span>
+      </div>
+
+      <div v-loading="subLoading" class="space-y-2">
+        <div
+          v-for="item in subscriptions"
+          :key="item.subCode"
+          class="flex items-center gap-3 rounded-lg border border-[var(--el-border-color-lighter)] px-4 py-3"
+        >
+          <el-checkbox v-model="item.subscribed" :disabled="!item.globalEnabled" />
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-medium">{{ item.subName }}</span>
+              <el-tag v-if="!item.globalEnabled" size="small" type="info">{{ t('系统已停用') }}</el-tag>
+              <el-tag v-if="item.expired" size="small" type="warning">{{ t('已过期') }}</el-tag>
+            </div>
+            <div class="text-xs text-[var(--el-text-color-secondary)]">
+              {{ item.subCode }} · {{ item.path || t('无跳转地址') }}
+            </div>
+          </div>
+          <template v-if="item.subscribed">
+            <el-switch v-model="item.enabled" :disabled="!item.globalEnabled" />
+            <el-date-picker
+              v-model="item.expiresAt"
+              type="datetime"
+              value-format="YYYY-MM-DD HH:mm:ss"
+              :placeholder="t('长期有效')"
+              clearable
+              class="!w-[210px]"
+            />
+          </template>
+        </div>
+        <el-empty v-if="!subscriptions.length && !subLoading" :description="t('暂无子系统')" />
+      </div>
+
+      <template #footer>
+        <el-button @click="subVisible = false">{{ t('取消') }}</el-button>
+        <el-button
+          v-permission="'system:subscription:assign'"
+          type="primary"
+          :loading="saving"
+          :disabled="!subscriptions.length"
+          @click="saveSubscriptions"
+        >
+          {{ t('保存订阅') }}
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 权限配置：客户 → 子系统 → 角色 → 菜单树，三级钻取 -->
+    <el-dialog
+      v-model="authVisible"
+      :title="`${t('权限配置 · ')}${target?.name || ''}`"
+      width="1000px"
+      top="4vh"
+    >
+      <!-- 常驻上下文条：明确当前配置属于哪个客户的哪个子系统的哪个角色 -->
+      <div class="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-[var(--el-fill-color-lighter)] px-4 py-3 text-sm">
+        <span class="text-[var(--el-text-color-secondary)]">{{ t('当前位置') }}</span>
+        <span class="text-[var(--el-text-color-placeholder)]">/</span>
+        <span>{{ t('客户与授权') }}</span>
+        <span class="text-[var(--el-text-color-placeholder)]">/</span>
+        <span>{{ target?.name }}</span>
+        <span class="text-[var(--el-text-color-placeholder)]">/</span>
+        <span>{{ t('权限配置') }}</span>
+        <template v-if="activeSubCode">
+          <span class="text-[var(--el-text-color-placeholder)]">/</span>
+          <span class="font-medium text-[var(--el-color-primary)]">{{ activeSubName }}</span>
+        </template>
+        <template v-if="activeRole">
+          <span class="text-[var(--el-text-color-placeholder)]">/</span>
+          <span class="font-medium text-[var(--el-color-primary)]">{{ activeRole.name }}</span>
+        </template>
+      </div>
+
+      <el-tabs v-model="authTab" @tab-change="onAuthTabChange">
+        <el-tab-pane :label="t('菜单与按钮')" name="menus">
+          <div v-loading="authLoading" class="flex min-h-[420px] gap-4">
+        <!-- 第一级：已订阅子系统 -->
+        <div class="w-[168px] shrink-0">
+          <div class="mb-2 px-1 text-xs font-medium text-[var(--el-text-color-secondary)]">
+            {{ t('子系统') }} · {{ configurableSubsystems.length }}
+          </div>
+          <div class="space-y-1">
+            <button
+              v-for="sub in configurableSubsystems"
+              :key="sub.subCode"
+              type="button"
+              class="flex w-full items-center justify-between gap-1 rounded-lg px-3 py-2 text-left text-sm transition-colors"
+              :class="sub.subCode === activeSubCode
+                ? 'bg-[var(--el-color-primary-light-9)] text-[var(--el-color-primary)]'
+                : 'hover:bg-[var(--el-fill-color-light)]'"
+              @click="selectSubsystem(sub)"
+            >
+              <span class="truncate">{{ sub.subName }}</span>
+              <el-tag v-if="sub.expired" size="small" type="warning">{{ t('过期') }}</el-tag>
+            </button>
+            <el-empty
+              v-if="!configurableSubsystems.length && !authLoading"
+              :description="t('请先配置订阅')"
+              :image-size="56"
+            />
+          </div>
+        </div>
+
+        <!-- 第二级：客户自有角色 -->
+        <div class="w-[168px] shrink-0 border-l border-[var(--el-border-color-lighter)] pl-4">
+          <div class="mb-2 px-1 text-xs font-medium text-[var(--el-text-color-secondary)]">
+            {{ t('角色') }} · {{ authRoles.length }}
+          </div>
+          <div class="space-y-1">
+            <button
+              v-for="role in authRoles"
+              :key="role.id"
+              type="button"
+              class="flex w-full items-center justify-between gap-1 rounded-lg px-3 py-2 text-left text-sm transition-colors"
+              :class="role.id === activeRoleId
+                ? 'bg-[var(--el-color-primary-light-9)] text-[var(--el-color-primary)]'
+                : 'hover:bg-[var(--el-fill-color-light)]'"
+              @click="selectRole(role)"
+            >
+              <span class="truncate">{{ role.name }}</span>
+              <el-tag :type="role.roleKind === 'own' ? 'success' : 'info'" size="small">
+                {{ role.roleKind === 'own' ? t('自建') : t('模板') }}
+              </el-tag>
+            </button>
+            <el-empty v-if="!authRoles.length && !authLoading" :description="t('暂无角色')" :image-size="56" />
+          </div>
+        </div>
+
+        <!-- 第三级：该子系统切片下的菜单与按钮 -->
+        <div class="min-w-0 flex-1 border-l border-[var(--el-border-color-lighter)] pl-4">
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-[var(--el-text-color-secondary)]">{{ t('菜单与按钮') }}</span>
+            <span v-if="activeSubCode && activeRole" class="text-xs text-[var(--el-text-color-placeholder)]">
+              {{ activeSubCode }} · {{ activeRole.code }}
+            </span>
+          </div>
+          <el-tree
+            v-if="permissionTree.length"
+            ref="authTreeRef"
+            :data="permissionTree"
+            show-checkbox
+            check-strictly
+            node-key="id"
+            :props="{ label: 'label', children: 'children' }"
+            class="max-h-[360px] overflow-auto"
+            @check-change="handleAuthCheckChange"
+          >
+            <template #default="{ data }">
+              <span class="flex min-w-0 items-center gap-2">
+                <span class="truncate">{{ data.label }}</span>
+                <el-tag v-if="data.type === 'BUTTON'" size="small" type="info">{{ t('按钮') }}</el-tag>
+                <span v-if="data.permission" class="truncate text-xs text-[var(--el-text-color-placeholder)]">
+                  {{ data.permission }}
+                </span>
+              </span>
+            </template>
+          </el-tree>
+          <el-empty v-else :description="authTreeEmptyText" :image-size="70" />
+        </div>
+          </div>
+        </el-tab-pane>
+
+        <!-- 数据权限：属于角色本身，不随子系统切片切换；与菜单授权一次保存。 -->
+        <el-tab-pane :label="t('数据权限')" name="scope">
+          <div v-if="activeRole" v-loading="scopeLoading" class="min-h-[420px]">
+            <div class="rounded-lg bg-[var(--el-fill-color-lighter)] px-4 py-3">
+              <div class="mb-2 flex items-center gap-2 text-sm font-medium">
+                <el-icon><User /></el-icon><span>{{ t('角色信息') }}</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+                <div class="flex items-center gap-2">
+                  <span class="text-[var(--el-text-color-secondary)]">{{ t('角色标识') }}</span>
+                  <el-tag size="small">{{ activeRole.code }}</el-tag>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="text-[var(--el-text-color-secondary)]">{{ t('角色名称') }}</span>
+                  <el-tag size="small" type="success">{{ activeRole.name }}</el-tag>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="text-[var(--el-text-color-secondary)]">{{ t('客户') }}</span>
+                  <el-tag size="small" type="warning">{{ target?.name }}</el-tag>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-4 rounded-lg bg-[var(--el-fill-color-lighter)] px-4 py-3">
+              <div class="mb-3 flex items-center gap-2 text-sm font-medium">
+                <el-icon><Lock /></el-icon><span>{{ t('数据权限配置') }}</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-2">
+                <span class="w-20 shrink-0 text-sm text-[var(--el-text-color-secondary)]">
+                  <span class="text-[var(--el-color-danger)]">*</span> {{ t('权限类型') }}
+                </span>
+                <el-radio-group v-model="scopeForm.dataScope" class="flex flex-wrap gap-2">
+                  <el-radio-button v-for="item in scopeCards" :key="item.value" :value="item.value">
+                    <el-icon class="mr-1"><component :is="item.icon" /></el-icon>{{ t(item.label) }}
+                  </el-radio-button>
+                </el-radio-group>
+              </div>
+              <div v-if="scopeForm.dataScope === 'CUSTOM'" class="mt-3 flex items-center gap-2">
+                <span class="w-20 shrink-0 text-sm text-[var(--el-text-color-secondary)]">
+                  <span class="text-[var(--el-color-danger)]">*</span> {{ t('指定部门') }}
+                </span>
+                <el-select
+                  v-model="scopeForm.deptIds"
+                  multiple
+                  collapse-tags
+                  collapse-tags-tooltip
+                  filterable
+                  clearable
+                  :placeholder="t('请选择部门')"
+                  class="flex-1"
+                >
+                  <el-option v-for="dept in deptOptions" :key="dept.id" :label="dept.label" :value="dept.id" />
+                </el-select>
+              </div>
+            </div>
+          </div>
+          <el-empty v-else :description="t('请先选择角色')" :image-size="70" />
+        </el-tab-pane>
+      </el-tabs>
+
+      <!-- 保存预览：把「谁在哪个客户的哪个系统改了哪个功能」提前展示 -->
+      <div
+        v-if="preview"
+        class="mt-4 rounded-lg border border-[var(--el-border-color-lighter)] bg-[var(--el-fill-color-lighter)] px-4 py-3 text-sm"
+      >
+        <div class="mb-2 font-medium">{{ t('本次保存将记录') }}</div>
+        <div class="flex flex-wrap gap-x-6 gap-y-1 text-xs text-[var(--el-text-color-secondary)]">
+          <span>{{ t('模块') }}: <code>{{ preview.audit.module }}</code></span>
+          <span>{{ t('客户') }}: <code>{{ preview.audit.customerId }}</code></span>
+          <span>{{ t('子系统') }}: <code>{{ preview.audit.subCode }}</code></span>
+          <span>{{ t('功能码') }}: <code>{{ preview.audit.permissionCode }}</code></span>
+        </div>
+        <div class="mt-2 text-xs text-[var(--el-text-color-secondary)]">
+          {{ t('新增') }} {{ preview.added.length }} · {{ t('移除') }} {{ preview.removed.length }}
+          · {{ t('未变') }} {{ preview.unchangedCount }}
+          · {{ t('数据范围') }}: <code>{{ scopeForm.dataScope }}</code>
+        </div>
+        <div v-if="preview.added.length" class="mt-1 text-xs text-[var(--el-color-success)]">
+          + {{ preview.added.map((item) => item.title).join('、') }}
+        </div>
+        <div v-if="preview.removed.length" class="mt-1 text-xs text-[var(--el-color-danger)]">
+          - {{ preview.removed.map((item) => item.title).join('、') }}
+        </div>
+        <div v-if="preview.warnings.length" class="mt-1 text-xs text-[var(--el-color-warning)]">
+          {{ preview.warnings.join('；') }}
+        </div>
+      </div>
+
+      <template #footer>
+        <el-button @click="authVisible = false">{{ t('取消') }}</el-button>
+        <el-button :loading="previewing" :disabled="!canSave" @click="runPreview">
+          {{ t('保存预览') }}
+        </el-button>
+        <el-button
+          v-permission="'system:customer:auth:save'"
+          type="primary"
+          :loading="authSaving"
+          :disabled="!canSave"
+          @click="saveAuth"
+        >
+          {{ t('保存权限') }}
+        </el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import {
+  DataAnalysis, Lock, OfficeBuilding, User, UserFilled,
+} from '@element-plus/icons-vue'
+import { t } from '@/locales'
+import { crudPermission } from '../../utils/permission'
+import { queryValue, useCrudSearch } from '@/utils/crud'
+import {
+  assignCustomerSubscriptions,
+  createCustomer,
+  deleteCustomer,
+  getCustomerPermissions,
+  getCustomerRoleScope,
+  listCustomerRoles,
+  listCustomerSubscriptions,
+  listCustomers,
+  listDepartments,
+  listRoles,
+  previewCustomerAuth,
+  saveCustomerPermissions,
+  saveCustomerRoleScope,
+  updateCustomer,
+  type CustomerAuditPreview,
+  type CustomerItem,
+  type CustomerPermissionNode,
+  type CustomerRole,
+  type CustomerSubscription,
+  type DeptItem,
+} from '../../api'
+
+const data = ref<CustomerItem[]>([])
+const search = reactive<Record<string, unknown>>({})
+const page = reactive({ currentPage: 1, pageSize: 10, total: 0 })
+const permission = crudPermission({
+  addBtn: 'system:customer:create',
+  editBtn: 'system:customer:update',
+  delBtn: 'system:customer:delete',
+})
+
+const statusOptions = [
+  { label: t('启用'), value: 1 },
+  { label: t('停用'), value: 0 },
+]
+
+// 新增客户时可选的"初始化角色"来源：平台内置模板（customerId=0）。
+const templateRoleOptions = ref<Array<{ id: number; name: string }>>([])
+const loadTemplateRoles = async (): Promise<void> => {
+  try {
+    const result = await listRoles({ customerId: 0, pageSize: 200 })
+    templateRoleOptions.value = result.items
+      .filter((item) => item.enabled)
+      .map((item) => ({ id: item.id, name: `${item.roleName}（${item.roleCode}）` }))
+    const column = (option.column as Array<Record<string, unknown>>)
+      .find((item) => item.prop === 'roleIds')
+    if (column) column.dicData = templateRoleOptions.value
+  } catch {
+    // 无角色列表权限时初始化角色选项为空，客户建成后仍可在授权台补充。
+  }
+}
+
+const option = reactive<Record<string, unknown>>({
+  card: true,
+  border: false,
+  stripe: true,
+  menuWidth: 240,
+  index: true,
+  searchSpan: 6,
+  column: [
+    {
+      label: t('客户编码'), prop: 'code', search: true, width: 140, editDisabled: true,
+      rules: [{ required: true, message: t('请输入客户编码'), trigger: 'blur' }],
+    },
+    {
+      label: t('客户名称'), prop: 'name', search: true, span: 12,
+      rules: [{ required: true, message: t('请输入客户名称'), trigger: 'blur' }],
+    },
+    { label: t('简称'), prop: 'shortName', span: 12, width: 100 },
+    { label: t('联系人'), prop: 'contactName', span: 12, width: 100 },
+    { label: t('联系电话'), prop: 'contactPhone', span: 12, width: 140 },
+    {
+      label: t('初始化角色'), prop: 'roleIds', type: 'select', multiple: true, dicData: [],
+      props: { label: 'name', value: 'id' }, span: 24, editDisplay: false, viewDisplay: false,
+      tip: t('从平台内置模板勾选该客户可用的角色，建好后仍可在授权台补充'),
+    },
+    {
+      label: t('状态'), prop: 'status', type: 'select', dicData: statusOptions,
+      span: 12, width: 90, value: 1,
+    },
+    { label: t('已订阅系统'), prop: 'subsystemCount', width: 110, addDisplay: false, editDisplay: false },
+    { label: t('账号数'), prop: 'userCount', width: 90, addDisplay: false, editDisplay: false },
+    { label: t('备注'), prop: 'remark', type: 'textarea', span: 24, hide: true },
+  ],
+})
+void loadTemplateRoles()
+
+const onLoad = async (
+  paged: { currentPage: number; pageSize: number },
+  params: Record<string, unknown>,
+  done?: () => void,
+): Promise<void> => {
+  if (paged) {
+    page.currentPage = paged.currentPage
+    page.pageSize = paged.pageSize
+  }
+  try {
+    const result = await listCustomers({
+      pageNum: page.currentPage,
+      pageSize: page.pageSize,
+      keyword: queryValue(params, 'keyword', 'code', 'name'),
+    })
+    data.value = result.items
+    page.total = result.total
+  } finally {
+    done?.()
+  }
+}
+
+const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
+
+const onSave = async (
+  form: Record<string, unknown>,
+  done: () => void,
+  loading?: () => void,
+): Promise<void> => {
+  try {
+    await createCustomer(form)
+    ElMessage.success(t('客户已创建'))
+    done()
+    await onLoad(page, search)
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+    loading?.()
+  }
+}
+
+const onUpdate = async (
+  form: Record<string, unknown> & { id: number },
+  _index: number,
+  done: () => void,
+  loading?: () => void,
+): Promise<void> => {
+  try {
+    const { id, ...payload } = form
+    await updateCustomer(id, payload)
+    ElMessage.success(t('客户已更新'))
+    done?.()
+    await onLoad(page, search)
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+    loading?.()
+  }
+}
+
+const onDelete = async (row: CustomerItem, index: number, done: () => void): Promise<void> => {
+  try {
+    await deleteCustomer(row.id)
+    ElMessage.success(t('客户已删除'))
+    done?.()
+    await onLoad(page, search)
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  }
+}
+
+const subVisible = ref(false)
+const subLoading = ref(false)
+const saving = ref(false)
+const target = ref<CustomerItem | null>(null)
+const subscriptions = ref<CustomerSubscription[]>([])
+const subscriptionTitle = computed(() => `${t('子系统订阅 · ')}${target.value?.name || ''}`)
+
+const openSubscriptions = async (row: CustomerItem): Promise<void> => {
+  target.value = row
+  subVisible.value = true
+  subLoading.value = true
+  try {
+    const result = await listCustomerSubscriptions(row.id)
+    // 副本而非直接绑定，避免用户取消时勾选状态污染列表数据源。
+    subscriptions.value = (result.items || []).map((item) => ({ ...item }))
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+    subscriptions.value = []
+  } finally {
+    subLoading.value = false
+  }
+}
+
+const saveSubscriptions = async (): Promise<void> => {
+  if (!target.value) return
+  saving.value = true
+  try {
+    // 只提交勾选行：后端按 items 全量替换，未勾选行不可出现否则会生成停用订阅。
+    const items = subscriptions.value
+      .filter((item) => item.subscribed)
+      .map((item) => ({
+        subCode: item.subCode,
+        enabled: item.enabled,
+        expiresAt: item.expiresAt || null,
+        remark: item.remark || '',
+      }))
+    await assignCustomerSubscriptions(target.value.id, items)
+    ElMessage.success(t('订阅已保存'))
+    subVisible.value = false
+    await onLoad(page, search)
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  } finally {
+    saving.value = false
+  }
+}
+
+// ===== 权限配置：客户 → 子系统 → 角色 → 菜单树 =====
+interface AuthTreeNode {
+  id: number
+  label: string
+  type: 'DIR' | 'MENU' | 'BUTTON'
+  permission: string
+  children: AuthTreeNode[]
+}
+
+interface TreeHandle {
+  getCheckedKeys: () => number[]
+  getHalfCheckedKeys: () => number[]
+  setCheckedKeys: (keys: number[], leafOnly?: boolean) => void
+}
+
+type ScopeValue = 'ALL' | 'DEPT' | 'DEPT_TREE' | 'SELF' | 'CUSTOM'
+
+/** 数据权限的五种权限类型并列按钮（与角色管理页保持一致）。 */
+const scopeCards: Array<{ label: string; value: ScopeValue; icon: unknown }> = [
+  { label: t('全部数据权限'), value: 'ALL', icon: DataAnalysis },
+  { label: t('指定部门权限'), value: 'CUSTOM', icon: OfficeBuilding },
+  { label: t('本部门数据权限'), value: 'DEPT', icon: UserFilled },
+  { label: t('本部门及以下'), value: 'DEPT_TREE', icon: OfficeBuilding },
+  { label: t('仅本人数据权限'), value: 'SELF', icon: User },
+]
+
+const authVisible = ref(false)
+const authTab = ref('menus')
+const authLoading = ref(false)
+const authSaving = ref(false)
+const previewing = ref(false)
+const scopeLoading = ref(false)
+const scopeForm = reactive<{ dataScope: ScopeValue; deptIds: number[] }>({
+  dataScope: 'ALL', deptIds: [],
+})
+const deptOptions = ref<Array<{ id: number; label: string }>>([])
+const authRoles = ref<CustomerRole[]>([])
+const authSubscriptions = ref<CustomerSubscription[]>([])
+const activeSubCode = ref('')
+const activeRoleId = ref<number | null>(null)
+const permissionNodes = ref<CustomerPermissionNode[]>([])
+const preview = ref<CustomerAuditPreview | null>(null)
+const authTreeRef = ref<TreeHandle | null>(null)
+
+// 只展示客户已订阅、启用且全局可用的子系统；已过期的订阅不参与配置。
+const configurableSubsystems = computed(() => authSubscriptions.value.filter(
+  (item) => item.subscribed && item.enabled && item.globalEnabled && !item.expired,
+))
+const activeSubName = computed(() =>
+  configurableSubsystems.value.find((item) => item.subCode === activeSubCode.value)?.subName || activeSubCode.value,
+)
+const activeRole = computed(() => authRoles.value.find((item) => item.id === activeRoleId.value) || null)
+const canSave = computed(() => Boolean(activeSubCode.value && activeRoleId.value))
+const authTreeEmptyText = computed(() => {
+  if (authLoading.value) return t('加载中')
+  if (!configurableSubsystems.value.length) return t('请先配置子系统订阅')
+  if (!authRoles.value.length) return t('暂无角色')
+  if (!activeRole.value) return t('请选择角色')
+  return t('该子系统暂无菜单')
+})
+
+/** 部门下拉选项：按层级缩进展示，下拉里可看出父子关系。 */
+const flattenDepts = (items: DeptItem[], depth = 0): Array<{ id: number; label: string }> =>
+  items.flatMap((item) => [
+    { id: item.id, label: `${'　'.repeat(depth)}${item.name}` },
+    ...flattenDepts(item.children || [], depth + 1),
+  ])
+
+/** 后端返回扁平菜单（带 parentId），前端按父子关系组装成树。 */
+const buildAuthTree = (items: CustomerPermissionNode[]): AuthTreeNode[] => {
+  const map = new Map<number, AuthTreeNode>()
+  items.forEach((item) => map.set(item.id, {
+    id: item.id,
+    label: item.title,
+    type: item.type,
+    permission: item.permission,
+    children: [],
+  }))
+  const roots: AuthTreeNode[] = []
+  items.forEach((item) => {
+    const node = map.get(item.id)!
+    const parent = item.parentId ? map.get(item.parentId) : null
+    if (parent) parent.children.push(node)
+    else roots.push(node)
+  })
+  return roots
+}
+
+const permissionTree = computed(() => buildAuthTree(permissionNodes.value))
+
+const descendantIds = (node: AuthTreeNode): number[] =>
+  node.children.flatMap((child) => [child.id, ...descendantIds(child)])
+
+// setCheckedKeys 会触发 check-change，手动级联期间屏蔽以避免递归。
+let suppressCascade = false
+
+/** check-strictly 下不自动联动；勾选目录/菜单时级联后代，按钮可单独勾选。 */
+const handleAuthCheckChange = (node: AuthTreeNode, checked: boolean): void => {
+  if (suppressCascade || node.type === 'BUTTON') return
+  const ids = descendantIds(node)
+  if (!ids.length) return
+  suppressCascade = true
+  const keys = new Set(authTreeRef.value?.getCheckedKeys() || [])
+  ids.forEach((id) => (checked ? keys.add(id) : keys.delete(id)))
+  authTreeRef.value?.setCheckedKeys([...keys], false)
+  void nextTick().then(() => { suppressCascade = false })
+}
+
+/** 每次加载切片后回写勾选，避免复用上一次的残留状态。 */
+const syncAuthChecks = async (keys: number[]): Promise<void> => {
+  await nextTick()
+  suppressCascade = true
+  authTreeRef.value?.setCheckedKeys(keys, false)
+  await nextTick()
+  suppressCascade = false
+}
+
+const loadPermissionSlice = async (): Promise<void> => {
+  if (!target.value || !activeSubCode.value || !activeRoleId.value) {
+    permissionNodes.value = []
+    preview.value = null
+    return
+  }
+  authLoading.value = true
+  preview.value = null
+  try {
+    const result = await getCustomerPermissions(target.value.id, activeSubCode.value, activeRoleId.value)
+    permissionNodes.value = result.items || []
+    await syncAuthChecks(result.items.filter((item) => item.granted).map((item) => item.id))
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+    permissionNodes.value = []
+  } finally {
+    authLoading.value = false
+  }
+}
+
+const selectSubsystem = (sub: CustomerSubscription): void => {
+  if (sub.subCode === activeSubCode.value) return
+  activeSubCode.value = sub.subCode
+  void loadPermissionSlice()
+}
+
+/** 数据范围按客户维度读取（模板角色不污染全局定义），切换角色时重新读取。 */
+const loadRoleScope = async (roleId: number): Promise<void> => {
+  if (!target.value) return
+  scopeLoading.value = true
+  try {
+    const [depts, scopeResult] = await Promise.all([
+      listDepartments(), getCustomerRoleScope(target.value.id, roleId),
+    ])
+    deptOptions.value = flattenDepts(depts.items || [])
+    scopeForm.dataScope = (scopeResult.dataScope || 'ALL') as ScopeValue
+    scopeForm.deptIds = scopeResult.deptIds || []
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  } finally {
+    scopeLoading.value = false
+  }
+}
+
+const selectRole = (role: CustomerRole): void => {
+  if (role.id === activeRoleId.value) return
+  activeRoleId.value = role.id
+  void loadPermissionSlice()
+  void loadRoleScope(role.id)
+}
+
+/** 切回菜单 tab 时重放勾选，避免 el-tree 重建后丢失选中态。 */
+const onAuthTabChange = (name: string | number): void => {
+  if (name !== 'menus') return
+  void syncAuthChecks(currentMenuIds())
+}
+
+const openAuth = async (row: CustomerItem): Promise<void> => {
+  target.value = row
+  authVisible.value = true
+  authTab.value = 'menus'
+  authLoading.value = true
+  preview.value = null
+  permissionNodes.value = []
+  scopeForm.dataScope = 'ALL'
+  scopeForm.deptIds = []
+  deptOptions.value = []
+  activeSubCode.value = ''
+  activeRoleId.value = null
+  try {
+    const [subs, roles] = await Promise.all([
+      listCustomerSubscriptions(row.id),
+      listCustomerRoles(row.id),
+    ])
+    authSubscriptions.value = subs.items || []
+    authRoles.value = roles.items || []
+    // 默认落到第一个已订阅子系统与第一个角色，减少一次手动点击。
+    const firstSub = configurableSubsystems.value[0]
+    const firstRole = authRoles.value[0]
+    if (firstSub) activeSubCode.value = firstSub.subCode
+    if (firstRole) {
+      activeRoleId.value = firstRole.id
+      await loadRoleScope(firstRole.id)
+    }
+    if (firstSub && firstRole) await loadPermissionSlice()
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  } finally {
+    authLoading.value = false
+  }
+}
+
+/** check-strictly 下半选节点也需提交，避免父目录被漏授权。 */
+const currentMenuIds = (): number[] => [
+  ...new Set([
+    ...(authTreeRef.value?.getCheckedKeys() || []),
+    ...(authTreeRef.value?.getHalfCheckedKeys() || []),
+  ]),
+]
+
+const runPreview = async (): Promise<void> => {
+  if (!target.value || !activeSubCode.value || !activeRoleId.value) return
+  previewing.value = true
+  try {
+    preview.value = await previewCustomerAuth(
+      target.value.id, activeSubCode.value, activeRoleId.value, currentMenuIds(),
+    )
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  } finally {
+    previewing.value = false
+  }
+}
+
+const saveAuth = async (): Promise<void> => {
+  if (!target.value || !activeSubCode.value || !activeRoleId.value) return
+  if (scopeForm.dataScope === 'CUSTOM' && !scopeForm.deptIds.length) {
+    authTab.value = 'scope'
+    ElMessage.warning(t('请选择指定部门'))
+    return
+  }
+  authSaving.value = true
+  try {
+    // 菜单授权只替换当前子系统切片；数据范围按客户维度保存，模板角色不污染全局定义。
+    await saveCustomerPermissions(
+      target.value.id, activeSubCode.value, activeRoleId.value, currentMenuIds(),
+    )
+    await saveCustomerRoleScope(
+      target.value.id, activeRoleId.value, scopeForm.dataScope,
+      scopeForm.dataScope === 'CUSTOM' ? scopeForm.deptIds : [],
+    )
+    ElMessage.success(t('授权已保存'))
+    // 保存只替换当前子系统切片，重新加载可让勾选状态与后端一致。
+    await loadPermissionSlice()
+    await loadRoleScope(activeRoleId.value)
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  } finally {
+    authSaving.value = false
+  }
+}
+</script>

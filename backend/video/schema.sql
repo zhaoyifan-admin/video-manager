@@ -802,8 +802,23 @@ CREATE TABLE IF NOT EXISTS sys_subsystem (
   badge       VARCHAR(32) NOT NULL DEFAULT '' COMMENT '角标文案',
   sort_no     INT NOT NULL DEFAULT 0 COMMENT '排序号',
   enabled_flag TINYINT(1) NOT NULL DEFAULT 1 COMMENT '启用标记：仅启用的记录在切换器显示',
+  captcha_type VARCHAR(20) NOT NULL DEFAULT 'clickWord' COMMENT '登录验证码题型：clickWord 文字点选 / blockPuzzle 滑块拼图（每个子系统独立配置）',
   created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间'
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='子系统登记：系统切换器卡片数据源';
+
+-- 存量库升级：补齐子系统验证码题型列（幂等）
+SET @sub_captcha = (
+  SELECT COUNT(*) FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'sys_subsystem' AND column_name = 'captcha_type'
+);
+SET @ddl = IF(
+  @sub_captcha = 0,
+  'ALTER TABLE sys_subsystem ADD COLUMN captcha_type VARCHAR(20) NOT NULL DEFAULT ''clickWord'' COMMENT ''登录验证码题型：clickWord 文字点选 / blockPuzzle 滑块拼图（每个子系统独立配置）'' AFTER enabled_flag',
+  'SELECT ''sys_subsystem.captcha_type 已存在，跳过补列'' AS msg'
+);
+PREPARE stmt FROM @ddl;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 CREATE TABLE IF NOT EXISTS sys_user_post (
   user_id INT UNSIGNED NOT NULL COMMENT '账号 ID，指向 users.id',
@@ -1237,17 +1252,17 @@ JOIN sys_menu p ON p.menu_code = m.parent_code
 SET m.parent_id = p.id
 WHERE m.parent_code <> '' AND m.parent_id = 0;
 
--- 初始登记：仅这两条真实接入的系统进入切换器，原前端"规划中"占位不再下发。
+-- 初始登记：仅这些真实接入的系统进入切换器，原前端"规划中"占位不再下发。
 INSERT INTO sys_subsystem
-  (sub_code, sub_name, short_name, description, sub_path, icon_key, accent, accent2, group_name, badge, sort_no, enabled_flag)
+  (sub_code, sub_name, short_name, description, sub_path, icon_key, accent, accent2, group_name, badge, sort_no, enabled_flag, captcha_type)
 SELECT 'console', '管理控制台', '控', '统一权限、组织、字典与运营管理中台', '/console/workbench',
-       'house', '#e50914', '#ff6a3d', '接入系统', '主系统', 10, 1
+       'house', '#e50914', '#ff6a3d', '接入系统', '主系统', 10, 1, 'clickWord'
 WHERE NOT EXISTS (SELECT 1 FROM sys_subsystem WHERE sub_code = 'console');
 
 INSERT INTO sys_subsystem
-  (sub_code, sub_name, short_name, description, sub_path, icon_key, accent, accent2, group_name, badge, sort_no, enabled_flag)
+  (sub_code, sub_name, short_name, description, sub_path, icon_key, accent, accent2, group_name, badge, sort_no, enabled_flag, captcha_type)
 SELECT 'video', '视频子系统', '影', '影片浏览、上传播放与个人中心', '/video/',
-       'video', '#7c5cff', '#38bdf8', '接入系统', '', 20, 1
+       'video', '#7c5cff', '#38bdf8', '接入系统', '', 20, 1, 'clickWord'
 WHERE NOT EXISTS (SELECT 1 FROM sys_subsystem WHERE sub_code = 'video');
 
 -- 超管获得全部子系统权限；管理员可查看/新增/编辑，不可删除。
@@ -1262,6 +1277,49 @@ SELECT r.id, m.id FROM sys_role r
 JOIN sys_menu m ON m.status = 1
   AND (m.menu_code = 'system-subsystem' OR m.permission_code IN (
     'system:subsystem:list', 'system:subsystem:create', 'system:subsystem:update'
+  ))
+WHERE r.role_code = 'manager';
+
+-- ==================== 物业管理子系统 ====================
+-- 子系统入口登记；菜单与按钮仅作为权限源，不在控制台动态路由中展示。
+INSERT INTO sys_subsystem
+  (sub_code, sub_name, short_name, description, sub_path, icon_key, accent, accent2, group_name, badge, sort_no, enabled_flag, captcha_type)
+SELECT 'property', '物业子系统', '物', '小区档案、收费、报修与设备巡检', '/property/',
+       'house', '#16a34a', '#5dcaa5', '接入系统', '', 30, 1, 'clickWord'
+WHERE NOT EXISTS (SELECT 1 FROM sys_subsystem WHERE sub_code = 'property');
+
+INSERT IGNORE INTO sys_menu
+  (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sub_code, sort_no, visible_flag, cache_flag)
+VALUES
+  ('property-root', '', 'DIR', '物业管理', '/property/', '', 'house', '', 'property', 600, 0, 0),
+  ('property-dashboard', 'property-root', 'MENU', '经营看板', '/property/dashboard', '', 'data-analysis', 'property:dashboard:view', 'property', 610, 0, 0),
+  ('property-asset', 'property-root', 'MENU', '空间档案', '/property/assets/communities', '', 'office-building', 'property:asset:list', 'property', 611, 0, 0),
+  ('property-customer', 'property-root', 'MENU', '客户档案', '/property/customers/owners', '', 'user', 'property:customer:list', 'property', 612, 0, 0),
+  ('property-billing', 'property-root', 'MENU', '收费管理', '/property/billing', '', 'money', 'property:billing:list', 'property', 613, 0, 0),
+  ('property-repair', 'property-root', 'MENU', '报修服务', '/property/repairs', '', 'tools', 'property:repair:list', 'property', 614, 0, 0),
+  ('property-equipment', 'property-root', 'MENU', '设备巡检', '/property/equipment', '', 'monitor', 'property:equipment:list', 'property', 615, 0, 0),
+  ('property-pass', 'property-root', 'MENU', '通行管理', '/property/passes', '', 'ticket', 'property:pass:list', 'property', 616, 0, 0),
+  ('property-notice', 'property-root', 'MENU', '通知与投诉', '/property/notices', '', 'bell', 'property:notice:list', 'property', 617, 0, 0);
+
+UPDATE sys_menu m
+JOIN sys_menu p ON p.menu_code = m.parent_code
+SET m.parent_id = p.id
+WHERE m.parent_code <> '' AND m.parent_id = 0;
+
+-- 超管获得物业全部权限；管理员获得看板与各模块只读入口。
+INSERT IGNORE INTO sys_role_menu (role_id, menu_id)
+SELECT r.id, m.id FROM sys_role r
+JOIN sys_menu m ON m.status = 1
+  AND (m.menu_code = 'property-root' OR m.permission_code LIKE 'property:%')
+WHERE r.role_code = 'admin';
+
+INSERT IGNORE INTO sys_role_menu (role_id, menu_id)
+SELECT r.id, m.id FROM sys_role r
+JOIN sys_menu m ON m.status = 1
+  AND (m.menu_code IN ('property-root', 'property-dashboard') OR m.permission_code IN (
+    'property:asset:list', 'property:customer:list', 'property:billing:list',
+    'property:repair:list', 'property:equipment:list', 'property:pass:list',
+    'property:notice:list'
   ))
 WHERE r.role_code = 'manager';
 
@@ -1293,6 +1351,15 @@ JOIN (
   UNION ALL SELECT 'video-audit', 'Video Review'
   UNION ALL SELECT 'video-taxonomy', 'Category Management'
   UNION ALL SELECT 'video-site', 'Site Management'
+  UNION ALL SELECT 'property-root', 'Property Management'
+  UNION ALL SELECT 'property-dashboard', 'Dashboard'
+  UNION ALL SELECT 'property-asset', 'Space Archives'
+  UNION ALL SELECT 'property-customer', 'Owners & Residents'
+  UNION ALL SELECT 'property-billing', 'Billing'
+  UNION ALL SELECT 'property-repair', 'Repairs'
+  UNION ALL SELECT 'property-equipment', 'Equipment Inspection'
+  UNION ALL SELECT 'property-pass', 'Access Control'
+  UNION ALL SELECT 'property-notice', 'Notices & Complaints'
 ) seed ON seed.code = m.menu_code
 WHERE m.menu_type <> 'BUTTON'
 ON DUPLICATE KEY UPDATE value = VALUES(value);
@@ -1346,6 +1413,13 @@ JOIN (
   UNION ALL SELECT 'video-taxonomy-review', 'Review Categories'
   UNION ALL SELECT 'video-admin-manage', 'Manage Accounts & Paths'
   UNION ALL SELECT 'video-admin-log', 'View Audit Logs'
+  UNION ALL SELECT 'property-asset', 'Property Assets'
+  UNION ALL SELECT 'property-customer', 'Residents & Owners'
+  UNION ALL SELECT 'property-billing', 'Billing & Payments'
+  UNION ALL SELECT 'property-repair', 'Repair Orders'
+  UNION ALL SELECT 'property-equipment', 'Equipment & Inspection'
+  UNION ALL SELECT 'property-pass', 'Access & Visitors'
+  UNION ALL SELECT 'property-notice', 'Notices & Complaints'
 ) seed ON seed.code = m.menu_code
 WHERE m.menu_type = 'BUTTON'
 ON DUPLICATE KEY UPDATE value = VALUES(value);
@@ -1367,3 +1441,412 @@ WHERE r.role_code = 'manager';
 
 UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
 WHERE config_key = 'permission_version';
+
+-- ==================== Phase 1：物业基础档案五张表 ====================
+-- 空间档案：项目 -> 楼栋 -> 单元 -> 房屋；客户档案：业主/住户挂在房屋下。
+-- dept_id 映射 sys_dept，供数据范围复用；所有语句可重复执行。
+
+CREATE TABLE IF NOT EXISTS prop_community (
+  id             INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  community_code VARCHAR(64) NOT NULL COMMENT '项目编码',
+  community_name VARCHAR(128) NOT NULL COMMENT '项目名称',
+  community_type VARCHAR(32) NOT NULL DEFAULT 'RESIDENTIAL' COMMENT '项目类型字典值',
+  province       VARCHAR(64) NOT NULL DEFAULT '',
+  city           VARCHAR(64) NOT NULL DEFAULT '',
+  district       VARCHAR(64) NOT NULL DEFAULT '',
+  address        VARCHAR(255) NOT NULL DEFAULT '',
+  dept_id        INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '归属部门，映射 sys_dept.id',
+  company_name   VARCHAR(128) NOT NULL DEFAULT '' COMMENT '物业公司',
+  contact_name   VARCHAR(64) NOT NULL DEFAULT '',
+  contact_phone  VARCHAR(32) NOT NULL DEFAULT '',
+  status         TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1 启用 / 0 停用',
+  remark         VARCHAR(500) NOT NULL DEFAULT '',
+  created_by     INT UNSIGNED NOT NULL DEFAULT 0,
+  updated_by     INT UNSIGNED NOT NULL DEFAULT 0,
+  created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_prop_community_code (community_code),
+  KEY idx_prop_community_dept (dept_id),
+  KEY idx_prop_community_status (status)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='物业项目/小区档案';
+
+CREATE TABLE IF NOT EXISTS prop_building (
+  id             INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  community_id   INT UNSIGNED NOT NULL COMMENT '所属项目',
+  building_code  VARCHAR(64) NOT NULL COMMENT '楼栋编码（项目内唯一）',
+  building_name  VARCHAR(128) NOT NULL COMMENT '楼栋名称',
+  building_type  VARCHAR(32) NOT NULL DEFAULT 'RESIDENTIAL' COMMENT '楼栋类型字典值',
+  floors         SMALLINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '地上层数',
+  unit_count     SMALLINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '单元数',
+  completed_at   DATE DEFAULT NULL COMMENT '竣工日期',
+  status         TINYINT(1) NOT NULL DEFAULT 1,
+  remark         VARCHAR(500) NOT NULL DEFAULT '',
+  created_by     INT UNSIGNED NOT NULL DEFAULT 0,
+  updated_by     INT UNSIGNED NOT NULL DEFAULT 0,
+  created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_prop_building_code (community_id, building_code),
+  KEY idx_prop_building_community (community_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='物业楼栋档案';
+
+CREATE TABLE IF NOT EXISTS prop_unit (
+  id            INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  community_id  INT UNSIGNED NOT NULL COMMENT '所属项目（冗余，便于数据范围过滤）',
+  building_id   INT UNSIGNED NOT NULL COMMENT '所属楼栋',
+  unit_code     VARCHAR(64) NOT NULL COMMENT '单元编码（楼栋内唯一）',
+  unit_name     VARCHAR(128) NOT NULL COMMENT '单元名称',
+  floors        SMALLINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '单元层数',
+  elevator_flag TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否有电梯',
+  stair_count   SMALLINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '楼梯数',
+  status        TINYINT(1) NOT NULL DEFAULT 1,
+  remark        VARCHAR(500) NOT NULL DEFAULT '',
+  created_by    INT UNSIGNED NOT NULL DEFAULT 0,
+  updated_by    INT UNSIGNED NOT NULL DEFAULT 0,
+  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_prop_unit_code (building_id, unit_code),
+  KEY idx_prop_unit_community (community_id),
+  KEY idx_prop_unit_building (building_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='物业单元档案';
+
+CREATE TABLE IF NOT EXISTS prop_room (
+  id            INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  community_id  INT UNSIGNED NOT NULL COMMENT '所属项目（冗余，便于数据范围过滤）',
+  building_id   INT UNSIGNED NOT NULL COMMENT '所属楼栋',
+  unit_id       INT UNSIGNED NOT NULL COMMENT '所属单元',
+  room_code     VARCHAR(64) NOT NULL COMMENT '房屋编码（单元内唯一）',
+  room_name     VARCHAR(128) NOT NULL COMMENT '房屋名称，如 601',
+  floor         INT NOT NULL DEFAULT 0 COMMENT '所在楼层',
+  room_type     VARCHAR(32) NOT NULL DEFAULT 'RESIDENTIAL' COMMENT '房屋类型字典值',
+  area          DECIMAL(10, 2) NOT NULL DEFAULT 0.00 COMMENT '建筑面积（平方米）',
+  orientation   VARCHAR(16) NOT NULL DEFAULT '' COMMENT '朝向字典值',
+  use_status    VARCHAR(32) NOT NULL DEFAULT 'IDLE' COMMENT '使用状态字典值：IDLE/OCCUPIED',
+  status        TINYINT(1) NOT NULL DEFAULT 1,
+  remark        VARCHAR(500) NOT NULL DEFAULT '',
+  created_by    INT UNSIGNED NOT NULL DEFAULT 0,
+  updated_by    INT UNSIGNED NOT NULL DEFAULT 0,
+  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_prop_room_code (unit_id, room_code),
+  KEY idx_prop_room_community (community_id),
+  KEY idx_prop_room_building (building_id),
+  KEY idx_prop_room_unit (unit_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='物业房屋档案';
+
+CREATE TABLE IF NOT EXISTS prop_owner (
+  id            INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  community_id  INT UNSIGNED NOT NULL COMMENT '所属项目（冗余，便于数据范围过滤）',
+  room_id       INT UNSIGNED NOT NULL COMMENT '关联房屋',
+  owner_name    VARCHAR(64) NOT NULL COMMENT '业主/住户姓名',
+  owner_type    VARCHAR(32) NOT NULL DEFAULT 'OWNER' COMMENT '客户类型字典值：OWNER/RESIDENT',
+  id_type       VARCHAR(32) NOT NULL DEFAULT 'IDCARD' COMMENT '证件类型字典值',
+  id_no         VARCHAR(64) NOT NULL DEFAULT '' COMMENT '证件号码（接口按需脱敏）',
+  phone         VARCHAR(32) NOT NULL DEFAULT '',
+  gender        VARCHAR(16) NOT NULL DEFAULT '',
+  relation      VARCHAR(32) NOT NULL DEFAULT '' COMMENT '与业主关系字典值',
+  is_primary    TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否主业主',
+  move_in_date  DATE DEFAULT NULL COMMENT '入住日期',
+  status        TINYINT(1) NOT NULL DEFAULT 1,
+  remark        VARCHAR(500) NOT NULL DEFAULT '',
+  created_by    INT UNSIGNED NOT NULL DEFAULT 0,
+  updated_by    INT UNSIGNED NOT NULL DEFAULT 0,
+  created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_prop_owner_community (community_id),
+  KEY idx_prop_owner_room (room_id),
+  KEY idx_prop_owner_name (owner_name),
+  KEY idx_prop_owner_phone (phone)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='物业业主/住户档案';
+
+-- Phase 1 业务字典：与平台字典管理共用同一套缓存与 i18n 机制。
+INSERT IGNORE INTO sys_dict_type (dict_code, dict_name, remark) VALUES
+  ('prop_community_type', '物业项目类型', '物业子系统基础档案'),
+  ('prop_building_type', '物业楼栋类型', '物业子系统基础档案'),
+  ('prop_room_type', '物业房屋类型', '物业子系统基础档案'),
+  ('prop_orientation', '房屋朝向', '物业子系统基础档案'),
+  ('prop_room_status', '房屋使用状态', '物业子系统基础档案'),
+  ('prop_owner_type', '物业客户类型', '物业子系统基础档案'),
+  ('prop_id_type', '物业证件类型', '物业子系统基础档案'),
+  ('prop_relation', '业主关系', '物业子系统基础档案');
+
+INSERT IGNORE INTO sys_dict_item (dict_type_id, item_value, item_label, sort_no)
+SELECT t.id, seed.item_value, seed.item_label, seed.sort_no
+FROM sys_dict_type t
+JOIN (
+  SELECT 'prop_community_type' AS dict_code, 'RESIDENTIAL' AS item_value, '住宅' AS item_label, 1 AS sort_no
+  UNION ALL SELECT 'prop_community_type', 'COMMERCIAL', '商业', 2
+  UNION ALL SELECT 'prop_community_type', 'MIXED', '综合', 3
+  UNION ALL SELECT 'prop_building_type', 'RESIDENTIAL', '住宅楼', 1
+  UNION ALL SELECT 'prop_building_type', 'APARTMENT', '公寓', 2
+  UNION ALL SELECT 'prop_building_type', 'OFFICE', '写字楼', 3
+  UNION ALL SELECT 'prop_room_type', 'RESIDENTIAL', '住宅', 1
+  UNION ALL SELECT 'prop_room_type', 'SHOP', '商铺', 2
+  UNION ALL SELECT 'prop_room_type', 'PARKING', '车位', 3
+  UNION ALL SELECT 'prop_orientation', 'SOUTH', '朝南', 1
+  UNION ALL SELECT 'prop_orientation', 'NORTH', '朝北', 2
+  UNION ALL SELECT 'prop_orientation', 'EAST', '朝东', 3
+  UNION ALL SELECT 'prop_orientation', 'WEST', '朝西', 4
+  UNION ALL SELECT 'prop_room_status', 'IDLE', '空置', 1
+  UNION ALL SELECT 'prop_room_status', 'OCCUPIED', '已入住', 2
+  UNION ALL SELECT 'prop_owner_type', 'OWNER', '业主', 1
+  UNION ALL SELECT 'prop_owner_type', 'RESIDENT', '住户', 2
+  UNION ALL SELECT 'prop_id_type', 'IDCARD', '身份证', 1
+  UNION ALL SELECT 'prop_id_type', 'PASSPORT', '护照', 2
+  UNION ALL SELECT 'prop_id_type', 'UNIFIED_CODE', '统一社会信用代码', 3
+  UNION ALL SELECT 'prop_relation', 'SELF', '本人', 1
+  UNION ALL SELECT 'prop_relation', 'SPOUSE', '配偶', 2
+  UNION ALL SELECT 'prop_relation', 'FAMILY', '家属', 3
+  UNION ALL SELECT 'prop_relation', 'TENANT', '租户', 4
+) seed ON seed.dict_code = t.dict_code
+WHERE t.dict_code = seed.dict_code;
+
+INSERT INTO sys_i18n_en_us_other (module, ref_id, field, value)
+SELECT 'dict_item', i.id, 'label', seed.value
+FROM sys_dict_item i
+JOIN sys_dict_type t ON t.id = i.dict_type_id
+JOIN (
+  SELECT 'RESIDENTIAL' AS item_value, 'Residential' AS value
+  UNION ALL SELECT 'COMMERCIAL', 'Commercial'
+  UNION ALL SELECT 'MIXED', 'Mixed'
+  UNION ALL SELECT 'APARTMENT', 'Apartment'
+  UNION ALL SELECT 'OFFICE', 'Office'
+  UNION ALL SELECT 'SHOP', 'Shop'
+  UNION ALL SELECT 'PARKING', 'Parking space'
+  UNION ALL SELECT 'SOUTH', 'South facing'
+  UNION ALL SELECT 'NORTH', 'North facing'
+  UNION ALL SELECT 'EAST', 'East facing'
+  UNION ALL SELECT 'WEST', 'West facing'
+  UNION ALL SELECT 'IDLE', 'Vacant'
+  UNION ALL SELECT 'OCCUPIED', 'Occupied'
+  UNION ALL SELECT 'OWNER', 'Owner'
+  UNION ALL SELECT 'RESIDENT', 'Resident'
+  UNION ALL SELECT 'IDCARD', 'ID card'
+  UNION ALL SELECT 'PASSPORT', 'Passport'
+  UNION ALL SELECT 'UNIFIED_CODE', 'Unified social credit code'
+  UNION ALL SELECT 'SELF', 'Self'
+  UNION ALL SELECT 'SPOUSE', 'Spouse'
+  UNION ALL SELECT 'FAMILY', 'Family member'
+  UNION ALL SELECT 'TENANT', 'Tenant'
+) seed ON seed.item_value = i.item_value
+WHERE t.dict_code LIKE 'prop_%'
+ON DUPLICATE KEY UPDATE value = VALUES(value);
+
+-- 新增/编辑/删除按钮作为独立权限行，供角色授权树勾选。
+INSERT IGNORE INTO sys_menu
+  (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sub_code, sort_no, visible_flag, cache_flag)
+VALUES
+  ('property-asset-create', 'property-asset', 'BUTTON', '新增空间档案', '', '', '', 'property:asset:create', 'property', 618, 0, 0),
+  ('property-asset-update', 'property-asset', 'BUTTON', '编辑空间档案', '', '', '', 'property:asset:update', 'property', 619, 0, 0),
+  ('property-asset-delete', 'property-asset', 'BUTTON', '删除空间档案', '', '', '', 'property:asset:delete', 'property', 620, 0, 0),
+  ('property-customer-create', 'property-customer', 'BUTTON', '新增客户档案', '', '', '', 'property:customer:create', 'property', 621, 0, 0),
+  ('property-customer-update', 'property-customer', 'BUTTON', '编辑客户档案', '', '', '', 'property:customer:update', 'property', 622, 0, 0),
+  ('property-customer-delete', 'property-customer', 'BUTTON', '删除客户档案', '', '', '', 'property:customer:delete', 'property', 623, 0, 0);
+
+UPDATE sys_menu m
+JOIN sys_menu p ON p.menu_code = m.parent_code
+SET m.parent_id = p.id
+WHERE m.parent_code <> '' AND m.parent_id = 0;
+
+INSERT IGNORE INTO sys_role_menu (role_id, menu_id)
+SELECT r.id, m.id FROM sys_role r
+JOIN sys_menu m ON m.status = 1 AND m.permission_code LIKE 'property:%'
+WHERE r.role_code = 'admin';
+
+INSERT INTO sys_i18n_en_us_menu_button (ref_id, field, value)
+SELECT m.id, 'desc', seed.value
+FROM sys_menu m
+JOIN (
+  SELECT 'property-asset-create' AS code, 'Create property assets' AS value
+  UNION ALL SELECT 'property-asset-update', 'Edit property assets'
+  UNION ALL SELECT 'property-asset-delete', 'Delete property assets'
+  UNION ALL SELECT 'property-customer-create', 'Create owners and residents'
+  UNION ALL SELECT 'property-customer-update', 'Edit owners and residents'
+  UNION ALL SELECT 'property-customer-delete', 'Delete owners and residents'
+) seed ON seed.code = m.menu_code
+WHERE m.menu_type = 'BUTTON'
+ON DUPLICATE KEY UPDATE value = VALUES(value);
+
+UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
+WHERE config_key IN ('permission_version', 'dict_version');
+
+-- 验证码题型已改为每个子系统独立配置（sys_subsystem.captcha_type），
+-- 旧的全局参数 captcha.type 不再使用；存量数据保留但不再读取。
+
+-- ==================== Phase 2：物业收费闭环 ====================
+-- 收费项目 -> 账单 -> 收费记录 -> 欠费统计。三张表均冗余 community_id，
+-- 通过 prop_community.dept_id 复用 sys_dept 数据范围；所有语句可重复执行。
+
+CREATE TABLE IF NOT EXISTS prop_fee_item (
+  id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  community_id INT UNSIGNED NOT NULL COMMENT '所属项目',
+  fee_code     VARCHAR(64) NOT NULL COMMENT '收费项目编码（项目内唯一）',
+  fee_name     VARCHAR(128) NOT NULL COMMENT '收费项目名称',
+  fee_type     VARCHAR(32) NOT NULL DEFAULT 'PROPERTY' COMMENT '费用类型字典值',
+  charge_mode  VARCHAR(32) NOT NULL DEFAULT 'MONTHLY' COMMENT '计费方式字典值',
+  unit_price   DECIMAL(10, 2) NOT NULL DEFAULT 0.00 COMMENT '单价',
+  price_unit   VARCHAR(32) NOT NULL DEFAULT '元/月' COMMENT '单价单位说明',
+  area_based   TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否按建筑面积计费：1 单价乘以房屋面积',
+  status       TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1 启用 / 0 停用',
+  remark       VARCHAR(500) NOT NULL DEFAULT '',
+  created_by   INT UNSIGNED NOT NULL DEFAULT 0,
+  updated_by   INT UNSIGNED NOT NULL DEFAULT 0,
+  created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_prop_fee_item_code (community_id, fee_code),
+  KEY idx_prop_fee_item_community (community_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='物业收费项目';
+
+CREATE TABLE IF NOT EXISTS prop_bill (
+  id               INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  bill_no          VARCHAR(64) NOT NULL COMMENT '账单号',
+  community_id     INT UNSIGNED NOT NULL COMMENT '所属项目（冗余，便于数据范围过滤）',
+  room_id          INT UNSIGNED NOT NULL COMMENT '关联房屋',
+  owner_id         INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '关联业主：0 表示尚未指定',
+  fee_item_id      INT UNSIGNED NOT NULL COMMENT '关联收费项目',
+  billing_period   VARCHAR(7) NOT NULL COMMENT '账期 YYYY-MM',
+  period_start     DATE DEFAULT NULL COMMENT '计费周期起',
+  period_end       DATE DEFAULT NULL COMMENT '计费周期止',
+  charge_amount    DECIMAL(10, 2) NOT NULL DEFAULT 0.00 COMMENT '计费金额',
+  discount_amount  DECIMAL(10, 2) NOT NULL DEFAULT 0.00 COMMENT '减免金额',
+  receivable_amount DECIMAL(10, 2) NOT NULL DEFAULT 0.00 COMMENT '应收金额=计费-减免',
+  received_amount  DECIMAL(10, 2) NOT NULL DEFAULT 0.00 COMMENT '已收金额（由收费记录核销）',
+  due_date         DATE DEFAULT NULL COMMENT '应收日期/到期日',
+  bill_status      VARCHAR(16) NOT NULL DEFAULT 'UNPAID' COMMENT '账单状态字典值：UNPAID/PARTIAL/PAID/VOID',
+  remark           VARCHAR(500) NOT NULL DEFAULT '',
+  created_by       INT UNSIGNED NOT NULL DEFAULT 0,
+  updated_by       INT UNSIGNED NOT NULL DEFAULT 0,
+  created_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_prop_bill_no (bill_no),
+  UNIQUE KEY uk_prop_bill_period (fee_item_id, room_id, billing_period),
+  KEY idx_prop_bill_community (community_id),
+  KEY idx_prop_bill_room (room_id),
+  KEY idx_prop_bill_owner (owner_id),
+  KEY idx_prop_bill_status (bill_status),
+  KEY idx_prop_bill_due (due_date)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='物业收费账单';
+
+CREATE TABLE IF NOT EXISTS prop_payment (
+  id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  payment_no   VARCHAR(64) NOT NULL COMMENT '收费流水号',
+  bill_id      INT UNSIGNED NOT NULL COMMENT '关联账单',
+  community_id INT UNSIGNED NOT NULL COMMENT '所属项目（冗余，便于数据范围过滤）',
+  room_id      INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '关联房屋（冗余）',
+  owner_id     INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '关联业主（冗余）',
+  amount       DECIMAL(10, 2) NOT NULL DEFAULT 0.00 COMMENT '本次收款金额',
+  pay_method   VARCHAR(32) NOT NULL DEFAULT 'CASH' COMMENT '收款方式字典值',
+  paid_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '收款时间',
+  payee        VARCHAR(64) NOT NULL DEFAULT '' COMMENT '收款人',
+  remark       VARCHAR(500) NOT NULL DEFAULT '',
+  created_by   INT UNSIGNED NOT NULL DEFAULT 0,
+  created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_prop_payment_no (payment_no),
+  KEY idx_prop_payment_bill (bill_id),
+  KEY idx_prop_payment_community (community_id),
+  KEY idx_prop_payment_paid (paid_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='物业收费记录（核销账单）';
+
+-- Phase 2 业务字典
+INSERT IGNORE INTO sys_dict_type (dict_code, dict_name, remark) VALUES
+  ('prop_fee_type', '物业费用类型', '物业子系统收费闭环'),
+  ('prop_charge_mode', '物业计费方式', '物业子系统收费闭环'),
+  ('prop_pay_method', '物业收款方式', '物业子系统收费闭环'),
+  ('prop_bill_status', '物业账单状态', '物业子系统收费闭环');
+
+INSERT IGNORE INTO sys_dict_item (dict_type_id, item_value, item_label, sort_no)
+SELECT t.id, seed.item_value, seed.item_label, seed.sort_no
+FROM sys_dict_type t
+JOIN (
+  SELECT 'prop_fee_type' AS dict_code, 'PROPERTY' AS item_value, '物业费' AS item_label, 1 AS sort_no
+  UNION ALL SELECT 'prop_fee_type', 'PARKING', '停车费', 2
+  UNION ALL SELECT 'prop_fee_type', 'UTILITY', '水电费', 3
+  UNION ALL SELECT 'prop_fee_type', 'PUBLIC', '公摊费', 4
+  UNION ALL SELECT 'prop_fee_type', 'OTHER', '其他费用', 5
+  UNION ALL SELECT 'prop_charge_mode', 'MONTHLY', '按月', 1
+  UNION ALL SELECT 'prop_charge_mode', 'QUARTERLY', '按季', 2
+  UNION ALL SELECT 'prop_charge_mode', 'YEARLY', '按年', 3
+  UNION ALL SELECT 'prop_charge_mode', 'ONE_TIME', '一次性', 4
+  UNION ALL SELECT 'prop_pay_method', 'CASH', '现金', 1
+  UNION ALL SELECT 'prop_pay_method', 'WECHAT', '微信', 2
+  UNION ALL SELECT 'prop_pay_method', 'ALIPAY', '支付宝', 3
+  UNION ALL SELECT 'prop_pay_method', 'BANK', '银行转账', 4
+  UNION ALL SELECT 'prop_pay_method', 'OTHER', '其他', 5
+  UNION ALL SELECT 'prop_bill_status', 'UNPAID', '待缴费', 1
+  UNION ALL SELECT 'prop_bill_status', 'PARTIAL', '部分缴费', 2
+  UNION ALL SELECT 'prop_bill_status', 'PAID', '已缴清', 3
+  UNION ALL SELECT 'prop_bill_status', 'VOID', '已作废', 4
+) seed ON seed.dict_code = t.dict_code
+WHERE t.dict_code = seed.dict_code;
+
+-- 新增收费菜单指向收费项目页；子页由前端路由承载。
+UPDATE sys_menu SET route_path = '/property/billing/items'
+WHERE menu_code = 'property-billing' AND route_path <> '/property/billing/items';
+
+-- 收费闭环按钮权限（授权树独立可勾选）
+INSERT IGNORE INTO sys_menu
+  (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sub_code, sort_no, visible_flag, cache_flag)
+VALUES
+  ('property-billing-create', 'property-billing', 'BUTTON', '新增收费数据', '', '', '', 'property:billing:create', 'property', 624, 0, 0),
+  ('property-billing-update', 'property-billing', 'BUTTON', '编辑收费数据', '', '', '', 'property:billing:update', 'property', 625, 0, 0),
+  ('property-billing-delete', 'property-billing', 'BUTTON', '删除收费数据', '', '', '', 'property:billing:delete', 'property', 626, 0, 0),
+  ('property-billing-collect', 'property-billing', 'BUTTON', '账单收费', '', '', '', 'property:billing:collect', 'property', 627, 0, 0);
+
+UPDATE sys_menu m
+JOIN sys_menu p ON p.menu_code = m.parent_code
+SET m.parent_id = p.id
+WHERE m.parent_code <> '' AND m.parent_id = 0;
+
+INSERT IGNORE INTO sys_role_menu (role_id, menu_id)
+SELECT r.id, m.id FROM sys_role r
+JOIN sys_menu m ON m.status = 1 AND m.permission_code LIKE 'property:billing:%'
+WHERE r.role_code = 'admin';
+
+-- 英文词条：分类名、字典项与按钮
+INSERT INTO sys_i18n_en_us_other (module, ref_id, field, value)
+SELECT 'dict_item', i.id, 'label', seed.value
+FROM sys_dict_item i
+JOIN sys_dict_type t ON t.id = i.dict_type_id
+JOIN (
+  SELECT 'PROPERTY' AS code, 'Property fee' AS value
+  UNION ALL SELECT 'PARKING', 'Parking fee'
+  UNION ALL SELECT 'UTILITY', 'Utilities'
+  UNION ALL SELECT 'PUBLIC', 'Public share'
+  UNION ALL SELECT 'OTHER', 'Other'
+  UNION ALL SELECT 'MONTHLY', 'Monthly'
+  UNION ALL SELECT 'QUARTERLY', 'Quarterly'
+  UNION ALL SELECT 'YEARLY', 'Yearly'
+  UNION ALL SELECT 'ONE_TIME', 'One time'
+  UNION ALL SELECT 'CASH', 'Cash'
+  UNION ALL SELECT 'WECHAT', 'WeChat'
+  UNION ALL SELECT 'ALIPAY', 'Alipay'
+  UNION ALL SELECT 'BANK', 'Bank transfer'
+  UNION ALL SELECT 'UNPAID', 'Unpaid'
+  UNION ALL SELECT 'PARTIAL', 'Partial'
+  UNION ALL SELECT 'PAID', 'Paid'
+  UNION ALL SELECT 'VOID', 'Void'
+) seed ON seed.code = i.item_value
+WHERE t.dict_code IN ('prop_fee_type', 'prop_charge_mode', 'prop_pay_method', 'prop_bill_status')
+ON DUPLICATE KEY UPDATE value = VALUES(value);
+
+INSERT INTO sys_i18n_en_us_menu_button (ref_id, field, value)
+SELECT m.id, 'desc', seed.value
+FROM sys_menu m
+JOIN (
+  SELECT 'property-billing-create' AS code, 'Create billing data' AS value
+  UNION ALL SELECT 'property-billing-update', 'Edit billing data'
+  UNION ALL SELECT 'property-billing-delete', 'Delete billing data'
+  UNION ALL SELECT 'property-billing-collect', 'Collect payment'
+) seed ON seed.code = m.menu_code
+WHERE m.menu_type = 'BUTTON'
+ON DUPLICATE KEY UPDATE value = VALUES(value);
+
+UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
+WHERE config_key IN ('permission_version', 'dict_version');

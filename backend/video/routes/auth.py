@@ -17,11 +17,14 @@ from auth import (
     require_login,
     set_login,
     verify_password,
+    video_role_level,
 )
 from responses import ok, fail
 from core.audit import record_login
 from core.rbac import load_identity
+from core.customer_context import customer_id_of, sub_permissions
 from core import captcha as captcha_core
+from core import captcha_config
 
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
@@ -43,9 +46,14 @@ def _public(user):
         "id": user["id"],
         "username": user["username"],
         "role": user.get("role", "user"),
+        # 兼容层推导的有效角色：中控按 video 权限码授权时优先，前端 UI 用它判定入口。
+        "effectiveRole": video_role_level(user),
         "avatar": user.get("avatar") or "",
         "roles": identity["roles"],
         "permissions": identity["permissions"],
+        # 客户维度与按子系统切片的权限；permissions 扁平数组保持不动以兼容既有前端。
+        "customerId": customer_id_of(user),
+        "subPermissions": sub_permissions(user),
     }
 
 
@@ -78,11 +86,14 @@ def _check_username(username):
 
 @bp.get("/config")
 def client_config():
-    """前端启动时读取的公开配置：注册开关、单用户配额、滑块验证码开关"""
+    """前端启动时读取的公开配置：注册开关、单用户配额、验证码开关与题型"""
     return ok({
         "registrationEnabled": bool(getattr(config, "REGISTRATION_ENABLED", True)),
         "maxVideosPerUser": int(getattr(config, "MAX_VIDEOS_PER_USER", 0) or 0),
         "captchaEnabled": bool(getattr(config, "CAPTCHA_ENABLED", False)),
+        "captchaType": captcha_config.get_captcha_type(
+            str(request.args.get("subsystem") or "").strip() or None
+        ),
     })
 
 
@@ -122,7 +133,7 @@ def register():
 
 
 def _captcha_required() -> bool:
-    """是否强制滑块验证码：全局开关开启，且请求来自主系统（视频子系统 SCRIPT_NAME=/video 不校验）。"""
+    """是否强制行为验证码：全局开关开启，且请求来自主系统（视频子系统 SCRIPT_NAME=/video 不校验）。"""
     if not bool(getattr(config, "CAPTCHA_ENABLED", False)):
         return False
     return not (request.environ.get("SCRIPT_NAME") or "").lstrip("/").startswith("video")
@@ -133,29 +144,43 @@ def login():
     data = request.get_json(silent=True) or {}
     username = (data.get("username") or "").strip()
     password = str(data.get("password") or "")
-    # 滑块验证码二次校验：主系统登录必须先通过 /api/captcha/verify。
+    # 行为验证码二次校验：主系统登录必须先通过 /api/captcha/verify。
     if _captcha_required():
         verification = captcha_core.verify_captcha(str(data.get("captchaVerification") or ""))
         if verification["repCode"] != "0000":
-            return fail(verification.get("repMsg") or "请先完成滑块验证")
+            return fail(verification.get("repMsg") or "请先完成安全验证")
     user = db.query(
         "SELECT id, username, role, password_hash FROM users WHERE username = %s",
         (username,),
         one=True,
     )
+    # 子系统登录页复用平台统一认证时，请求体带 subsystem 标明入口；
+    # 未带时按挂载前缀 / 请求路径推导（视频 /video，平台 console）。
+    requested_sub = str(data.get("subsystem") or "")
+    sub_code = requested_sub if requested_sub in ("console", "video", "property") else ""
+    if not sub_code:
+        from core.customer_context import sub_code_from_request
+        sub_code = sub_code_from_request(request)
+    customer_id = customer_id_of(user) if user else 0
+    # 供 after_request 操作日志使用：resolve_context 不覆盖已显式写入的 g.audit_*。
+    g.audit_customer_id = customer_id
+    g.audit_sub_code = sub_code
+    g.audit_permission_code = ""
     if not user or not verify_password(user["password_hash"], password):
         # P3 登录审计：失败也记，密码错误不回传具体账号是否存在的提示。
         try:
             record_login(
                 user_id=user["id"] if user else 0,
                 account=username, success=False, fail_reason="用户名或密码错误",
+                customer_id=customer_id, sub_code=sub_code,
             )
         except Exception:  # noqa: BLE001 - 审计不影响登录
             pass
         return fail("用户名或密码错误")
     set_login(user["id"])
     try:
-        record_login(user_id=user["id"], account=username, success=True)
+        record_login(user_id=user["id"], account=username, success=True,
+                     customer_id=customer_id, sub_code=sub_code)
     except Exception:  # noqa: BLE001 - 审计不影响登录
         pass
     return ok(_public(user))

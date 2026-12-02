@@ -30,21 +30,6 @@
         <span>{{ parentPath(Number((row as DeptItem).parentId)) }}</span>
       </template>
 
-      <!-- 上级部门：按名称选择，编辑时自动排除自身及后代，杜绝环与错误 ID -->
-      <template #parentId-form>
-        <el-select
-          :model-value="Number(formValue('parentId') || 0)"
-          filterable
-          clearable
-          class="w-full"
-          :placeholder="t('请选择上级部门')"
-          @update:model-value="setFormValue('parentId', Number($event || 0))"
-        >
-          <el-option :label="t('顶级部门')" :value="0" />
-          <el-option v-for="item in parentOptions" :key="item.id" :label="item.path" :value="item.id" />
-        </el-select>
-      </template>
-
       <!-- 部门负责人：按姓名/账号选择，不再手填用户 ID -->
       <template #leaderUserId-form>
         <div class="flex w-full items-center gap-2">
@@ -96,7 +81,7 @@
 import { t } from '@/locales'
 import { crudPermission } from '../../utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   createDepartment, deleteDepartment, getDictOptions, listDepartments, listUsers, updateDepartment,
@@ -106,7 +91,7 @@ import { iconList } from '../../utils/icons'
 import { useLocaleStore } from '../../stores/locale'
 
 type OperateType = 'add' | 'addChild' | 'edit'
-type FlatDept = { id: number; path: string; ancestorPath: string }
+type ParentNode = { id: number; name: string; disabled: boolean; children: ParentNode[] }
 
 const asText = (value: unknown): string => String(value ?? '').trim()
 
@@ -123,7 +108,7 @@ const locale = useLocaleStore()
 const data = ref<DeptItem[]>([])
 const crudRef = ref<{ tableForm?: Record<string, unknown>; rowAdd?: () => void }>()
 const pathMap = new Map<number, string>()
-const flatDepartments = ref<FlatDept[]>([])
+const deptTree = ref<DeptItem[]>([])
 const userOptions = ref<SystemUser[]>([])
 const leaderSelectRef = ref<{ focus: () => void } | null>(null)
 const operateType = ref<OperateType>('add')
@@ -136,13 +121,29 @@ const deptLevel = (row: DeptItem): number =>
 const parentPath = (id: number): string =>
   id ? (pathMap.get(id) || t("未知父级")) : t("顶级部门")
 
-/** 编辑时不能把部门挂到自身或任意后代下，否则会形成环。 */
-const parentOptions = computed<FlatDept[]>(() =>
-  flatDepartments.value.filter(item => {
-    if (!editingId.value) return true
-    return item.id !== editingId.value && !item.ancestorPath.includes(`/${editingId.value}/`)
-  }),
-)
+/** 上级部门树：label 用完整路径便于辨识，编辑时禁用自身及后代节点，杜绝成环。 */
+const parentTree = computed<ParentNode[]>(() => {
+  const blocked = new Set<number>()
+  if (editingId.value) {
+    blocked.add(editingId.value)
+    const markDescendants = (nodes: DeptItem[]): void => nodes.forEach(node => {
+      if ((node.ancestorPath || '').includes(`/${editingId.value}/`)) blocked.add(node.id)
+      markDescendants(node.children || [])
+    })
+    markDescendants(deptTree.value)
+  }
+  const follow = (nodes: DeptItem[], prefix: string): ParentNode[] =>
+    nodes.map(node => {
+      const full = prefix ? `${prefix} / ${node.name}` : node.name
+      return {
+        id: node.id,
+        name: full,
+        disabled: blocked.has(node.id),
+        children: follow(node.children || [], full),
+      }
+    })
+  return [{ id: 0, name: t('顶级部门'), disabled: false, children: follow(deptTree.value, '') }]
+})
 
 const formValue = (key: string): unknown => crudRef.value?.tableForm?.[key]
 const setFormValue = (key: string, value: unknown): void => {
@@ -167,7 +168,10 @@ const option = reactive<Record<string, unknown>>({
   addBtnText: t("新增"), editBtnText: t("编辑"), delBtnText: t("删除"),
   saveBtnText: t("确定"), updateBtnText: t("确定"), cancelBtnText: t("取消"),
   column: [
-    { label: t("上级部门"), prop: 'parentId', width: 180, span: 24 },
+    { label: t("上级部门"), prop: 'parentId', type: 'tree', dicData: [], width: 180, span: 24,
+      props: { label: 'name', value: 'id', children: 'children' },
+      checkStrictly: true, filterable: true, defaultExpandAll: true, clearable: true,
+      editDisabled: true, placeholder: t('请选择上级部门') },
     { label: t("部门名称"), prop: 'name', search: true, minWidth: 160, span: 12,
       rules: [{ required: true, message: t("请输入部门名称"), trigger: 'blur' }] },
     { label: t("部门简称"), prop: 'shortName', hide: true, span: 12, placeholder: t("请输入部门简称") },
@@ -196,6 +200,12 @@ const option = reactive<Record<string, unknown>>({
   ],
 })
 
+// tvue 的列 dicData 需在运行时注入（初始 option 构造时树数据尚未加载）
+watch(parentTree, (tree) => {
+  const col = (option.column as Array<Record<string, unknown>>).find(c => c.prop === 'parentId')
+  if (col) col.dicData = tree
+}, { immediate: true })
+
 const filterDepts = (nodes: DeptItem[], kw: string): DeptItem[] =>
   nodes.reduce<DeptItem[]>((result, node) => {
     const children = filterDepts(node.children || [], kw)
@@ -209,13 +219,12 @@ const filterDepts = (nodes: DeptItem[], kw: string): DeptItem[] =>
 const onLoad = async (_paged: unknown, params: Record<string, unknown>, done?: () => void): Promise<void> => {
   try {
     const items = (await listDepartments()).items
+    deptTree.value = items
     pathMap.clear()
-    flatDepartments.value = []
     const walk = (nodes: DeptItem[], prefix: string): void => {
       nodes.forEach(node => {
         const full = prefix ? `${prefix} / ${node.name}` : node.name
         pathMap.set(node.id, full)
-        flatDepartments.value.push({ id: node.id, path: full, ancestorPath: node.ancestorPath || '' })
         walk(node.children || [], full)
       })
     }
@@ -356,7 +365,7 @@ const onUpdate = async (
     loading?.()
   }
 }
-const onDelete = async (row: DeptItem, done: () => void): Promise<void> => {
+const onDelete = async (row: DeptItem, index: number, done: () => void): Promise<void> => {
   try {
     await ElMessageBox.confirm(`${t('确认删除部门「')}${row.name}」？`, t("提示"), { type: 'warning' })
     await deleteDepartment(row.id)

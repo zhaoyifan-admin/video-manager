@@ -148,7 +148,6 @@ import { localizedMenu, t } from '@/locales'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Expand, Fold } from '@element-plus/icons-vue'
-import { getSystemMenus } from '../api'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
 import { useNoticeStore } from '../stores/notices'
@@ -192,15 +191,6 @@ const activePrimaryTitle = computed(() =>
     : t("菜单"),
 )
 const secondaryMenus = computed(() => activePrimary.value?.children || [])
-
-const loadMenus = async (): Promise<void> => {
-  try {
-    const data = await getSystemMenus()
-    auth.setMenus(data?.items || [])
-  } catch {
-    auth.setMenus([])
-  }
-}
 
 const findByPath = (nodes: MenuNode[] | undefined, path: string): MenuNode | null => {
   for (const node of nodes || []) {
@@ -353,7 +343,6 @@ watch(() => theme.tabPersist, enabled => { if (!enabled) tabs.clearPersisted() }
 
 onMounted(() => {
   tabs.loadPersisted()
-  loadMenus()
   void notices.refresh()
 })
 </script>

@@ -85,7 +85,7 @@ const onUpdate = async (
     loading?.()
   }
 }
-const onDelete = async (row: PostItem, done: () => void): Promise<void> => {
+const onDelete = async (row: PostItem, index: number, done: () => void): Promise<void> => {
   try {
     await ElMessageBox.confirm(`${t('确认删除岗位「')}${row.name}」？`, t("提示"), { type: 'warning' })
     await deletePost(row.id)

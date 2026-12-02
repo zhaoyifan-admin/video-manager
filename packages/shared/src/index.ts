@@ -10,9 +10,15 @@ export interface CurrentUser {
   id: number
   username: string
   role: UserRole | string
+  /** 视频子系统兼容层推导的有效角色；中控按权限码授权时优先，role 为快照兜底 */
+  effectiveRole?: string
   avatar?: string
   roles: string[]
   permissions: string[]
+  /** 客户归属（0=未归属，1=平台运营方） */
+  customerId?: number
+  /** 按子系统切片的功能权限码；扁平 permissions 保持兼容不动 */
+  subPermissions?: Record<string, string[]>
 }
 
 /** 后端词条：语言代码 → 译文；中文源文案仍在 title 字段 */
@@ -21,6 +27,8 @@ export type MenuI18n = Record<string, string>
 export interface MenuNode {
   id: number
   code: string
+  /** 所属子系统编码；历史 console 菜单空值由后端归一为 'console'。 */
+  subCode?: string
   parentId: number
   type: 'DIR' | 'MENU'
   title: string
@@ -37,5 +45,8 @@ export interface MenuNode {
 
 export const VIDEO_BASE_PATH = '/video/'
 export const VIDEO_API_BASE = '/video/api'
+
+export const PROPERTY_BASE_PATH = '/property/'
+export const PROPERTY_API_BASE = '/property/api'
 
 export * from './locales'

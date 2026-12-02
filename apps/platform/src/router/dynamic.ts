@@ -9,6 +9,7 @@ import MenuManagePage from '../views/system/MenuManagePage.vue'
 import DeptManagePage from '../views/system/DeptManagePage.vue'
 import PostManagePage from '../views/system/PostManagePage.vue'
 import SubsystemManagePage from '../views/system/SubsystemManagePage.vue'
+import CustomerManagePage from '../views/system/CustomerManagePage.vue'
 import DictManagePage from '../views/system/DictManagePage.vue'
 import ConfigManagePage from '../views/system/ConfigManagePage.vue'
 import NoticeManagePage from '../views/system/NoticeManagePage.vue'
@@ -21,7 +22,6 @@ import VideoAuditPage from '../views/system/VideoAuditPage.vue'
 import TaxonomyManagePage from '../views/system/TaxonomyManagePage.vue'
 import VideoSiteManagePage from '../views/system/VideoSiteManagePage.vue'
 import NotFound from '../views/error/NotFound.vue'
-import { getSystemMenus } from '../api'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
 import type { CurrentUser, MenuNode } from '@video-manager/shared'
@@ -38,6 +38,12 @@ const componentMap: Record<string, Component> = {
   DeptManagePage: markRaw(DeptManagePage),
   PostManagePage: markRaw(PostManagePage),
   SubsystemManagePage: markRaw(SubsystemManagePage),
+  CustomerManagePage: markRaw(CustomerManagePage),
+  // 中控菜单 seed 的 component_key 留空，按 menu_code 兜底注册组件。
+  'customer-list': markRaw(CustomerManagePage),
+  // 订阅与权限配置是客户管理页的行内弹窗，菜单默认隐藏；兜底映射避免误改可见时落骨架页。
+  'customer-subscription': markRaw(CustomerManagePage),
+  'customer-auth': markRaw(CustomerManagePage),
   DictManagePage: markRaw(DictManagePage),
   ConfigManagePage: markRaw(ConfigManagePage),
   NoticeManagePage: markRaw(NoticeManagePage),
@@ -75,6 +81,12 @@ export const hasPermission = (user: CurrentUser | null, code?: string): boolean 
   return permissions.includes('*') || permissions.includes(code)
 }
 
+// 中控动态路由的防御过滤：只接纳 /console 路由（空路径由子节点决定）。
+// 与后端 rbac._is_console_menu 同口径——视频运营管理入口虽 subCode=video，
+// 但路径为 /console/video-mgmt，属中控页面；/property、/video 等子系统业务菜单不得注册进中控。
+const isConsoleNode = (node: MenuNode): boolean =>
+  !node.path || node.path.startsWith('/console')
+
 // 收集所有带路径的菜单节点：DIR（目录）也要生成路由，否则目录路径会落进 404。
 const collectMenuRoutes = (
   nodes: MenuNode[] | undefined,
@@ -82,13 +94,14 @@ const collectMenuRoutes = (
   output: DynamicEntry[] = [],
 ): DynamicEntry[] => {
   for (const node of nodes || []) {
+    if (!isConsoleNode(node)) continue
     if (node.path) {
       output.push({
         node,
         path: node.path.replace(/^\/console\/?/, '') || 'index',
         absolutePath: node.path,
         name: `${DYNAMIC_PREFIX}${node.code}`,
-        component: componentMap[node.componentKey || ''] || SystemPlaceholder,
+        component: componentMap[node.componentKey || node.code] || SystemPlaceholder,
         meta: {
           title: localizedMenu(node.title, node.i18n, locale),
           permission: node.permission,
@@ -120,15 +133,10 @@ const firstVisibleMenu = (
   return null
 }
 
-// 按当前用户与后端菜单同步动态路由；签名未变时跳过，避免重复 addRoute。
+// 按当前用户与后端菜单同步动态路由；菜单按需加载且同一会话只请求一次。
+// 签名未变时跳过 addRoute，避免重复导航触发的重复注册。
 export const syncConsoleRoutes = async (router: Router, user: CurrentUser | null): Promise<boolean> => {
-  let menus: MenuNode[] = []
-  try {
-    menus = (await getSystemMenus())?.items || []
-  } catch {
-    menus = []
-  }
-  useAuthStore().setMenus(menus)
+  const menus: MenuNode[] = await useAuthStore().ensureMenusLoaded()
 
   const targetRoutes = collectMenuRoutes(menus, useLocaleStore().locale)
   const visibleRoutes = targetRoutes.filter((item) => hasPermission(user, item.meta.permission))
@@ -180,10 +188,20 @@ export const syncConsoleRoutes = async (router: Router, user: CurrentUser | null
   return true
 }
 
-// 退出登录或登录过期时清空动态路由，防止下个账号看到上个账号的菜单。
-export const resetDynamicRoutes = (router: Router): void => {
+// 清空当前已注册的动态路由；退出登录、授权变更等情况复用。
+const clearDynamicRoutes = (router: Router): void => {
   for (const name of dynamicRouteNames) router.removeRoute(name)
   dynamicRouteNames = []
   routesSignature = ''
   resetDefaultConsolePath()
+}
+
+// 角色授权变更后清空旧路由；菜单缓存由 auth.invalidateMenus() 失效，下次进入控制台再拉。
+export const invalidateConsoleRoutes = (router: Router): void => {
+  clearDynamicRoutes(router)
+}
+
+// 退出登录或登录过期时清空动态路由，防止下个账号看到上个账号的菜单。
+export const resetDynamicRoutes = (router: Router): void => {
+  clearDynamicRoutes(router)
 }

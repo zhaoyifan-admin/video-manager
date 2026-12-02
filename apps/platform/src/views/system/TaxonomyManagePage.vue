@@ -20,7 +20,7 @@
       @row-update="onUpdate"
       @row-del="onDelete"
     >
-      <template #menu="{ row }">
+      <template #menu="{ row, column, index, size, disabled, type  }">
         <template v-if="row.auditStatus === 0">
           <el-button link type="success" v-permission="'video:taxonomy:review'" @click="doReview(row as TaxonomyRow, 'approve')">{{ t("通过") }}</el-button>
           <el-button link type="danger" v-permission="'video:taxonomy:review'" @click="openReject(row as TaxonomyRow)">{{ t("驳回") }}</el-button>
@@ -28,7 +28,7 @@
         <el-button v-if="row.auditStatus === 2" link type="warning" v-permission="'video:taxonomy:manage'" @click="doResubmit(row as TaxonomyRow)">{{ t("重新提交") }}</el-button>
         <el-button link type="primary" v-permission="'video:taxonomy:manage'" @click="openEdit(row as TaxonomyRow)">{{ t("编辑") }}</el-button>
         <el-button link type="primary" v-permission="['video:taxonomy:review', 'video:taxonomy:manage']" @click="openLogs(row as TaxonomyRow)">{{ t("留痕") }}</el-button>
-        <el-button link type="danger" v-permission="'video:taxonomy:manage'" @click="onDelete(row as TaxonomyRow)">{{ t("删除") }}</el-button>
+        <el-button link type="danger" v-permission="'video:taxonomy:manage'" @click="onDelete(row as TaxonomyRow, index)">{{ t("删除") }}</el-button>
       </template>
       <template #auditStatus="{ row }">
         <el-tag :type="statusTag(row.auditStatus)" size="small">{{ statusText(row.auditStatus) }}</el-tag>
@@ -165,7 +165,7 @@ const onUpdate = async (
     loading?.()
   }
 }
-const onDelete = async (row: TaxonomyRow, done?: () => void): Promise<void> => {
+const onDelete = async (row: TaxonomyRow, index: number, done?: () => void): Promise<void> => {
   try {
     await ElMessageBox.confirm(`${t('确认删除「')}${row.name}」？`, t("提示"), { type: 'warning' })
     await deleteTaxonomy(resource.value, row.id)

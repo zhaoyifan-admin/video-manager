@@ -40,15 +40,17 @@ export interface AuthConfig {
   registrationEnabled: boolean
   maxVideosPerUser: number
   captchaEnabled: boolean
+  captchaType: string
 }
 
-/** 滑块验证码接口响应（aj-captcha 协议） */
+/** 行为验证码接口响应（aj-captcha 协议：滑块与文字点选共用） */
 export interface CaptchaResponse {
   repCode: string
   repMsg: string
   repData?: {
     originalImageBase64: string
-    jigsawImageBase64: string
+    jigsawImageBase64?: string
+    wordList?: string[]
     token: string
     secretKey: string
     result?: boolean
@@ -65,8 +67,11 @@ export interface PermissionResponse {
   items: string[]
 }
 
-export const getAuthConfig = (): Promise<AuthConfig> =>
-  request<AuthConfig>({ url: '/auth/config', method: 'GET', _skipAuthRedirect: true })
+/** 公开配置按子系统读取：题型在子系统管理页的新增/编辑表单里配置。 */
+export const getAuthConfig = (subsystem = 'console'): Promise<AuthConfig> =>
+  request<AuthConfig>({
+    url: '/auth/config', method: 'GET', params: { subsystem }, _skipAuthRedirect: true,
+  })
 
 export const login = (username: string, password: string, captchaVerification?: string): Promise<CurrentUser> =>
   request<CurrentUser>({
@@ -76,14 +81,14 @@ export const login = (username: string, password: string, captchaVerification?: 
     _skipAuthRedirect: true,
   })
 
-// ---------------- 滑块验证码 ----------------
-export const captchaGet = (): Promise<CaptchaResponse> =>
-  request<CaptchaResponse>({ url: '/captcha/get', method: 'POST', _raw: true })
+// ---------------- 行为验证码（滑块 / 文字点选） ----------------
+export const captchaGet = (subsystem = 'console'): Promise<CaptchaResponse> =>
+  request<CaptchaResponse>({ url: '/captcha/get', method: 'POST', _raw: true, data: { subsystem } })
 
-export const captchaCheck = (token: string, pointJson: string): Promise<CaptchaResponse> =>
+export const captchaCheck = (token: string, pointJson: string, subsystem = 'console'): Promise<CaptchaResponse> =>
   request<CaptchaResponse>({
     url: '/captcha/check', method: 'POST', _raw: true,
-    data: { token, pointJson, captchaType: 'blockPuzzle' },
+    data: { token, pointJson, subsystem },
   })
 
 export const captchaVerify = (captchaVerification: string): Promise<CaptchaResponse> =>
@@ -124,6 +129,7 @@ export interface PasswordPolicy {
 
 export interface SystemUser {
   id: number
+  customerId: number
   username: string
   displayName: string
   phone: string
@@ -143,6 +149,7 @@ export interface SystemUser {
 export interface UserPayload {
   username?: string
   password?: string
+  customerId?: number
   displayName: string
   phone?: string
   email?: string
@@ -155,6 +162,7 @@ export interface UserPayload {
 
 export interface SystemRole {
   id: number
+  customerId: number
   roleCode: string
   roleName: string
   dataScope: 'ALL' | 'DEPT' | 'DEPT_TREE' | 'SELF' | 'CUSTOM'
@@ -244,10 +252,22 @@ export interface SubsystemItem {
   group: '接入系统' | '规划中'
   badge: string
   sortNo: number
+  captchaType: string
+  /** 当前登录客户是否已订阅该子系统（平台方恒 true），与后端 _subsystem 对应。 */
+  subscribed: boolean
+}
+
+/** 部门树节点：/system/options 的 departments 按 parentId/children 组织为树。 */
+export interface DeptOption {
+  id: number
+  code: string
+  name: string
+  parentId: number
+  children: DeptOption[]
 }
 
 export interface FormOptions {
-  departments: Array<{ id: number; code: string; name: string }>
+  departments: DeptOption[]
   posts: Array<{ id: number; code: string; name: string }>
   roles: Array<{ code: string; name: string; builtIn: boolean }>
 }
@@ -575,6 +595,9 @@ export const markNoticeRead = (id: number): Promise<{ id: number; read: boolean 
 export interface OperationLogItem {
   id: number
   operatorId: number
+  customerId: number
+  subCode: string
+  permissionCode: string
   operator: { id?: number; username?: string; role?: string } | string | null
   moduleCode: string
   actionCode: string
@@ -588,6 +611,8 @@ export interface OperationLogItem {
 export interface LoginLogItem {
   id: number
   userId: number
+  customerId: number
+  subCode: string
   account: string
   loginIp: string
   success: boolean
@@ -598,6 +623,8 @@ export interface LoginLogItem {
 export interface ExceptionLogItem {
   id: number
   userId: number
+  customerId: number
+  subCode: string
   requestPath: string
   exceptionType: string
   messageDigest: string
@@ -730,3 +757,170 @@ export const relocateVideoPaths = (data: { oldPrefix: string; newPrefix: string;
 
 export const listAdminLogs = (params: Record<string, unknown>): Promise<PageResult<AdminLogItem> & { actionOptions: Array<{ value: string; label: string }>; targetOptions: Array<{ value: string; label: string }> }> =>
   request<PageResult<AdminLogItem> & { actionOptions: Array<{ value: string; label: string }>; targetOptions: Array<{ value: string; label: string }> }>({ url: `/video-admin/admin/logs${query(params)}`, method: 'GET' })
+
+// ---------------- 多客户与子系统订阅 ----------------
+export interface CustomerItem {
+  id: number
+  code: string
+  name: string
+  shortName: string
+  contactName: string
+  contactPhone: string
+  status: number
+  remark: string
+  createdAt?: string
+  subsystemCount: number
+  userCount: number
+}
+
+export interface CustomerSubscription {
+  subCode: string
+  subName: string
+  path: string
+  globalEnabled: boolean
+  subscribed: boolean
+  enabled: boolean
+  expiresAt: string | null
+  expired: boolean
+  remark: string
+}
+
+export interface CustomerSubscriptionPayload {
+  subCode: string
+  enabled: boolean
+  expiresAt?: string | null
+  remark?: string
+}
+
+export const listCustomers = (params: Record<string, unknown>): Promise<PageResult<CustomerItem>> =>
+  request<PageResult<CustomerItem>>({ url: `/system/customers${query(params)}`, method: 'GET' })
+
+export const createCustomer = (data: Record<string, unknown>): Promise<{ id: number }> =>
+  request<{ id: number }>({ url: '/system/customers', method: 'POST', data })
+
+export const updateCustomer = (id: number, data: Record<string, unknown>): Promise<{ id: number }> =>
+  request<{ id: number }>({ url: `/system/customers/${id}`, method: 'PUT', data })
+
+export const deleteCustomer = (id: number): Promise<void> =>
+  request<void>({ url: `/system/customers/${id}`, method: 'DELETE' })
+
+export const listCustomerSubscriptions = (customerId: number): Promise<{ customerId: number; items: CustomerSubscription[] }> =>
+  request<{ customerId: number; items: CustomerSubscription[] }>({
+    url: `/system/customers/${customerId}/subsystems`, method: 'GET',
+  })
+
+export const assignCustomerSubscriptions = (
+  customerId: number,
+  items: CustomerSubscriptionPayload[],
+): Promise<{ customerId: number; count: number }> =>
+  request<{ customerId: number; count: number }>({
+    url: `/system/customers/${customerId}/subsystems`, method: 'PUT', data: { items },
+  })
+
+// ---------------- 跨系统权限配置（按子系统切片） ----------------
+export interface CustomerRole {
+  id: number
+  code: string
+  name: string
+  dataScope: string
+  builtIn: boolean
+  /** 角色来源：template 平台模板（客户引用） / own 客户自建 */
+  roleKind?: 'template' | 'own'
+  enabled: boolean
+}
+
+export interface CustomerPermissionNode {
+  id: number
+  code: string
+  type: 'DIR' | 'MENU' | 'BUTTON'
+  title: string
+  parentId: number
+  permission: string
+  granted: boolean
+}
+
+export interface CustomerPermissionSlice {
+  customerId: number
+  subCode: string
+  roleId: number
+  items: CustomerPermissionNode[]
+}
+
+export interface CustomerAuditPreview {
+  customerId: number
+  subCode: string
+  roleId: number
+  audit: {
+    module: string
+    action: string
+    customerId: number
+    subCode: string
+    permissionCode: string
+  }
+  added: Array<{ id: number; code: string; title: string }>
+  removed: Array<{ id: number; code: string; title: string }>
+  unchangedCount: number
+  warnings: string[]
+}
+
+export const listCustomerRoles = (customerId: number): Promise<{ customerId: number; items: CustomerRole[] }> =>
+  request<{ customerId: number; items: CustomerRole[] }>({
+    url: `/system/customers/${customerId}/roles`, method: 'GET',
+  })
+
+export const getCustomerPermissions = (
+  customerId: number,
+  subCode: string,
+  roleId: number,
+): Promise<CustomerPermissionSlice> =>
+  request<CustomerPermissionSlice>({
+    url: `/system/customers/${customerId}/subsystems/${encodeURIComponent(subCode)}/permissions?roleId=${roleId}`,
+    method: 'GET',
+  })
+
+export const saveCustomerPermissions = (
+  customerId: number,
+  subCode: string,
+  roleId: number,
+  menuIds: number[],
+): Promise<{ customerId: number; subCode: string; roleId: number; count: number }> =>
+  request<{ customerId: number; subCode: string; roleId: number; count: number }>({
+    url: `/system/customers/${customerId}/subsystems/${encodeURIComponent(subCode)}/permissions`,
+    method: 'PUT', data: { roleId, menuIds },
+  })
+
+export const previewCustomerAuth = (
+  customerId: number,
+  subCode: string,
+  roleId: number,
+  menuIds: number[],
+): Promise<CustomerAuditPreview> =>
+  request<CustomerAuditPreview>({
+    url: `/system/customers/${customerId}/audit-preview?subCode=${encodeURIComponent(subCode)}`
+      + `&roleId=${roleId}&menuIds=${menuIds.join(',')}`,
+    method: 'GET',
+  })
+
+export interface CustomerRoleScope {
+  customerId: number
+  roleId: number
+  dataScope: string
+  deptIds: number[]
+}
+
+/** 客户维度读取角色数据范围（模板角色不污染全局定义）。 */
+export const getCustomerRoleScope = (
+  customerId: number, roleId: number,
+): Promise<CustomerRoleScope> =>
+  request<CustomerRoleScope>({
+    url: `/system/customers/${customerId}/roles/${roleId}/scope`, method: 'GET',
+  })
+
+/** 客户维度保存角色数据范围与授权部门。 */
+export const saveCustomerRoleScope = (
+  customerId: number, roleId: number, dataScope: string, deptIds: number[],
+): Promise<{ customerId: number; roleId: number; dataScope: string; count: number }> =>
+  request<{ customerId: number; roleId: number; dataScope: string; count: number }>({
+    url: `/system/customers/${customerId}/roles/${roleId}/scope`,
+    method: 'PUT', data: { dataScope, deptIds },
+  })

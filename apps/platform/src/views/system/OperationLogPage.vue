@@ -39,8 +39,11 @@ const page = reactive({ currentPage: 1, pageSize: 10, total: 0 })
 
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 60, index: true, searchSpan: 6,
-  addBtn: false, editBtn: false, delBtn: false, menu: false,
+  addBtn: false, editBtn: false, delBtn: false, menu: false, searchMenuSpan: 12,
   column: [
+    { label: t("客户ID"), prop: 'customerId', search: true, width: 100 },
+    { label: t("子系统"), prop: 'subCode', search: true, width: 120 },
+    { label: t("权限码"), prop: 'permissionCode', search: true, width: 180 },
     { label: t("操作人"), prop: 'operator', width: 140 },
     { label: t("模块"), prop: 'moduleCode', search: true, width: 170 },
     { label: t("动作"), prop: 'actionCode', width: 110 },
@@ -62,6 +65,8 @@ const onLoad = async (
     const result = await listOperationLogs({
       page: page.currentPage, pageSize: page.pageSize,
       moduleCode: params?.moduleCode, requestPath: params?.requestPath,
+      customerId: params?.customerId, subCode: params?.subCode,
+      permissionCode: params?.permissionCode,
     })
     data.value = result.items
     page.total = result.total

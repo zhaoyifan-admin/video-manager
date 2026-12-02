@@ -10,8 +10,8 @@ import { showToast } from '../ui/toast'
 
 const emit = defineEmits(['imported'])
 
-const { user } = useAuth()
-const isSuperAdmin = computed(() => user.value?.role === 'admin')
+const { effectiveRole } = useAuth()
+const isSuperAdmin = computed(() => effectiveRole.value === 'admin')
 
 const visible = ref(false)
 const batchText = ref('')

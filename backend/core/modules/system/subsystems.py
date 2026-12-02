@@ -6,8 +6,9 @@
 from flask import Blueprint, request
 
 import db
-from auth import require_login
+from auth import current_user, require_login
 from responses import fail, ok
+from core import captcha_config, customer_context
 from core.security import require_perm
 from .support import bump_permission_version, page_args
 
@@ -21,11 +22,11 @@ DEFAULT_ACCENT2 = "#38bdf8"
 COLUMNS = (
     "sub_code", "sub_name", "short_name", "description", "sub_path",
     "icon_key", "accent", "accent2", "group_name", "badge",
-    "sort_no", "enabled_flag",
+    "sort_no", "enabled_flag", "captcha_type",
 )
 
 
-def _subsystem(row):
+def _subsystem(row, user=None):
     return {
         "id": row["id"],
         "code": row["sub_code"],
@@ -40,6 +41,10 @@ def _subsystem(row):
         "group": row.get("group_name") or GROUPS[0],
         "badge": row.get("badge") or "",
         "sortNo": row.get("sort_no") or 0,
+        "captchaType": captcha_config.normalize_type(row.get("captcha_type")),
+        # 当前登录客户是否已订阅该子系统：平台方恒 true，客户按订阅表判定。
+        # 与客户订阅接口的 subscribed 同义，便于前端统一 SubsystemItem 类型。
+        "subscribed": customer_context.has_subscription(user, row["sub_code"]),
     }
 
 
@@ -61,6 +66,11 @@ def _payload(data, existing=None):
         sort_no = int(data.get("sortNo", old.get("sort_no", 0)) or 0)
     except (TypeError, ValueError):
         return None, "排序必须是数字"
+    captcha_type_raw = str(
+        data.get("captchaType", old.get("captcha_type") or captcha_config.DEFAULT_TYPE) or ""
+    ).strip()
+    if captcha_type_raw not in captcha_config.VALID_TYPES:
+        return None, "验证码题型只能是文字点选或滑块拼图"
     return {
         "sub_code": code,
         "sub_name": name,
@@ -74,17 +84,28 @@ def _payload(data, existing=None):
         "badge": str(data.get("badge") or old.get("badge") or "").strip(),
         "sort_no": sort_no,
         "enabled_flag": enabled,
+        "captcha_type": captcha_type_raw,
     }, None
 
 
 @bp.get("/active")
 @require_login
 def active_subsystems():
-    """切换系统卡片：仅返回已登记且启用的子系统，不含任何前端硬编码项。"""
+    """切换系统卡片：客户按订阅 + 该系统的菜单权限过滤；平台运营方看全部。
+
+    平台客户（id=1）历史上仅订阅 console，若严格按订阅过滤会让现网切换器失效，
+    故由 customer_context.active_subsystem_codes 对其放行全部启用子系统。
+    """
+    user = current_user()
+    codes = customer_context.active_subsystem_codes(user)
+    if not codes:
+        return ok({"items": []})
+    marks = ",".join(["%s"] * len(codes))
     rows = db.query(
-        "SELECT * FROM sys_subsystem WHERE enabled_flag = 1 ORDER BY sort_no, id"
+        f"SELECT * FROM sys_subsystem WHERE sub_code IN ({marks}) "
+        "ORDER BY sort_no, id", tuple(codes),
     )
-    return ok({"items": [_subsystem(row) for row in rows]})
+    return ok({"items": [_subsystem(row, user) for row in rows]})
 
 
 @bp.get("")
@@ -102,7 +123,8 @@ def list_subsystems():
         f"SELECT s.* FROM sys_subsystem s {where} ORDER BY s.sort_no, s.id LIMIT %s OFFSET %s",
         args + [size, (page - 1) * size],
     )
-    return ok({"items": [_subsystem(row) for row in rows], "total": total,
+    user = current_user()
+    return ok({"items": [_subsystem(row, user) for row in rows], "total": total,
                "page": page, "pageSize": size})
 
 

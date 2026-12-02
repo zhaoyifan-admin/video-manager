@@ -13,6 +13,8 @@ export const useAuthStore = defineStore('videoAuth', {
   getters: {
     isAuthenticated: (state): boolean => Boolean(state.user),
     role: (state): string => state.user?.role || '',
+    // 兼容层有效角色：中控按 video 权限码授权时与后端判定保持一致。
+    effectiveRole: (state): string => state.user?.effectiveRole || state.user?.role || '',
   },
 
   actions: {

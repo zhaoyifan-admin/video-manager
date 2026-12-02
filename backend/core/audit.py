@@ -62,14 +62,46 @@ def _login_ip():
     return (request.remote_addr or "")[:64]
 
 
-def record_login(user_id=0, account="", success=True, fail_reason=""):
-    """登录审计：成功与失败都记，失败且账号不存在时 user_id=0。"""
+def _audit_customer_id(user=None, user_id=0):
+    """审计客户归属：显式 g.audit_* 优先，其次按用户查归属，未登录为 0。"""
+    if has_app_context() and getattr(g, "audit_customer_id", None) is not None:
+        return int(g.audit_customer_id or 0)
+    uid = int((user or {}).get("id") or user_id or 0)
+    if uid:
+        row = db.query("SELECT customer_id FROM users WHERE id = %s", (uid,), one=True)
+        return int((row or {}).get("customer_id") or 0)
+    return 0
+
+
+def _audit_sub_code():
+    """审计子系统编码：显式 g.audit_* 优先，未显式时按请求路径推导。
+
+    与 record_operate 不同，登录 / 异常日志即使未登录也要记录发生入口，
+    因此这里不依赖 g.user 是否存在。
+    """
+    if not has_app_context():
+        return ""
+    if getattr(g, "audit_sub_code", None) is not None:
+        return str(g.audit_sub_code or "")[:64]
+    from .customer_context import sub_code_from_request
+    return sub_code_from_request(request)
+
+
+def record_login(user_id=0, account="", success=True, fail_reason="",
+                 customer_id=None, sub_code=None):
+    """登录审计：成功与失败都记，失败且账号不存在时 user_id=0、customer_id=0。
+
+    customer_id / sub_code 可由调用方显式传入（登录请求体可能带 subsystem），
+    未传时按用户归属与请求入口自动补齐。
+    """
     try:
+        cid = int(customer_id) if customer_id is not None else _audit_customer_id(user_id=user_id)
+        sc = str(sub_code)[:64] if sub_code is not None else _audit_sub_code()
         db.execute(
             "INSERT INTO sys_login_log "
-            "(user_id, account_snapshot, login_ip, result_flag, fail_reason) "
-            "VALUES (%s, %s, %s, %s, %s)",
-            (int(user_id or 0), str(account or "")[:128], _login_ip(),
+            "(user_id, customer_id, sub_code, account_snapshot, login_ip, result_flag, fail_reason) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (int(user_id or 0), cid, sc, str(account or "")[:128], _login_ip(),
              1 if success else 0, str(fail_reason or "")[:128]),
         )
     except Exception:  # noqa: BLE001 - 审计失败不影响登录
@@ -80,6 +112,10 @@ def record_operate(module, action, success=True, target=None):
     """操作审计：由平台 after_request 统一调用，快照自动脱敏。"""
     try:
         user = _actor() or {}
+        if has_app_context():
+            # 业务接口可显式写 g.audit_*；未写时按登录用户与请求路径补齐上下文。
+            from .customer_context import resolve_context
+            resolve_context(g.get("user"), request)
         if target is None and has_app_context():
             target = request.get_json(silent=True)
         started = g.get("_audit_start") if has_app_context() else None
@@ -91,12 +127,21 @@ def record_operate(module, action, success=True, target=None):
         }
         path = request.path if has_app_context() else ""
         method = request.method if has_app_context() else ""
+        # 审计上下文由业务接口写入 g.audit_*；缺省值保持旧行为，不破坏其他调用方。
+        context = {
+            "customer_id": int(g.get("audit_customer_id") or 0) if has_app_context() else 0,
+            "sub_code": str(g.get("audit_sub_code") or "")[:64] if has_app_context() else "",
+            "permission_code": (
+                str(g.get("audit_permission_code") or "")[:100] if has_app_context() else ""
+            ),
+        }
         db.execute(
             "INSERT INTO sys_operate_log "
-            "(operator_id, operator_snapshot, module_code, action_code, target_snapshot, "
-            "request_path, success_flag, cost_ms) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-            (int(user.get("id") or 0), _dump(snapshot, 255), str(module)[:64],
+            "(operator_id, customer_id, sub_code, permission_code, operator_snapshot, "
+            "module_code, action_code, target_snapshot, request_path, success_flag, cost_ms) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (int(user.get("id") or 0), context["customer_id"], context["sub_code"],
+             context["permission_code"], _dump(snapshot, 255), str(module)[:64],
              str(action)[:64], _dump(target), f"{method} {path}"[:300],
              1 if success else 0, min(cost_ms, 60000)),
         )
@@ -105,50 +150,87 @@ def record_operate(module, action, success=True, target=None):
 
 
 def record_exception(exc):
-    """异常审计：只存类型与摘要，不落完整堆栈。"""
+    """异常审计：只存类型与摘要，不落完整堆栈。
+
+    客户归属优先取业务接口显式写入的 g.audit_customer_id（如跨客户授权请求），
+    否则按当前登录用户查询；子系统编码始终按请求入口推导，未登录也记录。
+    """
     try:
         user = _actor() or {}
         path = request.path if has_app_context() else ""
         method = request.method if has_app_context() else ""
+        customer_id = _audit_customer_id(user=user)
+        sub_code = _audit_sub_code()
         db.execute(
             "INSERT INTO sys_exception_log "
-            "(user_id, request_path, exception_type, message_digest) "
-            "VALUES (%s, %s, %s, %s)",
-            (int(user.get("id") or 0), f"{method} {path}"[:300],
+            "(user_id, customer_id, sub_code, request_path, exception_type, message_digest) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            (int(user.get("id") or 0), customer_id, sub_code, f"{method} {path}"[:300],
              type(exc).__name__[:128], str(exc)[:500]),
         )
     except Exception:  # noqa: BLE001 - 审计失败不影响错误响应
         pass
 
 
-def _user_roles(user):
-    """角色编码集合；直接走 sys_user_role，缺表时回退 users.role 快照。"""
+def _customer_id_of(user):
+    """用户客户归属；缺列时回退平台方，保证存量库可用。"""
+    if not user:
+        return 0
+    try:
+        row = db.query(
+            "SELECT customer_id FROM users WHERE id = %s", (user["id"],), one=True
+        )
+        return int((row or {}).get("customer_id") or 0)
+    except Exception:  # noqa: BLE001
+        return 1
+
+
+def _user_role_ids(user):
+    """当前用户持有的角色 ID；缺表时回退空列表。"""
     try:
         rows = db.query(
-            "SELECT r.role_code FROM sys_user_role ur "
+            "SELECT ur.role_id FROM sys_user_role ur "
             "JOIN sys_role r ON r.id = ur.role_id "
             "WHERE ur.user_id = %s AND r.status = 1",
             (user["id"],),
         ) or []
     except Exception:  # noqa: BLE001 - 缺表兼容
         rows = []
-    return [row["role_code"] for row in rows] or [user.get("role") or "user"]
+    return [int(row["role_id"]) for row in rows]
 
 
 def effective_scope(user):
-    """当前用户最宽的数据范围编码；内置角色未配置时按 users.role 兜底。"""
+    """当前用户最宽的数据范围编码。
+
+    共用角色模型下 data_scope 存于 sys_customer_role（客户维度），不再读 sys_role；
+    旧库无该表时回退 sys_role.data_scope，再回退 users.role 快照。
+    """
     if not user:
         return "SELF"
-    codes = _user_roles(user)
-    try:
-        marks = ",".join(["%s"] * len(codes))
-        rows = db.query(
-            f"SELECT role_code, data_scope FROM sys_role "
-            f"WHERE status = 1 AND role_code IN ({marks})", codes,
-        ) or []
-    except Exception:  # noqa: BLE001 - 缺表兼容
-        rows = []
-    scopes = [row["data_scope"] for row in rows if row["data_scope"] in SCOPE_RANK]
+    cid = _customer_id_of(user)
+    role_ids = _user_role_ids(user)
+    scopes = []
+    if role_ids:
+        try:
+            marks = ",".join(["%s"] * len(role_ids))
+            rows = db.query(
+                f"SELECT data_scope FROM sys_customer_role "
+                f"WHERE customer_id = %s AND enabled_flag = 1 AND role_id IN ({marks})",
+                [cid] + role_ids,
+            ) or []
+            scopes = [row["data_scope"] for row in rows if row.get("data_scope") in SCOPE_RANK]
+        except Exception:  # noqa: BLE001 - 旧库无 sys_customer_role 回退
+            pass
+    if not scopes and role_ids:
+        try:
+            marks = ",".join(["%s"] * len(role_ids))
+            rows = db.query(
+                f"SELECT data_scope FROM sys_role WHERE status = 1 AND id IN ({marks})",
+                role_ids,
+            ) or []
+            scopes = [row["data_scope"] for row in rows if row.get("data_scope") in SCOPE_RANK]
+        except Exception:  # noqa: BLE001
+            pass
     if not scopes:
         legacy = user.get("role") or "user"
         return "ALL" if legacy == "admin" else ("DEPT_TREE" if legacy == "manager" else "SELF")
@@ -189,22 +271,22 @@ def visible_dept_ids(user):
         rows = db.query("SELECT id FROM sys_dept WHERE ancestor_path LIKE %s", (pattern,)) or []
         return False, [dept_id] + [int(item["id"]) for item in rows]
 
-    # CUSTOM：仅 sys_role_dept 授权的部门。
-    codes = _user_roles(user)
-    try:
-        marks = ",".join(["%s"] * len(codes))
-        role_rows = db.query(
-            f"SELECT id FROM sys_role WHERE status = 1 AND role_code IN ({marks})", codes
-        ) or []
-        role_ids = [item["id"] for item in role_rows]
-    except Exception:  # noqa: BLE001 - 缺表兼容
-        role_ids = []
+    # CUSTOM：仅本客户下 sys_role_dept 授权的部门。
+    cid = _customer_id_of(user)
+    role_ids = _user_role_ids(user)
     if not role_ids:
         return False, []
     marks = ",".join(["%s"] * len(role_ids))
-    rows = db.query(
-        f"SELECT DISTINCT dept_id FROM sys_role_dept WHERE role_id IN ({marks})", role_ids
-    ) or []
+    try:
+        rows = db.query(
+            f"SELECT DISTINCT dept_id FROM sys_role_dept "
+            f"WHERE customer_id = %s AND role_id IN ({marks})",
+            [cid] + role_ids,
+        ) or []
+    except Exception:  # noqa: BLE001 - 旧库无 customer_id 列回退
+        rows = db.query(
+            f"SELECT DISTINCT dept_id FROM sys_role_dept WHERE role_id IN ({marks})", role_ids
+        ) or []
     return False, [int(item["dept_id"]) for item in rows if item["dept_id"]]
 
 
@@ -248,21 +330,16 @@ def scope_clause(user, owner_field="user_id", table_alias=""):
             [dept_id, pattern],
         )
 
-    # CUSTOM：sys_role_dept 限定的部门集合；未配置部门时退化为仅本人。
-    codes = _user_roles(user)
-    try:
-        marks = ",".join(["%s"] * len(codes))
-        role_rows = db.query(
-            f"SELECT id FROM sys_role WHERE status = 1 AND role_code IN ({marks})", codes
-        ) or []
-        role_ids = [row["id"] for row in role_rows]
-    except Exception:  # noqa: BLE001 - 缺表兼容
-        role_ids = []
+    # CUSTOM：本客户下 sys_role_dept 限定的部门集合；未配置部门时退化为仅本人。
+    cid = _customer_id_of(user)
+    role_ids = _user_role_ids(user)
     if not role_ids:
         return f"{owner} = %s", [user["id"]]
     marks = ",".join(["%s"] * len(role_ids))
+    dept_subquery = (
+        f"(SELECT dept_id FROM sys_role_dept WHERE customer_id = %s AND role_id IN ({marks}))"
+    )
     return (
-        f"{owner} IN (SELECT user_id FROM sys_user_profile WHERE dept_id IN "
-        f"(SELECT dept_id FROM sys_role_dept WHERE role_id IN ({marks})))",
-        role_ids,
+        f"{owner} IN (SELECT user_id FROM sys_user_profile WHERE dept_id IN {dept_subquery})",
+        [cid] + role_ids,
     )

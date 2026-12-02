@@ -33,7 +33,8 @@ REGISTRATION_ENABLED = True  # 是否开放新用户注册；关闭后仅已有�
 MAX_VIDEOS_PER_USER = 0      # 每个用户最多可入库的视频条数，0 表示不限
 DEBUG = False                # 开发调试模式；局域网/公网部署务必保持 False
 CORS_ORIGINS = []            # 允许跨域的前端来源；同源部署留空即不启用 CORS
-CAPTCHA_ENABLED = True       # 登录是否强制滑块验证码；关闭后登录页不再展示，接口也不校验
+CAPTCHA_ENABLED = True       # 登录是否强制行为验证码；关闭后登录页不再展示，接口也不校验
+CAPTCHA_TYPE = "clickWord"   # 验证码题型：clickWord（文字点选）或 blockPuzzle（滑块拼图）；修改后需重启后端
 
 # ---------- 路径与外部工具 ----------
 # 全系统共用此配置；各子系统业务代码按 backend/<name>/ 划分。

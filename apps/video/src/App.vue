@@ -37,12 +37,14 @@ import { confirmAction } from './ui/confirm'
 const router = useRouter()
 
 // ================= 登录态（路由守卫已确保已登录才进入本页） =================
-const { user, resetAuth } = useAuth()
+const { user, resetAuth, effectiveRole } = useAuth()
 
+// 角色判定统一用后端兼容层下发的 effectiveRole：中控按 video 权限码授权时与后端一致
+const currentRole = computed(() => effectiveRole.value || user.value?.role)
 // 超级管理员：可查看并管理所有用户的视频
-const isSuperAdmin = computed(() => user.value?.role === 'admin')
+const isSuperAdmin = computed(() => currentRole.value === 'admin')
 // 有审核权：超管、管理员（限平级及以下）或独立审核员（可进审核中心）
-const canAudit = computed(() => ['admin', 'reviewer', 'manager'].includes(user.value?.role))
+const canAudit = computed(() => ['admin', 'reviewer', 'manager'].includes(currentRole.value))
 
 // 编辑/删除/公开设置权限：本人视频或超级管理员
 const canManage = (row) => isSuperAdmin.value || row.ownerId === user.value?.id

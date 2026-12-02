@@ -14,7 +14,7 @@
     </template>
 
     <div class="pref-body">
-      <nav class="pref-nav">
+      <nav class="pref-nav rounded-md">
         <button
           v-for="group in groups"
           :key="group.key"

@@ -168,7 +168,15 @@
     >
       <div class="flex flex-col items-center">
         <SliderCaptcha
-          v-if="captchaDialogVisible"
+          v-if="captchaDialogVisible && captchaType !== 'clickWord'"
+          subsystem="console"
+          ref="captchaRef"
+          @success="onCaptchaSuccess"
+          @error="onCaptchaFail"
+        />
+        <PointCaptcha
+          v-else-if="captchaDialogVisible"
+          subsystem="console"
           ref="captchaRef"
           @success="onCaptchaSuccess"
           @error="onCaptchaFail"
@@ -190,6 +198,7 @@ import { useLocaleStore } from './stores/locale'
 import PlatformLogo from './components/PlatformLogo.vue'
 import VbenIcon from './components/VbenIcon.vue'
 import SliderCaptcha from './components/SliderCaptcha.vue'
+import PointCaptcha from './components/PointCaptcha.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -221,11 +230,13 @@ const form = reactive({ username: '', password: '' })
 const loggingIn = ref(false)
 const error = ref('')
 
-// 滑块验证码：开关由后端 /auth/config 下发，校验放在登录弹窗中
+// 行为验证码：开关与题型由后端 /auth/config 下发，校验放在登录弹窗中
 const captchaEnabled = ref(false)
+const captchaType = ref('blockPuzzle')
 const captchaDialogVisible = ref(false)
 const captchaError = ref('')
-const captchaRef = ref<InstanceType<typeof SliderCaptcha> | null>(null)
+type CaptchaInstance = InstanceType<typeof SliderCaptcha> | InstanceType<typeof PointCaptcha>
+const captchaRef = ref<CaptchaInstance | null>(null)
 let configPromise: Promise<void>
 
 const onCaptchaFail = (): void => {
@@ -237,8 +248,9 @@ const onCaptchaSuccess = (verification: string): void => {
 
 const loadConfig = async (): Promise<void> => {
   try {
-    const cfg = await getAuthConfig()
+    const cfg = await getAuthConfig('console')
     captchaEnabled.value = !!cfg.captchaEnabled
+    captchaType.value = cfg.captchaType || 'blockPuzzle'
   } catch {
     captchaEnabled.value = false
   }
@@ -293,7 +305,7 @@ const submit = async () => {
   }
   error.value = ''
   if (captchaEnabled.value) {
-    // 先校验账号密码是否填写，再弹出滑块验证；验证成功自动继续登录
+    // 先校验账号密码是否填写，再弹出安全验证；验证成功自动继续登录
     captchaError.value = ''
     captchaDialogVisible.value = true
     return

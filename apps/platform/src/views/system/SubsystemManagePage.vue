@@ -47,6 +47,12 @@ const groupOptions = [
   { label: t('规划中'), value: '规划中' },
 ]
 
+// 每个子系统独立配置登录验证码题型（增改表单内二选一）
+const captchaTypeOptions = [
+  { label: t('文字点选'), value: 'clickWord' },
+  { label: t('滑块拼图'), value: 'blockPuzzle' },
+]
+
 const data = ref<SubsystemItem[]>([])
 const search = reactive<Record<string, unknown>>({})
 const page = reactive({ currentPage: 1, pageSize: 10, total: 0 })
@@ -71,6 +77,7 @@ const option = reactive<Record<string, unknown>>({
     { label: t('角标'), prop: 'badge', span: 12, hide: true },
     { label: t('排序'), prop: 'sortNo', type: 'number', span: 12, width: 90, value: 0 },
     { label: t('启用'), prop: 'enabled', type: 'switch', span: 12, width: 90, value: true },
+    { label: t('登录验证码'), prop: 'captchaType', type: 'select', dicData: captchaTypeOptions, span: 12, width: 110, value: 'clickWord' },
   ],
 })
 
@@ -134,7 +141,7 @@ const onUpdate = async (
   }
 }
 
-const onDelete = async (row: SubsystemItem, done: () => void): Promise<void> => {
+const onDelete = async (row: SubsystemItem, index: number, done: () => void): Promise<void> => {
   try {
     await ElMessageBox.confirm(`${t('确认删除子系统「')}${row.name}」？`, t('提示'), { type: 'warning' })
     await deleteSubsystem(row.id)

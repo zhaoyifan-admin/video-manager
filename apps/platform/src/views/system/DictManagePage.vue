@@ -196,7 +196,7 @@ const onUpdate = async (
   }
 }
 
-const onDelete = async (row: DictType, done: () => void): Promise<void> => {
+const onDelete = async (row: DictType, index: number, done: () => void): Promise<void> => {
   try {
     await ElMessageBox.confirm(`${t('确认删除字典「')}${row.name}${t('」及其全部字典项？')}`, t("提示"), {type: 'warning'})
     await deleteDictType(row.id)
@@ -315,7 +315,7 @@ const onItemUpdate = async (
   }
 }
 
-const onItemDelete = async (row: DictItem, done: () => void): Promise<void> => {
+const onItemDelete = async (row: DictItem, index: number, done: () => void): Promise<void> => {
   try {
     await ElMessageBox.confirm(`${t('确认删除字典项「')}${row.label}」？`, t("提示"), {type: 'warning'})
     await deleteDictItem(row.id)

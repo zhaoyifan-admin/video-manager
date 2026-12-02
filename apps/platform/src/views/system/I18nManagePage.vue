@@ -179,7 +179,7 @@ const onUpdate = async (
   }
 }
 
-const onDelete = async (row: LanguageItem, done: () => void): Promise<void> => {
+const onDelete = async (row: LanguageItem, index: number, done: () => void): Promise<void> => {
   if (row.builtIn) {
     ElMessage.warning(t('中文与英文为内置语言，不可删除'))
     done()

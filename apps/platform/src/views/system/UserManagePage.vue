@@ -71,9 +71,9 @@ import {reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import type {UploadFile} from 'element-plus'
 import {
-  createUser, deleteUser, exportUsersUrl, getFormOptions, importUsers, listUsers,
+  createUser, deleteUser, exportUsersUrl, getFormOptions, importUsers, listCustomers, listUsers,
   resetUserPassword, updateUser, userImportTemplateUrl,
-  type PasswordPolicy, type SystemUser, type UserPayload,
+  type CustomerItem, type DeptOption, type PasswordPolicy, type SystemUser, type UserPayload,
 } from '@/api'
 
 // 前端权限码 → 后端操作映射由 store 提供；此处只装配 tvue-crud 的 option。
@@ -87,11 +87,12 @@ const permission = crudPermission({
 })
 
 const formOptions = reactive<{
-  departments: Array<{ id: number; name: string }>;
+  departments: DeptOption[];
   posts: Array<{ id: number; name: string }>;
-  roles: Array<{ code: string; name: string }>
+  roles: Array<{ code: string; name: string }>;
+  customers: CustomerItem[]
 }>({
-  departments: [], posts: [], roles: [],
+  departments: [], posts: [], roles: [], customers: [],
 })
 const policy = reactive<PasswordPolicy>({
   minLength: 8, requireComplex: true, historyLimit: 3,
@@ -102,16 +103,26 @@ const templateUrl = userImportTemplateUrl()
 const roleName = (code: string): string =>
     formOptions.roles.find((item) => item.code === code)?.name || code
 
-const option = reactive<Record<string, unknown>>({card: true, border: false, stripe: true, index: true, selection: false, searchMenuSpan: 6, height: 'auto',
+const option = reactive<Record<string, unknown>>({card: true, border: false, stripe: true, index: true, selection: false, searchMenuSpan: 24, height: 'auto',
   column: [
-    {label: t("用户名"), prop: 'username', search: true, addDisplay: false, editDisplay: false, width: 130},
-    {label: t("姓名"), prop: 'displayName', search: true, span: 12},
-    {label: t("部门"), prop: 'deptId', type: 'select', dicData: [], props: {label: 'name', value: 'id'}, search: true, span: 12, hide: true},
-    {label: t("角色"), prop: 'roleCodes', type: 'select', multiple: true, dicData: [], props: {label: 'name', value: 'code'}, span: 24, minWidth: 160},
-    {label: t("手机号"), prop: 'phone', span: 12},
-    {label: t("邮箱"), prop: 'email', span: 12},
-    {label: t("岗位"), prop: 'postIds', type: 'select', multiple: true, dicData: [], props: {label: 'name', value: 'id'}, span: 24, hide: true},
-    {label: t("状态"), prop: 'enabled', type: 'switch', span: 12, value: true},
+    {label: t("用户名"), prop: 'username', search: true, editDisplay: false, width: 130, rules: [{ required: true, message: t('请输入用户名'), trigger: 'blur' }]},
+    {label: t("密码"), prop: 'password', type: 'password', showPassword: true, hide: true, addDisplay: true, editDisplay: false, viewDisplay: false, rules: [
+      { required: true, validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
+        const text = String(value || '')
+        if (!text) return callback(new Error(t('请输入密码')))
+        if (text.length < policy.minLength) return callback(new Error(t(`密码至少 ${policy.minLength} 位`)))
+        if (policy.requireComplex && !(/[A-Za-z]/.test(text) && /\d/.test(text))) return callback(new Error(t('密码需同时包含字母和数字')))
+        callback()
+      }, trigger: 'blur' },
+    ]},
+    {label: t("归属客户"), prop: 'customerId', type: 'select', dicData: [], props: {label: 'name', value: 'id'}, search: true, minWidth: 130, cascader: ['roleCodes'], rules: [{ required: true, message: t('请选择归属客户'), trigger: 'change' }]},
+    {label: t("姓名"), prop: 'displayName', search: true},
+    {label: t("部门"), prop: 'deptId', type: 'tree', dicData: [], props: {label: 'name', value: 'id'}, search: true, hide: true},
+    {label: t("角色"), prop: 'roleCodes', type: 'select', multiple: true, dicUrl: '/api/system/roles/options?customerId={{key}}', props: {label: 'name', value: 'code'}, minWidth: 160},
+    {label: t("手机号"), prop: 'phone'},
+    {label: t("邮箱"), prop: 'email'},
+    {label: t("岗位"), prop: 'postIds', type: 'select', multiple: true, dicData: [], props: {label: 'name', value: 'id'}, hide: true},
+    {label: t("状态"), prop: 'enabled', type: 'switch', value: true},
     {label: t("创建时间"), prop: 'createdAt', type: "date", addDisplay: false, editDisplay: false, width: 160},
   ],
 })
@@ -126,9 +137,18 @@ const loadOptions = async (): Promise<void> => {
   const dept = columns.find((item) => item.prop === 'deptId')
   const roles = columns.find((item) => item.prop === 'roleCodes')
   const posts = columns.find((item) => item.prop === 'postIds')
+  const customer = columns.find((item) => item.prop === 'customerId')
   if (dept) dept.dicData = options.departments
   if (roles) roles.dicData = options.roles
   if (posts) posts.dicData = options.posts
+  if (customer) customer.dicData = formOptions.customers
+  try {
+    const customers = await listCustomers({pageNum: 1, pageSize: 200, status: 1})
+    formOptions.customers = customers.items
+    if (customer) customer.dicData = customers.items
+  } catch {
+    // 无 system:customer:list 权限时降级：客户选项为空，由后端按操作者归属兜底
+  }
 }
 
 const onLoad = async (paged: {
@@ -143,6 +163,7 @@ const onLoad = async (paged: {
     const result = await listUsers({
       page: page.currentPage, pageSize: page.pageSize,
       keyword: queryValue(params, 'keyword', 'username', 'displayName'),
+      customerId: params?.customerId,
       deptId: params?.deptId,
       enabled: params?.enabled,
     })
@@ -247,6 +268,7 @@ const submitImport = async (): Promise<void> => {
 const doExport = (): void => {
   window.location.assign(exportUsersUrl({
     keyword: search.keyword,
+    customerId: search.customerId,
     deptId: search.deptId,
   }))
 }

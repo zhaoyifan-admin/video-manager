@@ -139,7 +139,7 @@ const onLoad = async (paged: { currentPage: number; pageSize: number }, params: 
 
 const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
 
-const onDelete = async (row: NoticeItem, done: () => void): Promise<void> => {
+const onDelete = async (row: NoticeItem, index: number, done: () => void): Promise<void> => {
   try {
     await ElMessageBox.confirm(`${t('确认删除公告「')}${row.title}${t('」？已读记录也会一并删除。')}`, t("提示"), { type: 'warning' })
     await deleteNotice(row.id)

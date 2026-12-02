@@ -11,7 +11,8 @@ import db
 from admin_audit_logs import record
 from audit_logs import add_log, serialize_log
 from auth import (
-    LOWER_ROLES_SQL, can_audit, is_super_admin, manageable_sql, require_login, visible_sql,
+    LOWER_ROLES_SQL, can_audit, is_super_admin, manageable_sql, require_login,
+    video_role_level, visible_sql,
 )
 from responses import ok, fail
 from storage import (
@@ -272,7 +273,7 @@ def list_videos():
         # 审核中心：超管/审核员查看所有用户、所有状态；管理员只看平级及以下用户
         if not can_audit(g.user):
             return fail("需要审核权限", 403)
-        if g.user["role"] == "manager":
+        if video_role_level(g.user) == "manager":
             conditions, args = [f"v.user_id IN (SELECT id FROM users WHERE role IN {LOWER_ROLES_SQL})"], []
         else:
             conditions, args = ["TRUE"], []

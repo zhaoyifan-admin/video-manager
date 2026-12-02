@@ -14,6 +14,7 @@ URL 分区：
 DispatcherMiddleware 挂载到各自路径前缀。新增子系统时在 backend/ 与
 apps/ 下各建一个同名应用，并在此处按同样方式挂载即可。
 """
+import importlib
 import importlib.util
 import os
 import re
@@ -61,6 +62,12 @@ def _audit_route(request):
     if module not in ("auth", "system") and not path.startswith("/api/logs/"):
         return "", ""
     code = f"{module}:{resource or 'api'}"
+    # 中控写操作归属独立审计模块，便于按「系统:功能」检索配置行为。
+    if path.startswith("/api/system/customers/"):
+        if path.rstrip("/").endswith("/permissions"):
+            code = "system:customer:auth"
+        elif "/subsystems" in path:
+            code = "system:subscription"
     if method == "POST":
         action = "create" if resource and not path.rstrip("/").endswith(("publish", "withdraw", "read", "refresh")) else "action"
         tail = parts[-1] if len(parts) > 2 else ""
@@ -161,12 +168,30 @@ def create_platform_app():
 
 
 def load_subsystem_app(code):
-    """按约定加载 backend/<code>/app.py，避免与根入口 app.py 同名冲突。"""
-    path = os.path.join(BACKEND_DIR, code, "app.py")
-    spec = importlib.util.spec_from_file_location(f"{code}_subsystem_app", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.create_app()
+    """按约定加载 backend/<code>/app.py，避免与根入口 app.py 同名冲突。
+
+    video 保留历史加载方式；其余子系统按独立包加载，子模块使用相对导入，
+    避免 routes / responses / auth 等通用名与视频子系统在 sys.modules 中冲突。
+    """
+    if code == "video":
+        path = os.path.join(VIDEO_BACKEND_DIR, "app.py")
+        spec = importlib.util.spec_from_file_location("video_subsystem_app", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.create_app()
+
+    package_name = f"{code}_subsystem"
+    subsystem_dir = os.path.join(BACKEND_DIR, code)
+    if package_name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(
+            package_name,
+            os.path.join(subsystem_dir, "__init__.py"),
+            submodule_search_locations=[subsystem_dir],
+        )
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[package_name] = module
+        spec.loader.exec_module(module)
+    return importlib.import_module(f"{package_name}.app").create_app()
 
 
 def load_video_app():

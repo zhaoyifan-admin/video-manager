@@ -118,7 +118,7 @@ const onUpdate = async (
   }
 }
 
-const onDelete = async (row: ConfigItem, done: () => void): Promise<void> => {
+const onDelete = async (row: ConfigItem, index: number, done: () => void): Promise<void> => {
   try {
     await ElMessageBox.confirm(`${t('确认删除参数「')}${row.key}」？`, t("提示"), {type: 'warning'})
     await deleteConfig(row.id)

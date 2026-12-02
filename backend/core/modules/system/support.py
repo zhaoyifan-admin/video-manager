@@ -166,21 +166,55 @@ def bump_permission_version(conn=None):
     cache.invalidate_prefix("menus:")
 
 
-def ensure_role_codes(conn, codes):
-    """校验角色编码都存在且启用；返回 sys_role 行列表。"""
+def ensure_role_codes(conn, codes, customer_id=None):
+    """校验角色编码都存在且启用；返回 sys_role 行列表。
+
+    共用角色模型：允许平台模板(customer_id=0)与本客户自建角色(customer_id=客户id)；
+    若目标客户在 sys_customer_role 中显式停用了某个模板角色，则该模板不可再分配。
+    传入 customer_id 时杜绝跨客户复用其他客户的自建角色。
+    """
     codes = list(dict.fromkeys(codes or []))
     if not codes:
         return []
     marks = ",".join(["%s"] * len(codes))
-    rows = conn.execute(
-        f"SELECT id, role_code, built_in FROM sys_role WHERE status = 1 AND role_code IN ({marks})",
-        codes,
-    ).fetchall()
-    found = {row["role_code"] for row in rows}
-    missing = [code for code in codes if code not in found]
+    sql = (
+        f"SELECT id, role_code, built_in, customer_id FROM sys_role "
+        f"WHERE status = 1 AND role_code IN ({marks})"
+    )
+    args = list(codes)
+    if customer_id is not None:
+        # 平台模板 0 或本客户自建角色；排除其他客户自建角色。
+        sql += " AND (customer_id = 0 OR customer_id = %s)"
+        args.append(customer_id)
+    rows = conn.execute(sql, args).fetchall()
+
+    # 客户维：对模板角色校验该客户是否启用（sys_customer_role.enabled_flag=1）。
+    if customer_id is not None and customer_id > 0:
+        try:
+            enabled_ids = {
+                int(r["role_id"]) for r in conn.execute(
+                    "SELECT role_id FROM sys_customer_role "
+                    "WHERE customer_id = %s AND enabled_flag = 1",
+                    (customer_id,),
+                ).fetchall()
+            }
+            rows = [r for r in rows
+                    if int(r["customer_id"] or 0) == int(customer_id)
+                    or int(r["id"]) in enabled_ids]
+        except Exception:  # noqa: BLE001 - 旧库无 sys_customer_role 时不额外过滤
+            pass
+
+    # 同编码同时存在客户自建角色与平台模板时，优先绑定客户自建角色。
+    selected = {}
+    for row in rows:
+        code = row["role_code"]
+        exact = customer_id is not None and int(row["customer_id"] or 0) == int(customer_id)
+        if exact or code not in selected:
+            selected[code] = row
+    missing = [code for code in codes if code not in selected]
     if missing:
         raise ValueError(f"角色不存在或已停用：{', '.join(missing)}")
-    return rows
+    return [selected[code] for code in codes]
 
 
 def ensure_dept(conn, dept_id):
@@ -195,9 +229,9 @@ def ensure_dept(conn, dept_id):
     return row
 
 
-def sync_user_roles(conn, user_id, codes):
+def sync_user_roles(conn, user_id, codes, customer_id=None):
     """重建用户-角色关联并同步 users.role 主角色快照。"""
-    roles = ensure_role_codes(conn, codes)
+    roles = ensure_role_codes(conn, codes, customer_id)
     conn.execute("DELETE FROM sys_user_role WHERE user_id = %s", (user_id,))
     for role in roles:
         conn.execute(

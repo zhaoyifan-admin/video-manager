@@ -13,6 +13,7 @@ import db
 from auth import hash_password, require_login
 from responses import fail, ok
 from core.security import can_access_user, can_assign_dept, data_scope, require_perm
+from core.customer_context import customer_id_of, is_platform_admin
 from .support import get_conn
 from .support import  (
     VALID_ROLES, like, page_args, pwd_policy, sync_user_posts, sync_user_roles,
@@ -22,7 +23,7 @@ from .support import  (
 bp = Blueprint("system_users", __name__)
 
 LIST_SQL = (
-    "SELECT u.id, u.username, u.role, u.created_at, "
+    "SELECT u.id, u.customer_id, u.username, u.role, u.created_at, "
     "p.display_name, p.phone, p.email, p.dept_id, p.enabled_flag, "
     "p.pwd_updated_at, p.force_pwd_flag, p.locked_until, p.failed_attempts, "
     "d.dept_name, "
@@ -40,6 +41,7 @@ def _row(item):
     role_codes = [code for code in (item.get("role_codes") or "").split(",") if code]
     return {
         "id": item["id"],
+        "customerId": int(item.get("customer_id") or 0),
         "username": item["username"],
         "displayName": item.get("display_name") or "",
         "phone": item.get("phone") or "",
@@ -57,6 +59,45 @@ def _row(item):
     }
 
 
+def _own_customer_id():
+    """当前账号归属；历史数据缺失时按平台客户处理。"""
+    return customer_id_of(g.user) or 1
+
+
+def _customer_filter(where, args):
+    """列表/导出共用：非平台超管只能看本客户账号。"""
+    raw = request.args.get("customerId")
+    if not is_platform_admin(g.user):
+        if raw not in (None, "") and str(raw) != str(_own_customer_id()):
+            return "无权查看其他客户的账号"
+        where.append("u.customer_id = %s")
+        args.append(_own_customer_id())
+        return None
+    if raw not in (None, ""):
+        if not str(raw).isdigit():
+            return "customerId 必须是正整数"
+        where.append("u.customer_id = %s")
+        args.append(int(raw))
+    return None
+
+
+def _resolve_customer_id(raw, current=None):
+    """归一化账号归属：仅平台超管可跨客户指定；返回 (customer_id, 错误)。"""
+    if raw in (None, ""):
+        return (current if current is not None else _own_customer_id()), None
+    if not str(raw).isdigit() or int(raw) <= 0:
+        return None, "customerId 必须是正整数"
+    customer_id = int(raw)
+    if not is_platform_admin(g.user) and customer_id != _own_customer_id():
+        return None, "无权跨客户分配账号"
+    row = db.query("SELECT status FROM sys_customer WHERE id = %s", (customer_id,), one=True)
+    if not row:
+        return None, "客户不存在"
+    if not row["status"]:
+        return None, "客户已停用"
+    return customer_id, None
+
+
 @bp.get("")
 @require_login
 @require_perm("system:user:list")
@@ -64,6 +105,9 @@ def _row(item):
 def list_users():
     page, size = page_args()
     where, args = ["1 = 1", g.scope_sql], list(g.scope_params)
+    error = _customer_filter(where, args)
+    if error:
+        return fail(error, 403)
     keyword = like(request.args.get("keyword"))
     if keyword:
         where.append("(u.username LIKE %s OR p.display_name LIKE %s)")
@@ -102,6 +146,9 @@ def create_user():
     roles = data.get("roleCodes") or ["user"]
     if not username:
         return fail("用户名不能为空")
+    customer_id, error = _resolve_customer_id(data.get("customerId"))
+    if error:
+        return fail(error, 403 if "无权" in error else 400)
     if not can_assign_dept(g.user, data.get("deptId") or 0):
         return fail("部门不在当前数据范围内", 403)
     if db.query("SELECT id FROM users WHERE username = %s", (username,), one=True):
@@ -112,8 +159,8 @@ def create_user():
     conn = get_conn()
     try:
         conn.execute(
-            "INSERT INTO users (username, password_hash) VALUES (%s, %s)",
-            (username, hash_password(password)),
+            "INSERT INTO users (username, password_hash, customer_id) VALUES (%s, %s, %s)",
+            (username, hash_password(password), customer_id),
         )
         user_id = conn.lastrowid
         conn.execute(
@@ -123,7 +170,7 @@ def create_user():
              str(data.get("email") or ""), int(data.get("deptId") or 0),
              1 if data.get("enabled", True) else 0, 1 if data.get("forcePwd") else 0),
         )
-        sync_user_roles(conn, user_id, roles)
+        sync_user_roles(conn, user_id, roles, customer_id)
         sync_user_posts(conn, user_id, data.get("postIds") or [])
         write_password_history(conn, user_id, password)
         conn.commit()
@@ -138,7 +185,7 @@ def create_user():
     finally:
         conn.close()
     bump_permission_version()
-    return ok({"id": user_id, "username": username})
+    return ok({"id": user_id, "username": username, "customerId": customer_id})
 
 
 @bp.put("/<int:user_id>")
@@ -146,17 +193,22 @@ def create_user():
 @require_perm("system:user:update")
 def update_user(user_id):
     data = request.get_json(silent=True) or {}
-    row = db.query("SELECT id, username, role FROM users WHERE id = %s", (user_id,), one=True)
+    row = db.query("SELECT id, username, role, customer_id FROM users WHERE id = %s", (user_id,), one=True)
     if not row:
         return fail("用户不存在", 404)
     if not can_access_user(g.user, user_id):
         return fail("无权操作该用户", 403)
+    customer_id, error = _resolve_customer_id(data.get("customerId"), row["customer_id"])
+    if error:
+        return fail(error, 403 if "无权" in error else 400)
     if "deptId" in data and not can_assign_dept(g.user, data.get("deptId") or 0):
         return fail("部门不在当前数据范围内", 403)
     if row["role"] == "admin" and data.get("enabled") is False and g.user["id"] == user_id:
         return fail("不能停用当前登录的超管账号")
     conn = get_conn()
     try:
+        if customer_id != row["customer_id"]:
+            conn.execute("UPDATE users SET customer_id = %s WHERE id = %s", (customer_id, user_id))
         conn.execute(
             "INSERT INTO sys_user_profile (user_id, display_name, phone, email, dept_id, enabled_flag, "
             "force_pwd_flag) VALUES (%s, %s, %s, %s, %s, %s, %s) "
@@ -170,7 +222,7 @@ def update_user(user_id):
         if "roleCodes" in data:
             if user_id == g.user["id"] and "admin" not in (data.get("roleCodes") or []):
                 return fail("不能移除自己的超级管理员角色")
-            sync_user_roles(conn, user_id, data["roleCodes"])
+            sync_user_roles(conn, user_id, data["roleCodes"], customer_id)
         if "postIds" in data:
             sync_user_posts(conn, user_id, data["postIds"])
         conn.commit()
@@ -183,7 +235,7 @@ def update_user(user_id):
     finally:
         conn.close()
     bump_permission_version()
-    return ok({"id": user_id})
+    return ok({"id": user_id, "customerId": customer_id})
 
 
 @bp.delete("/<int:user_id>")
@@ -308,6 +360,7 @@ def import_users():
         return ok({"success": 0, "failed": errors})
     conn = get_conn()
     failed = []
+    customer_id = _own_customer_id()
     try:
         for username, display, phone, email, dept_code, role_codes, post_codes, password in prepared:
             if db.query("SELECT id FROM users WHERE username = %s", (username,), one=True):
@@ -333,15 +386,15 @@ def import_users():
                 posts.append(post["id"])
             if failed:
                 continue
-            conn.execute("INSERT INTO users (username, password_hash) VALUES (%s, %s)",
-                         (username, hash_password(password)))
+            conn.execute("INSERT INTO users (username, password_hash, customer_id) VALUES (%s, %s, %s)",
+                         (username, hash_password(password), customer_id))
             user_id = conn.lastrowid
             conn.execute(
                 "INSERT INTO sys_user_profile (user_id, display_name, phone, email, dept_id, "
                 "force_pwd_flag, pwd_updated_at) VALUES (%s, %s, %s, %s, %s, 1, NOW())",
                 (user_id, display, phone, email, dept["id"]),
             )
-            sync_user_roles(conn, user_id, role_codes)
+            sync_user_roles(conn, user_id, role_codes, customer_id)
             if posts:
                 sync_user_posts(conn, user_id, posts)
             write_password_history(conn, user_id, password)
@@ -368,6 +421,9 @@ def export_users():
     """按当前筛选条件导出，不偷跑全表，并叠加数据范围。"""
     from openpyxl import Workbook
     where, args = ["1 = 1", g.scope_sql], list(g.scope_params)
+    error = _customer_filter(where, args)
+    if error:
+        return fail(error, 403)
     keyword = like(request.args.get("keyword"))
     if keyword:
         where.append("(u.username LIKE %s OR p.display_name LIKE %s)")

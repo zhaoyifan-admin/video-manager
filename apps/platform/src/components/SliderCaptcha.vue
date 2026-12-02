@@ -97,6 +97,9 @@ import { captchaCheck, captchaGet } from '@/api'
 import { aesEncrypt } from '@/utils/aes'
 import VbenIcon from './VbenIcon.vue'
 
+// 所属子系统编码：题型由该系统配置决定，本组件只负责滑块交互
+const props = withDefaults(defineProps<{ subsystem?: string }>(), { subsystem: 'console' })
+
 // 底图 310×155、滑块 47×155、滑条高 40（与后端模板一致）
 const imgWidth = 310
 const imgHeight = 155
@@ -146,10 +149,10 @@ const load = async (): Promise<void> => {
   token.value = ''
   secretKey.value = ''
   try {
-    const res = await captchaGet()
+    const res = await captchaGet(props.subsystem)
     if (res.repCode === '0000' && res.repData) {
       backImg.value = res.repData.originalImageBase64
-      blockImg.value = res.repData.jigsawImageBase64
+      blockImg.value = res.repData.jigsawImageBase64 || ''
       token.value = res.repData.token
       secretKey.value = res.repData.secretKey
     } else {
@@ -197,7 +200,7 @@ const onPointerUp = (): void => {
 
 const verify = async (distance: number, pointJson: string): Promise<void> => {
   try {
-    const res = await captchaCheck(token.value, pointJson)
+    const res = await captchaCheck(token.value, pointJson, props.subsystem)
     if (res.repCode === '0000' && res.repData?.captchaVerification) {
       passed.value = true
       showTip(t('验证成功'), true)

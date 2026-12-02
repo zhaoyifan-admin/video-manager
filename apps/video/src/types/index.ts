@@ -66,6 +66,8 @@ export interface UserAccount {
   id: number
   username: string
   role: string
+  /** 后端兼容层推导的有效角色：中控按 video 权限码授权时优先，role 为快照兜底 */
+  effectiveRole?: string
   avatar?: string
   createdAt?: string
   [key: string]: any

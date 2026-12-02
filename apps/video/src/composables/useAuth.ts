@@ -13,6 +13,7 @@ export const patchUser = (patch: Partial<UserAccount>): void => useAuthStore().p
 
 export function useAuth(): {
   user: Ref<UserAccount | null>
+  effectiveRole: Ref<string>
   ensureLoaded: () => Promise<UserAccount | null>
   fetchMe: () => Promise<UserAccount | null>
   setUser: (user: UserAccount | null) => void
@@ -22,6 +23,7 @@ export function useAuth(): {
   const store = useAuthStore()
   return {
     user: toRef(store, 'user'),
+    effectiveRole: toRef(store, 'effectiveRole'),
     ensureLoaded: store.ensureLoaded,
     fetchMe: store.fetchMe,
     setUser: store.setUser,
