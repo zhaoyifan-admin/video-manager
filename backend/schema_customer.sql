@@ -39,9 +39,8 @@ CREATE TABLE IF NOT EXISTS sys_customer_subsystem (
   KEY idx_sub (sub_code)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='客户-子系统订阅：决定该客户可见与可用的子系统';
 
--- 平台运营方默认拥有控制台；视频/物业按 sys_subsystem 登记存在，不预置订阅。
-INSERT IGNORE INTO sys_customer_subsystem (customer_id, sub_code, enabled_flag)
-VALUES (1, 'console', 1);
+-- 主系统（管理控制台）是平台底座，所有客户天然可用，不参与订阅；
+-- 视频/物业等真实子系统按 sys_subsystem 登记，由管理员逐客户授权订阅。
 
 -- ==================== 3. 幂等补列：客户归属 ====================
 -- users.customer_id：存量账号补列后归到平台客户，由管理员再逐个迁移到目标客户。
@@ -162,12 +161,12 @@ DEALLOCATE PREPARE stmt;
 INSERT IGNORE INTO sys_menu
   (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sub_code, sort_no, visible_flag, cache_flag)
 VALUES
-  ('customer-root',        '',              'DIR',    '客户与授权',        '/console/customer',            '', 'user',        '',                             '', 700, 1, 0),
-  ('customer-list',        'customer-root', 'MENU',   '客户管理',          '/console/customer/list',       '', 'office-building', 'system:customer:list',       '', 701, 1, 0),
+  ('customer-root',        '',              'DIR',    '客户与授权',        '/main/customer',            '', 'user',        '',                             '', 700, 1, 0),
+  ('customer-list',        'customer-root', 'MENU',   '客户管理',          '/main/customer/list',       '', 'office-building', 'system:customer:list',       '', 701, 1, 0),
   -- 订阅与跨系统权限都依赖「先选定客户」，已并入客户管理页的行内按钮；
   -- 菜单保留仅为承载权限码（授权树仍可勾选），visible_flag=0 避免出现空壳页。
-  ('customer-subscription','customer-root', 'MENU',   '子系统订阅',        '/console/customer/subscription','', 'app-store',    'system:subscription:list',     '', 702, 0, 0),
-  ('customer-auth',        'customer-root', 'MENU',   '跨系统权限配置',    '/console/customer/auth',       '', 'lock',         'system:customer:auth:view',    '', 703, 0, 0),
+  ('customer-subscription','customer-root', 'MENU',   '子系统订阅',        '/main/customer/subscription','', 'app-store',    'system:subscription:list',     '', 702, 0, 0),
+  ('customer-auth',        'customer-root', 'MENU',   '跨系统权限配置',    '/main/customer/auth',       '', 'lock',         'system:customer:auth:view',    '', 703, 0, 0),
   ('customer-create',      'customer-list', 'BUTTON', '新增客户',          '',                              '', '',           'system:customer:create',       '', 704, 0, 0),
   ('customer-update',      'customer-list', 'BUTTON', '编辑客户',          '',                              '', '',           'system:customer:update',       '', 705, 0, 0),
   ('customer-delete',      'customer-list', 'BUTTON', '删除客户',          '',                              '', '',           'system:customer:delete',       '', 706, 0, 0),

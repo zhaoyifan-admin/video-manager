@@ -169,14 +169,14 @@
       <div class="flex flex-col items-center">
         <SliderCaptcha
           v-if="captchaDialogVisible && captchaType !== 'clickWord'"
-          subsystem="console"
+          subsystem="main"
           ref="captchaRef"
           @success="onCaptchaSuccess"
           @error="onCaptchaFail"
         />
         <PointCaptcha
           v-else-if="captchaDialogVisible"
-          subsystem="console"
+          subsystem="main"
           ref="captchaRef"
           @success="onCaptchaSuccess"
           @error="onCaptchaFail"
@@ -248,7 +248,7 @@ const onCaptchaSuccess = (verification: string): void => {
 
 const loadConfig = async (): Promise<void> => {
   try {
-    const cfg = await getAuthConfig('console')
+    const cfg = await getAuthConfig('main')
     captchaEnabled.value = !!cfg.captchaEnabled
     captchaType.value = cfg.captchaType || 'blockPuzzle'
   } catch {
@@ -259,9 +259,9 @@ configPromise = loadConfig()
 
 // 登录后的落点：平台内部路由走 SPA 导航，子系统路径（如 /video/play/1）走整页跳转。
 // 只接受站内绝对路径，避免 redirect 参数被利用为开放重定向。
-const PLATFORM_ROUTE_PREFIXES = ['/console', '/login', '/403']
+const PLATFORM_ROUTE_PREFIXES = ['/main', '/login', '/403']
 const goAfterLogin = (target: string): void => {
-  const safeTarget = target.startsWith('/') && !target.startsWith('//') ? target : '/console'
+  const safeTarget = target.startsWith('/') && !target.startsWith('//') ? target : '/main'
   const isPlatformRoute = safeTarget === '/'
     || PLATFORM_ROUTE_PREFIXES.some((prefix) => safeTarget === prefix || safeTarget.startsWith(`${prefix}/`))
   if (isPlatformRoute) {
@@ -279,7 +279,7 @@ const doLogin = async (captchaVerification: string): Promise<void> => {
     const user = await login(form.username, form.password, captchaVerification || undefined)
     auth.setUser(user)
     captchaDialogVisible.value = false
-    goAfterLogin(String(route.query.redirect || '/console'))
+    goAfterLogin(String(route.query.redirect || '/main'))
   } catch (err) {
     const message = err.message || t('登录失败')
     if (captchaDialogVisible.value) {

@@ -164,6 +164,13 @@ export const getPropertyDictOptions = (lang?: string): Promise<{ items: DictOpti
     params: { dictCode: '', lang },
   })
 
+// ---------------- 通知中心（平台接口，共享会话） ----------------
+export const getUnreadNoticeCount = (): Promise<{ count: number }> =>
+  call(platformHttp, { url: '/system/notices/unread-count', method: 'GET' })
+
+export const markNoticeRead = (id: number): Promise<{ id: number; read: boolean }> =>
+  call(platformHttp, { url: `/system/notices/${id}/read`, method: 'POST' })
+
 // ---------------- 统一认证（平台接口，共享签名会话） ----------------
 export interface AuthConfig {
   captchaEnabled: boolean

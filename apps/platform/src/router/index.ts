@@ -9,7 +9,7 @@ const router = createRouter({
   routes: staticRoutes,
 })
 
-// 全局兜底；console 内的 404 在动态菜单同步后注册，避免通配路由抢占具体菜单。
+// 全局兜底；main 内的 404 在动态菜单同步后注册，避免通配路由抢占具体菜单。
 router.addRoute(globalFallbackRoute)
 
 router.beforeEach(async (to: RouteLocationNormalized) => {
@@ -18,15 +18,15 @@ router.beforeEach(async (to: RouteLocationNormalized) => {
   const isPublic = to.meta?.public === true
 
   if (to.name === 'login') {
-    return user ? { name: 'console' } : true
+    return user ? { name: 'main' } : true
   }
   if (!user && !isPublic) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
-  if (user && to.path.startsWith('/console')) {
+  if (user && to.path.startsWith('/main')) {
     const firstPass = await syncConsoleRoutes(router, user)
-    // /console 根路径：菜单同步完成后再决定落点，避免解析期 redirect 读到旧值。
-    if (to.name === 'console') {
+    // /main 根路径：菜单同步完成后再决定落点，避免解析期 redirect 读到旧值。
+    if (to.name === 'main') {
       return { path: getDefaultConsolePath(), replace: true }
     }
     // 动态路由在守卫内注入，必须用完整路径重新导航一次才能命中。

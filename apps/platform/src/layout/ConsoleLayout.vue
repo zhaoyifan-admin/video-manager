@@ -250,7 +250,7 @@ const showBreadcrumb = computed(() =>
 )
 
 const navigate = (path: string): void => { void router.push(path) }
-const goHome = (): void => navigate(tabs.homePath || firstMenuPath(menus.value) || '/console')
+const goHome = (): void => navigate(tabs.homePath || firstMenuPath(menus.value) || '/main')
 
 const openExternal = (node: MenuNode | null): boolean => {
   if (!node?.linkUrl) return false

@@ -21,8 +21,8 @@ bp = Blueprint("system_customer_auth", __name__)
 
 AUDIT_PERMISSION = "system:customer:auth:save"
 
-# console 的历史菜单 sub_code 为空串，统一归并为 console。
-SUB_CODE_SQL = "COALESCE(NULLIF(%s, ''), 'console')"
+# 主系统正式标识 main；历史空串菜单归并为它。
+SUB_CODE_SQL = "COALESCE(NULLIF(%s, ''), 'main')"
 
 
 def _customer_role(customer_id, role_id):
@@ -344,6 +344,6 @@ def save_customer_role_scope(customer_id, role_id):
     finally:
         conn.close()
     g.audit_customer_id = customer_id
-    g.audit_sub_code = "console"
+    g.audit_sub_code = "main"
     g.audit_permission_code = AUDIT_PERMISSION
     return ok({"customerId": customer_id, "roleId": role_id, "dataScope": scope, "count": len(dept_ids)})

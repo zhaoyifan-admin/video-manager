@@ -68,7 +68,7 @@ export interface PermissionResponse {
 }
 
 /** 公开配置按子系统读取：题型在子系统管理页的新增/编辑表单里配置。 */
-export const getAuthConfig = (subsystem = 'console'): Promise<AuthConfig> =>
+export const getAuthConfig = (subsystem = 'main'): Promise<AuthConfig> =>
   request<AuthConfig>({
     url: '/auth/config', method: 'GET', params: { subsystem }, _skipAuthRedirect: true,
   })
@@ -82,10 +82,10 @@ export const login = (username: string, password: string, captchaVerification?: 
   })
 
 // ---------------- 行为验证码（滑块 / 文字点选） ----------------
-export const captchaGet = (subsystem = 'console'): Promise<CaptchaResponse> =>
+export const captchaGet = (subsystem = 'main'): Promise<CaptchaResponse> =>
   request<CaptchaResponse>({ url: '/captcha/get', method: 'POST', _raw: true, data: { subsystem } })
 
-export const captchaCheck = (token: string, pointJson: string, subsystem = 'console'): Promise<CaptchaResponse> =>
+export const captchaCheck = (token: string, pointJson: string, subsystem = 'main'): Promise<CaptchaResponse> =>
   request<CaptchaResponse>({
     url: '/captcha/check', method: 'POST', _raw: true,
     data: { token, pointJson, subsystem },
@@ -189,6 +189,7 @@ export interface MenuItem {
   i18n?: Record<string, string>
   path: string
   componentKey: string
+  componentPath?: string
   redirectPath: string
   icon: string
   permission: string
@@ -197,8 +198,31 @@ export interface MenuItem {
   cache: boolean
   sortNo: number
   enabled: boolean
+  subCode: string
   buttons: MenuButton[]
   children: MenuItem[]
+}
+
+/** 组件标识注册表项：菜单「组件标识」下拉的数据源，按系统隔离。 */
+export interface ComponentItem {
+  id: number
+  subCode: string
+  componentKey: string
+  componentPath: string
+  label: string
+  sortNo: number
+  enabled: boolean
+}
+
+export interface ComponentOption {
+  value: string
+  label: string
+  path?: string
+}
+
+export interface SubsystemChoice {
+  code: string
+  name: string
 }
 
 export interface DeptItem {
@@ -377,8 +401,37 @@ export const getRoleDepts = (id: number): Promise<{ items: GrantedDept[] }> =>
 export const assignRoleDepts = (id: number, deptIds: number[]): Promise<void> =>
   request<void>({ url: `/system/roles/${id}/depts`, method: 'PUT', data: { deptIds } })
 
-export const listMenus = (): Promise<{ items: MenuItem[]; componentWhitelist: string[]; menuTypes: string[] }> =>
-  request<{ items: MenuItem[]; componentWhitelist: string[]; menuTypes: string[] }>({ url: '/system/menus/tree', method: 'GET' })
+export const listMenus = (): Promise<{
+  items: MenuItem[]
+  componentWhitelist: string[]
+  componentOptions: Record<string, ComponentOption[]>
+  subsystems: SubsystemChoice[]
+  menuTypes: string[]
+}> => request({
+  url: '/system/menus/tree', method: 'GET',
+})
+
+export const listComponents = (params: Record<string, unknown>): Promise<{
+  items: ComponentItem[]
+  total: number
+  page: number
+  pageSize: number
+  subsystems: SubsystemChoice[]
+}> => request({ url: `/system/components${query(params)}`, method: 'GET' })
+
+export const getComponentOptions = (subCode: string): Promise<{
+  items: ComponentOption[]
+  subCode: string
+}> => request({ url: `/system/components/options${query({ subCode })}`, method: 'GET' })
+
+export const createComponent = (data: Record<string, unknown>): Promise<{ id: number }> =>
+  request<{ id: number }>({ url: '/system/components', method: 'POST', data })
+
+export const updateComponent = (id: number, data: Record<string, unknown>): Promise<{ id: number }> =>
+  request<{ id: number }>({ url: `/system/components/${id}`, method: 'PUT', data })
+
+export const deleteComponent = (id: number): Promise<void> =>
+  request<void>({ url: `/system/components/${id}`, method: 'DELETE' })
 
 export const createMenu = (data: Record<string, unknown>): Promise<{ id: number }> =>
   request<{ id: number }>({ url: '/system/menus', method: 'POST', data })
@@ -549,6 +602,15 @@ export const getDictOptions = (dictCode?: string, lang?: string): Promise<{ item
 export const refreshDictCache = (): Promise<{ refreshed: boolean }> =>
   request<{ refreshed: boolean }>({ url: '/system/dict/refresh', method: 'POST' })
 
+/** 主系统（管理控制台）验证码题型：存 sys_config，不对应 sys_subsystem 记录。 */
+export const getMainCaptchaType = (): Promise<{ captchaType: string }> =>
+  request<{ captchaType: string }>({ url: '/system/configs/captcha-type', method: 'GET' })
+
+export const updateMainCaptchaType = (captchaType: string): Promise<{ captchaType: string }> =>
+  request<{ captchaType: string }>({
+    url: '/system/configs/captcha-type', method: 'PUT', data: { captchaType },
+  })
+
 export const listConfigs = (params: Record<string, unknown>): Promise<PageResult<ConfigItem>> =>
   request<PageResult<ConfigItem>>({ url: `/system/configs${query(params)}`, method: 'GET' })
 
@@ -639,6 +701,21 @@ export const listLoginLogs = (params: Record<string, unknown>): Promise<PageResu
 
 export const listExceptionLogs = (params: Record<string, unknown>): Promise<PageResult<ExceptionLogItem>> =>
   request<PageResult<ExceptionLogItem>>({ url: `/logs/exceptions${query(params)}`, method: 'GET' })
+
+/** 清空日志：mode=all 清可见范围全部，mode=filtered 仅清当前筛选结果。返回删除条数。 */
+export interface LogClearResult { deleted: number }
+export const clearOperationLogs = (params: Record<string, unknown>): Promise<LogClearResult> =>
+  request<LogClearResult>({ url: `/logs/operations${query(params)}`, method: 'DELETE' })
+export const clearLoginLogs = (params: Record<string, unknown>): Promise<LogClearResult> =>
+  request<LogClearResult>({ url: `/logs/logins${query(params)}`, method: 'DELETE' })
+export const clearExceptionLogs = (params: Record<string, unknown>): Promise<LogClearResult> =>
+  request<LogClearResult>({ url: `/logs/exceptions${query(params)}`, method: 'DELETE' })
+
+/** 审计总开关：三类日志统一控制，默认关闭。读取无需额外权限，切换需 system:audit:toggle。 */
+export const getAuditEnabled = (): Promise<{ enabled: boolean }> =>
+  request<{ enabled: boolean }>({ url: '/logs/audit-enabled', method: 'GET' })
+export const setAuditEnabled = (enabled: boolean): Promise<{ enabled: boolean }> =>
+  request<{ enabled: boolean }>({ url: '/logs/audit-enabled', method: 'PUT', data: { enabled } })
 
 // ---------------- 视频运营管理（从子系统搬移） ----------------
 export interface AuditVideoItem {

@@ -98,7 +98,7 @@ import { aesEncrypt } from '@/utils/aes'
 import VbenIcon from './VbenIcon.vue'
 
 // 所属子系统编码：题型由该系统配置决定，本组件只负责滑块交互
-const props = withDefaults(defineProps<{ subsystem?: string }>(), { subsystem: 'console' })
+const props = withDefaults(defineProps<{ subsystem?: string }>(), { subsystem: 'main' })
 
 // 底图 310×155、滑块 47×155、滑条高 40（与后端模板一致）
 const imgWidth = 310

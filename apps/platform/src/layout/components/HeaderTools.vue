@@ -160,7 +160,7 @@ const locale = useLocaleStore()
 const notices = useNoticeStore()
 const user = computed(() => auth.user)
 
-const openNotices = (): void => { void router.push('/console/notices') }
+const openNotices = (): void => { void router.push('/main/notices') }
 const refresh = (): void => { window.location.reload() }
 
 // 主题切换：全局圆形揭示动画由 store 处理，这里只传触发坐标；图标做弹入反馈

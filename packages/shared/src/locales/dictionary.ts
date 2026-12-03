@@ -321,6 +321,16 @@ export const enMessages: Record<string, string> = {
   '查看全部': 'View All',
   '近 7 日新增': 'New in the last 7 days',
   '主系统': 'Main System',
+  '主系统登录验证码': 'Main System Login Captcha',
+  '子系统登录验证码': 'Subsystem Login Captcha',
+  '管理控制台即主系统，不属于子系统，在此独立配置': 'The admin console is the main system, not a subsystem; configure it here',
+  '请选择验证码题型': 'Select captcha type',
+  '保存后立即生效，无需重启后端': 'Applies immediately; no backend restart needed',
+  '主系统验证码题型已保存': 'Main system captcha type saved',
+  '组件标识按系统隔离，管理控制台即主系统，菜单表单只能选本系统已登记的标识': 'Components are isolated per system. The admin console is the main system; menu forms only accept components registered for the selected system.',
+  '在此登记组件路径后，菜单选用该标识即自动生成动态路由，无需再改 dynamic.ts': 'Register a component path here; menus using this key get dynamic routes automatically, with no dynamic.ts edit.',
+  '组件路径': 'Component Path',
+  '请选择组件文件路径': 'Select a component file path',
   '规划中': 'Planned',
   '接入系统': 'Available Systems',
   '视频子系统': 'Video Subsystem',
@@ -1006,7 +1016,7 @@ export const enMessages: Record<string, string> = {
   "放大": "Maximize",
   "定位": "Pin",
   "勾选": "Check",
-  "例如 /console/workbench 或 https://example.com": "e.g. /console/workbench or https://example.com",
+  "例如 /main/workbench 或 https://example.com": "e.g. /main/workbench or https://example.com",
 
   // 物业管理子系统
   "物业管理": "Property Management",
@@ -1079,6 +1089,27 @@ export const enMessages: Record<string, string> = {
   "租户切换无需重复登录": "Switch subsystems without signing in again",
   "统一认证入口 · 子系统独立体验": "Unified sign-in, dedicated subsystem experience",
   "返回主系统登录": "Back to main sign-in",
+
+  // 日志审计清空
+  "清空筛选结果": "Clear filtered",
+  "清空全部": "Clear all",
+  "危险操作": "Dangerous action",
+  "清空": "Clear",
+  "请输入「清空」": "Type \"Clear\" to confirm",
+  "确认清空当前筛选结果？不可恢复。": "Clear the current filtered results? This cannot be undone.",
+  "此操作将清空当前可见范围内的全部操作日志，且不可恢复。请输入「清空」确认。": "This clears all operation logs within your visible scope and cannot be undone. Type \"Clear\" to confirm.",
+  "此操作将清空当前可见范围内的全部登录日志，且不可恢复。请输入「清空」确认。": "This clears all login logs within your visible scope and cannot be undone. Type \"Clear\" to confirm.",
+  "此操作将清空当前可见范围内的全部异常日志，且不可恢复。请输入「清空」确认。": "This clears all exception logs within your visible scope and cannot be undone. Type \"Clear\" to confirm.",
+  "已清空 {count} 条": "Cleared {count} records",
+  "清空失败": "Clear failed",
+  "日志记录": "Activity logging",
+  "已开启": "On",
+  "已关闭": "Off",
+  "关闭后三类日志将停止记录，确认关闭？": "Turning this off stops all three log types. Continue?",
+  "确认关闭": "Turn off",
+  "日志记录已开启": "Logging enabled",
+  "日志记录已关闭": "Logging disabled",
+  "操作失败": "Operation failed",
 }
 
 /** 中文为源语言：key 即中文原文，无需再维护一份中文翻译。 */

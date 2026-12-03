@@ -3,11 +3,13 @@
 设计约束：
 1. 新表尚未建立或数据未迁移时，自动回退到 users.role 单角色语义，保证视频子系统不中断；
 2. 超级管理员权限码用 '*' 表示全量，前端守卫按 wildcard 处理；
-3. 所有查询均参数化，菜单中的 component_key 只是本地组件白名单 key，不执行后端下发路径。
+3. 所有查询均参数化；菜单下发的 componentPath 仅用于前端在构建期已发现的组件中解析，
+   不接受任意路径动态 import，后端也不执行该路径。
 """
 import db
 
 from . import cache, i18n_store
+from .subsystem_code import normalize as _normalize_sub
 
 PLATFORM_CUSTOMER_ID = 1
 
@@ -113,24 +115,42 @@ def load_identity(user):
     return {"roles": roles, "permissions": permissions}
 
 
-def _build_tree(rows):
+def _component_paths():
+    """组件标识 -> 前端 views 相对路径（按系统隔离），供动态路由解析。"""
+    rows = _safe_query(
+        "SELECT sub_code, component_key, component_path FROM sys_menu_component "
+        "WHERE status = 1"
+    )
+    return {
+        (_normalize_sub(row.get("sub_code")), row["component_key"]): row.get("component_path") or ""
+        for row in (rows or [])
+    }
+
+
+def _build_tree(rows, component_paths=None):
     try:
         title_i18n = i18n_store.load_map("menu", [row["id"] for row in rows], "title")
     except Exception:  # 词条表未建立时退化为源文案，不阻塞菜单
         title_i18n = {}
+    component_paths = component_paths or {}
     items = []
     for row in rows:
+        # 历史菜单 component_key 留空时用 menu_code 查登记表，移除前端硬编码别名。
+        lookup_key = (row.get("component_key") or "").strip() or row["menu_code"]
         items.append({
             "id": row["id"],
             "code": row["menu_code"],
-            # 历史 console 菜单 sub_code 为空，归一为 console 与 subPermissions 口径一致。
-            "subCode": row.get("sub_code") or "console",
+            # 历史空串菜单归一为 main，与 subPermissions 口径一致。
+            "subCode": _normalize_sub(row.get("sub_code")),
             "parentId": row["parent_id"] or 0,
             "type": row["menu_type"],
             "title": row["title"],
             "i18n": title_i18n.get(row["id"], {}),
             "path": row["route_path"],
             "componentKey": row["component_key"],
+            "componentPath": component_paths.get(
+                (_normalize_sub(row.get("sub_code")), lookup_key), ""
+            ),
             "icon": row["icon_key"],
             "permission": row["permission_code"],
             "linkUrl": row["link_url"],
@@ -162,15 +182,15 @@ def _disabled_subsystem_menu_codes():
     return {row["menu_code"] for row in rows} if rows is not None else set()
 
 
-def _is_console_menu(row):
-    """中控菜单树的防御过滤：只接纳 /console 路由（空路径目录由子节点决定）。
+def _is_main_menu(row):
+    """主系统菜单树的防御过滤：只接纳 /main 路由（空路径目录由子节点决定）。
 
     不能按 sub_code 一刀切排除 video——视频运营管理入口虽 sub_code='video'，
-    但 route_path 为 /console/video-mgmt，按规范归属主系统控制台。以路由前缀判定
-    可挡住将来误设 visible_flag=1 的 /property、/video 业务菜单串进中控侧栏。
+    但 route_path 为 /main/video-mgmt，按规范归属主系统控制台。以路由前缀判定
+    可挡住将来误设 visible_flag=1 的 /property、/video 业务菜单串进主系统侧栏。
     """
     path = (row.get("route_path") or "").strip()
-    return not path or path.startswith("/console")
+    return not path or path.startswith("/main")
 
 
 def load_menus(user):
@@ -220,8 +240,8 @@ def load_menus(user):
         hidden = _disabled_subsystem_menu_codes()
         visible_rows = [
             row for row in (rows or [])
-            if row["menu_code"] not in hidden and _is_console_menu(row)
+            if row["menu_code"] not in hidden and _is_main_menu(row)
         ]
-        return _build_tree(visible_rows)
+        return _build_tree(visible_rows, _component_paths())
 
     return cache.remember(key, MENU_TTL, loader)

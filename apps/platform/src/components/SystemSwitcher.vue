@@ -100,15 +100,35 @@ import { listActiveSubsystems, type SubsystemItem } from '../api'
 
 const GROUP_ORDER = ['接入系统', '规划中'] as const
 
+/** 主系统是平台底座，不登记在 sys_subsystem 里；切换器内置入口，供子系统返回控制台。 */
+const MAIN_SYSTEM: SubsystemItem = {
+  id: -1,
+  code: 'main',
+  name: '管理控制台',
+  shortName: '控',
+  description: '统一权限、组织、字典与运营管理中台',
+  path: '/main/workbench',
+  icon: 'house',
+  accent: '#e50914',
+  accent2: '#ff6a3d',
+  enabled: true,
+  group: '接入系统',
+  badge: '主系统',
+  sortNo: 0,
+  captchaType: 'clickWord',
+  subscribed: true,
+}
+
 const visible = ref(false)
 const leavingId = ref<number | null>(null)
 const systems = ref<SubsystemItem[]>([])
-const groups = computed(() => GROUP_ORDER.filter((g) => systems.value.some((s) => s.group === g)))
+const cards = computed<SubsystemItem[]>(() => [MAIN_SYSTEM, ...systems.value])
+const groups = computed(() => GROUP_ORDER.filter((g) => cards.value.some((s) => s.group === g)))
 
-const grouped = (g: string): SubsystemItem[] => systems.value.filter((s) => s.group === g)
-const orderOf = (s: SubsystemItem): number => systems.value.indexOf(s)
+const grouped = (g: string): SubsystemItem[] => cards.value.filter((s) => s.group === g)
+const orderOf = (s: SubsystemItem): number => cards.value.indexOf(s)
 
-/** 用跳转地址首段判断当前系统：/console/* 属控制台，/video/* 属视频；外链不算当前。 */
+/** 用跳转地址首段判断当前系统：/main/* 属控制台，/video/* 属视频；外链不算当前。 */
 const pathPrefix = (path: string): string => {
   if (!path || /^https?:\/\//i.test(path)) return ''
   return `/${path.split('/').filter(Boolean)[0] || ''}`

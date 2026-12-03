@@ -4,7 +4,8 @@
 1. 审计失败不能影响主流程：record_* 内部吞掉异常，只记录到应用日志；
 2. 敏感字段（密码 / 令牌 / 密钥）递归脱敏后才落库；
 3. 数据范围只生成参数化 SQL 片段与参数列表，禁止插值请求输入；
-4. 视频公开可见规则仍由 auth.visible_sql 独立保留，本模块不触碰视频子系统。
+4. 视频公开可见规则仍由 auth.visible_sql 独立保留，本模块不触碰视频子系统；
+5. 审计总开关（core.audit_config）关闭时三类日志一律不写，默认关闭。
 """
 import json
 import time
@@ -22,6 +23,15 @@ MASK = "***"
 
 # 多角色取最宽范围：ALL > DEPT_TREE > DEPT/CUSTOM > SELF。
 SCOPE_RANK = {"SELF": 1, "DEPT": 2, "CUSTOM": 2, "DEPT_TREE": 3, "ALL": 4}
+
+
+def _audit_enabled() -> bool:
+    """审计总开关：读取异常一律按「关闭」处理，绝不影响主流程。"""
+    try:
+        from .audit_config import is_enabled
+        return is_enabled()
+    except Exception:  # noqa: BLE001 - 审计开关容错
+        return False
 
 
 def mask_payload(value):
@@ -92,8 +102,10 @@ def record_login(user_id=0, account="", success=True, fail_reason="",
     """登录审计：成功与失败都记，失败且账号不存在时 user_id=0、customer_id=0。
 
     customer_id / sub_code 可由调用方显式传入（登录请求体可能带 subsystem），
-    未传时按用户归属与请求入口自动补齐。
+    未传时按用户归属与请求入口自动补齐。审计总开关关闭时直接返回。
     """
+    if not _audit_enabled():
+        return
     try:
         cid = int(customer_id) if customer_id is not None else _audit_customer_id(user_id=user_id)
         sc = str(sub_code)[:64] if sub_code is not None else _audit_sub_code()
@@ -109,7 +121,9 @@ def record_login(user_id=0, account="", success=True, fail_reason="",
 
 
 def record_operate(module, action, success=True, target=None):
-    """操作审计：由平台 after_request 统一调用，快照自动脱敏。"""
+    """操作审计：由平台 after_request 统一调用，快照自动脱敏。审计关闭时不写。"""
+    if not _audit_enabled():
+        return
     try:
         user = _actor() or {}
         if has_app_context():
@@ -154,7 +168,10 @@ def record_exception(exc):
 
     客户归属优先取业务接口显式写入的 g.audit_customer_id（如跨客户授权请求），
     否则按当前登录用户查询；子系统编码始终按请求入口推导，未登录也记录。
+    审计总开关关闭时直接返回。
     """
+    if not _audit_enabled():
+        return
     try:
         user = _actor() or {}
         path = request.path if has_app_context() else ""

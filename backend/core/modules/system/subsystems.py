@@ -93,8 +93,8 @@ def _payload(data, existing=None):
 def active_subsystems():
     """切换系统卡片：客户按订阅 + 该系统的菜单权限过滤；平台运营方看全部。
 
-    平台客户（id=1）历史上仅订阅 console，若严格按订阅过滤会让现网切换器失效，
-    故由 customer_context.active_subsystem_codes 对其放行全部启用子系统。
+    平台客户（id=1）豁免订阅过滤，由 customer_context.active_subsystem_codes
+    对其放行全部启用子系统（主系统卡片由前端内置，不在此列表）。
     """
     user = current_user()
     codes = customer_context.active_subsystem_codes(user)

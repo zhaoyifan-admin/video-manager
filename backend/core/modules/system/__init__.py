@@ -14,6 +14,7 @@ from .customers import bp as customers_bp
 from .customer_auth import bp as customer_auth_bp
 from .roles import bp as roles_bp
 from .menus import bp as menus_bp
+from .components import bp as components_bp
 from .departments import bp as departments_bp
 from .posts import bp as posts_bp
 from .subsystems import bp as subsystems_bp
@@ -107,6 +108,7 @@ bp.register_blueprint(customers_bp, url_prefix="/customers")
 bp.register_blueprint(customer_auth_bp, url_prefix="/customers")
 bp.register_blueprint(roles_bp, url_prefix="/roles")
 bp.register_blueprint(menus_bp, url_prefix="/menus")
+bp.register_blueprint(components_bp, url_prefix="/components")
 bp.register_blueprint(departments_bp, url_prefix="/departments")
 bp.register_blueprint(posts_bp, url_prefix="/posts")
 bp.register_blueprint(subsystems_bp, url_prefix="/subsystems")

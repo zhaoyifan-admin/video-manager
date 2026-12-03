@@ -1,60 +1,30 @@
 import { localizedMenu, t } from '@/locales'
-import { markRaw, type Component } from 'vue'
+import type { Component } from 'vue'
 import type { RouteRecordRaw, Router } from 'vue-router'
-import WorkbenchPage from '../views/workbench/WorkbenchPage.vue'
-import SystemPlaceholder from '../views/system/SystemPlaceholder.vue'
-import UserManagePage from '../views/system/UserManagePage.vue'
-import RoleManagePage from '../views/system/RoleManagePage.vue'
-import MenuManagePage from '../views/system/MenuManagePage.vue'
-import DeptManagePage from '../views/system/DeptManagePage.vue'
-import PostManagePage from '../views/system/PostManagePage.vue'
-import SubsystemManagePage from '../views/system/SubsystemManagePage.vue'
-import CustomerManagePage from '../views/system/CustomerManagePage.vue'
-import DictManagePage from '../views/system/DictManagePage.vue'
-import ConfigManagePage from '../views/system/ConfigManagePage.vue'
-import NoticeManagePage from '../views/system/NoticeManagePage.vue'
-import NoticeCenterPage from '../views/system/NoticeCenterPage.vue'
-import I18nManagePage from '../views/system/I18nManagePage.vue'
-import OperationLogPage from '../views/system/OperationLogPage.vue'
-import LoginLogPage from '../views/system/LoginLogPage.vue'
-import ExceptionLogPage from '../views/system/ExceptionLogPage.vue'
-import VideoAuditPage from '../views/system/VideoAuditPage.vue'
-import TaxonomyManagePage from '../views/system/TaxonomyManagePage.vue'
-import VideoSiteManagePage from '../views/system/VideoSiteManagePage.vue'
 import NotFound from '../views/error/NotFound.vue'
+import SystemPlaceholder from '../views/system/SystemPlaceholder.vue'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
 import type { CurrentUser, MenuNode } from '@video-manager/shared'
 import { setDefaultConsolePath, resetDefaultConsolePath } from './static'
 
-// 动态路由：由后端 /api/system/menus 返回的菜单树生成，挂载在 console 下。
-const DYNAMIC_PREFIX = 'console-dynamic-'
-const componentMap: Record<string, Component> = {
-  WorkbenchPage: markRaw(WorkbenchPage),
-  SystemPlaceholder: markRaw(SystemPlaceholder),
-  UserManagePage: markRaw(UserManagePage),
-  RoleManagePage: markRaw(RoleManagePage),
-  MenuManagePage: markRaw(MenuManagePage),
-  DeptManagePage: markRaw(DeptManagePage),
-  PostManagePage: markRaw(PostManagePage),
-  SubsystemManagePage: markRaw(SubsystemManagePage),
-  CustomerManagePage: markRaw(CustomerManagePage),
-  // 中控菜单 seed 的 component_key 留空，按 menu_code 兜底注册组件。
-  'customer-list': markRaw(CustomerManagePage),
-  // 订阅与权限配置是客户管理页的行内弹窗，菜单默认隐藏；兜底映射避免误改可见时落骨架页。
-  'customer-subscription': markRaw(CustomerManagePage),
-  'customer-auth': markRaw(CustomerManagePage),
-  DictManagePage: markRaw(DictManagePage),
-  ConfigManagePage: markRaw(ConfigManagePage),
-  NoticeManagePage: markRaw(NoticeManagePage),
-  NoticeCenterPage: markRaw(NoticeCenterPage),
-  I18nManagePage: markRaw(I18nManagePage),
-  OperationLogPage: markRaw(OperationLogPage),
-  LoginLogPage: markRaw(LoginLogPage),
-  ExceptionLogPage: markRaw(ExceptionLogPage),
-  VideoAuditPage: markRaw(VideoAuditPage),
-  TaxonomyManagePage: markRaw(TaxonomyManagePage),
-  VideoSiteManagePage: markRaw(VideoSiteManagePage),
+// 动态路由：由后端 /api/system/menus 返回的菜单树生成，挂载在 main 下。
+const DYNAMIC_PREFIX = 'main-dynamic-'
+
+// 构建期自动发现 views 下的所有页面组件；新增 .vue 文件无需改本文件。
+// 运行期只用后端登记的 componentPath 在已发现的集合内解析，不做任意路径 import。
+type ViewLoader = () => Promise<{ default: Component }>
+const viewModules = import.meta.glob<{ default: Component }>([
+  '/src/views/**/*.vue',
+  '!/src/views/error/*.vue',
+  '!/src/views/system/SystemPlaceholder.vue',
+])
+const placeholderLoader: ViewLoader = () => Promise.resolve({ default: SystemPlaceholder })
+
+const resolveView = (node: MenuNode): ViewLoader => {
+  const path = node.componentPath
+  if (!path) return placeholderLoader
+  return (viewModules[`/src/views/${path}`] as ViewLoader) || placeholderLoader
 }
 
 interface DynamicEntry {
@@ -62,7 +32,7 @@ interface DynamicEntry {
   path: string
   absolutePath: string
   name: string
-  component: Component
+  component: ViewLoader
   meta: {
     title: string
     permission?: string
@@ -81,11 +51,11 @@ export const hasPermission = (user: CurrentUser | null, code?: string): boolean 
   return permissions.includes('*') || permissions.includes(code)
 }
 
-// 中控动态路由的防御过滤：只接纳 /console 路由（空路径由子节点决定）。
-// 与后端 rbac._is_console_menu 同口径——视频运营管理入口虽 subCode=video，
-// 但路径为 /console/video-mgmt，属中控页面；/property、/video 等子系统业务菜单不得注册进中控。
-const isConsoleNode = (node: MenuNode): boolean =>
-  !node.path || node.path.startsWith('/console')
+// 主系统动态路由的防御过滤：只接纳 /main 路由（空路径由子节点决定）。
+// 与后端 rbac._is_main_menu 同口径——视频运营管理入口虽 subCode=video，
+// 但路径为 /main/video-mgmt，属主系统页面；/property、/video 等子系统业务菜单不得注册进主系统。
+const isMainNode = (node: MenuNode): boolean =>
+  !node.path || node.path.startsWith('/main')
 
 // 收集所有带路径的菜单节点：DIR（目录）也要生成路由，否则目录路径会落进 404。
 const collectMenuRoutes = (
@@ -94,14 +64,14 @@ const collectMenuRoutes = (
   output: DynamicEntry[] = [],
 ): DynamicEntry[] => {
   for (const node of nodes || []) {
-    if (!isConsoleNode(node)) continue
+    if (!isMainNode(node)) continue
     if (node.path) {
       output.push({
         node,
-        path: node.path.replace(/^\/console\/?/, '') || 'index',
+        path: node.path.replace(/^\/main\/?/, '') || 'index',
         absolutePath: node.path,
         name: `${DYNAMIC_PREFIX}${node.code}`,
-        component: componentMap[node.componentKey || node.code] || SystemPlaceholder,
+        component: resolveView(node),
         meta: {
           title: localizedMenu(node.title, node.i18n, locale),
           permission: node.permission,
@@ -143,6 +113,7 @@ export const syncConsoleRoutes = async (router: Router, user: CurrentUser | null
   const signature = JSON.stringify({
     id: user?.id,
     routes: visibleRoutes.map((item) => item.name),
+    components: visibleRoutes.map((item) => item.node.componentPath || ''),
     permissions: user?.permissions || [],
   })
   if (signature === routesSignature) return false
@@ -165,7 +136,7 @@ export const syncConsoleRoutes = async (router: Router, user: CurrentUser | null
           meta: item.meta,
           component: item.component,
         }
-    router.addRoute('console', route)
+    router.addRoute('main', route)
     dynamicRouteNames.push(item.name)
   }
 
@@ -176,8 +147,8 @@ export const syncConsoleRoutes = async (router: Router, user: CurrentUser | null
   const landing = workbench || (firstTop ? firstVisibleMenu(firstTop, visibleByCode) : null)
   setDefaultConsolePath(landing?.absolutePath)
 
-  // console 内兜底必须在动态路由之后注册，否则通配路由会抢占具体菜单路径。
-  router.addRoute('console', {
+  // main 内兜底必须在动态路由之后注册，否则通配路由会抢占具体菜单路径。
+  router.addRoute('main', {
     path: ':pathMatch(.*)*',
     name: `${DYNAMIC_PREFIX}fallback`,
     component: NotFound,

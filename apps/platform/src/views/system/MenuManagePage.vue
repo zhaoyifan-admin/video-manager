@@ -143,6 +143,9 @@ const crudRef = ref<{
   clearSelection?: () => void
 }>()
 const componentWhitelist = ref<string[]>([])
+// 按系统分组的组件标识候选；菜单表单的 componentKey 下拉由「归属系统」联动过滤。
+const componentOptionsBySub = ref<Record<string, Array<{ label: string; value: string }>>>({})
+const subsystemOptions = ref<Array<{ label: string; value: string }>>([])
 const pathMap = new Map<number, string>()
 const loading = ref(false)
 const search = reactive<Record<string, unknown>>({})
@@ -195,6 +198,10 @@ const option = reactive<Record<string, unknown>>({
       type: 'icon', iconList, clearable: true, placeholder: t("请选择图标"),
     },
     { label: t("路由路径"), prop: 'path', minWidth: 180, span: 12 },
+    {
+      label: t("归属系统"), prop: 'subCode', width: 120, span: 12, type: 'select', dicData: [],
+      clearable: false,
+    },
     { label: t("组件标识"), prop: 'componentKey', width: 180, span: 12, type: 'select', dicData: [] },
     { label: t("权限码"), prop: 'permission', minWidth: 180, span: 12 },
     {
@@ -227,12 +234,13 @@ const allowedTypes = computed<MenuType[]>(() => {
 })
 
 /** 只改表单字段的 display/rules，不影响表格列（表格列用 hide） */
-const applyFormConfig = (type: MenuType): void => {
+const applyFormConfig = (type: MenuType, subCode = 'main'): void => {
   const setDisplay = (prop: string, display: boolean): void => {
     const col = columnOf(prop)
     if (col) col.display = display
   }
   setDisplay('path', type !== 'BUTTON')
+  setDisplay('subCode', type !== 'BUTTON')
   setDisplay('componentKey', type === 'MENU')
   setDisplay('icon', type !== 'BUTTON')
   setDisplay('visible', type !== 'BUTTON')
@@ -243,7 +251,8 @@ const applyFormConfig = (type: MenuType): void => {
 
   const component = columnOf('componentKey')
   if (component) {
-    component.dicData = componentWhitelist.value.filter(Boolean).map(v => ({ label: v, value: v }))
+    // 严格隔离：只显示当前归属系统下已登记的组件标识。
+    component.dicData = componentOptionsBySub.value[subCode] || []
     component.rules = type === 'MENU'
       ? [{ required: true, message: t("请选择页面组件"), trigger: 'change' }] : []
   }
@@ -256,7 +265,7 @@ const applyFormConfig = (type: MenuType): void => {
 
 const resetFormDefaults = (): void => {
   Object.assign(crudRef.value?.tableForm || {}, {
-    parentId: 0, type: 'DIR', code: '', title: '', path: '', componentKey: '',
+    parentId: 0, type: 'DIR', code: '', title: '', path: '', subCode: 'main', componentKey: '',
     icon: '', permission: '', sortNo: 0, visible: true, cache: false, enabled: true,
     i18n: {}, buttons: [],
   })
@@ -279,7 +288,7 @@ const onBeforeOpen = (callback: () => void, boxType: string): void => {
   form.i18n = { ...((form.i18n as Record<string, string>) || {}) }
   // 存量菜单的 gear/user 等短名映射到 Element Plus；FA / iconfont 显式值补齐为可渲染 class
   form.icon = normalizeIcon(form.icon) || form.icon
-  applyFormConfig((form.type as MenuType) || 'DIR')
+  applyFormConfig((form.type as MenuType) || 'DIR', String(form.subCode || 'main'))
   callback()
 }
 
@@ -293,7 +302,14 @@ const onBeforeClose = (callback: () => void): void => {
 
 const onFormChange = (form: Record<string, unknown>): void => {
   const type = form?.type as MenuType | undefined
-  if (type && ['DIR', 'MENU'].includes(type)) applyFormConfig(type)
+  if (!type || !['DIR', 'MENU'].includes(type)) return
+  const subCode = String(form?.subCode || 'main')
+  // 切换归属系统后，若当前组件标识不属于新系统则清空，避免提交被后端严格隔离校验拒绝。
+  const choices = componentOptionsBySub.value[subCode] || []
+  if (form && form.componentKey && !choices.some(c => c.value === form.componentKey)) {
+    form.componentKey = ''
+  }
+  applyFormConfig(type, subCode)
 }
 
 const onLoad = async (_paged: unknown, params: Record<string, unknown>, done?: () => void): Promise<void> => {
@@ -301,6 +317,14 @@ const onLoad = async (_paged: unknown, params: Record<string, unknown>, done?: (
   try {
     const res = await listMenus()
     componentWhitelist.value = res.componentWhitelist || []
+    componentOptionsBySub.value = Object.fromEntries(
+      Object.entries(res.componentOptions || {}).map(([sub, opts]) => [
+        sub, opts.map(o => ({ label: o.label, value: o.value })),
+      ]),
+    )
+    subsystemOptions.value = (res.subsystems || []).map(s => ({ label: s.name, value: s.code }))
+    const subCol = columnOf('subCode')
+    if (subCol) subCol.dicData = subsystemOptions.value
     pathMap.clear()
     const walk = (nodes: MenuItem[], prefix: string): void => {
       nodes.forEach(n => {
@@ -369,7 +393,8 @@ const openAddChild = (row: MenuItem): void => {
   parentPathText.value = pathMap.get(row.id) || row.title
   Object.assign(crudRef.value?.tableForm || {}, {
     id: undefined, parentId: row.id, type: 'MENU',
-    code: '', title: '', path: '', componentKey: '', icon: '', permission: '',
+    code: '', title: '', path: '', subCode: row.subCode || 'main', componentKey: '',
+    icon: '', permission: '',
     sortNo: 0, visible: true, cache: false, enabled: true, i18n: {}, buttons: [],
   })
   crudRef.value?.rowAdd?.()
@@ -382,6 +407,7 @@ const buildPayload = (row: Record<string, unknown>): Record<string, unknown> => 
   type: row.type,
   parentId: Number(row.parentId) || 0,
   path: String(row.path || '').trim(),
+  subCode: String(row.subCode || 'main'),
   componentKey: row.type === 'MENU' ? String(row.componentKey || '') : '',
   icon: normalizeIcon(row.icon),
   permission: String(row.permission || '').trim(),

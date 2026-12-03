@@ -6,10 +6,9 @@
 3. 子系统 API 守卫 require_subscribed —— 未订阅子系统返回 403。
 
 关键取舍：平台运营方（customer_id=1）豁免订阅约束。开发库历史账号均归该客户，
-且仅订阅 console；若严格按订阅过滤，现网切换器会只剩控制台，故平台方按「全局
-启用的子系统」放行，新客户（customer_id>1）才执行「订阅 + 菜单权限」过滤。
+故平台方按「全局启用的子系统」放行，新客户（customer_id>1）才执行「订阅 + 菜单权限」过滤。
 
-console 的历史菜单 sub_code 为空串，全模块统一归并为 'console'。
+主系统正式标识为 main；空 sub_code 表示未指定，由统一归一层落到它。
 """
 from functools import wraps
 
@@ -17,14 +16,9 @@ from flask import g, jsonify
 
 import db
 from .rbac import load_identity
+from .subsystem_code import MAIN_CODE, normalize as _normalize_sub_code
 
 PLATFORM_CUSTOMER_ID = 1
-CONSOLE_CODE = "console"
-
-
-def _normalize_sub_code(value):
-    """空 sub_code 归并为 console，保持与授权树 / active 接口一致。"""
-    return value or CONSOLE_CODE
 
 
 def customer_id_of(user):
@@ -62,7 +56,7 @@ def is_platform_admin(user):
 
 
 def sub_code_from_request(request):
-    """从挂载前缀或请求路径推导子系统编码；平台自身的 API 归为 console。"""
+    """从挂载前缀或请求路径推导子系统编码；平台自身的 API 归为主系统。"""
     script = (request.environ.get("SCRIPT_NAME") or "").strip("/").split("/")[0]
     if script in ("video", "property"):
         return script
@@ -71,7 +65,7 @@ def sub_code_from_request(request):
         return "video"
     if path.startswith("/property/"):
         return "property"
-    return CONSOLE_CODE
+    return MAIN_CODE
 
 
 def _subscribed_codes(customer_id):
@@ -104,9 +98,9 @@ def _permitted_codes(user, codes):
         return []
     marks = ",".join(["%s"] * len(codes))
     rows = db.query(
-        f"SELECT DISTINCT COALESCE(NULLIF(m.sub_code, ''), 'console') AS sub_code, "
+        f"SELECT DISTINCT COALESCE(NULLIF(m.sub_code, ''), 'main') AS sub_code, "
         "m.permission_code FROM sys_menu m WHERE m.status = 1 AND m.permission_code <> '' "
-        f"AND COALESCE(NULLIF(m.sub_code, ''), 'console') IN ({marks})",
+        f"AND COALESCE(NULLIF(m.sub_code, ''), 'main') IN ({marks})",
         tuple(codes),
     ) or []
     granted = {
@@ -141,7 +135,7 @@ def permissions_for(user, sub_code):
         rows = db.query(
             "SELECT DISTINCT permission_code FROM sys_menu WHERE status = 1 "
             "AND permission_code <> '' "
-            "AND COALESCE(NULLIF(sub_code, ''), 'console') = %s",
+            "AND COALESCE(NULLIF(sub_code, ''), 'main') = %s",
             (code,),
         ) or []
         return [row["permission_code"] for row in rows]
@@ -151,7 +145,7 @@ def permissions_for(user, sub_code):
     rows = db.query(
         "SELECT DISTINCT permission_code FROM sys_menu WHERE status = 1 "
         "AND permission_code <> '' "
-        f"AND COALESCE(NULLIF(sub_code, ''), 'console') = %s "
+        f"AND COALESCE(NULLIF(sub_code, ''), 'main') = %s "
         f"AND permission_code IN ({marks})",
         (code,) + tuple(permissions),
     ) or []
@@ -166,7 +160,7 @@ def sub_permissions(user):
     permissions = load_identity(user)["permissions"]
     if "*" in permissions:
         rows = db.query(
-            "SELECT DISTINCT COALESCE(NULLIF(sub_code, ''), 'console') AS sub_code, "
+            "SELECT DISTINCT COALESCE(NULLIF(sub_code, ''), 'main') AS sub_code, "
             "permission_code FROM sys_menu WHERE status = 1 AND permission_code <> ''"
         ) or []
         for row in rows:
@@ -176,7 +170,7 @@ def sub_permissions(user):
         return result
     marks = ",".join(["%s"] * len(permissions))
     rows = db.query(
-        "SELECT DISTINCT COALESCE(NULLIF(sub_code, ''), 'console') AS sub_code, "
+        "SELECT DISTINCT COALESCE(NULLIF(sub_code, ''), 'main') AS sub_code, "
         "permission_code FROM sys_menu WHERE status = 1 AND permission_code <> '' "
         f"AND permission_code IN ({marks})",
         tuple(permissions),

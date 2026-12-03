@@ -7,7 +7,7 @@
         原路径：{{ redirect }}
       </p>
       <div class="mt-8 flex justify-center gap-3">
-        <el-button @click="router.push('/console')">{{ t("返回控制台") }}</el-button>
+        <el-button @click="router.push('/main')">{{ t("返回控制台") }}</el-button>
         <el-button type="primary" @click="router.push('/login')">{{ t("重新登录") }}</el-button>
       </div>
     </div>

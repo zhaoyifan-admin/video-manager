@@ -515,21 +515,21 @@ CREATE TABLE IF NOT EXISTS sys_menu (
   cache_flag      TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否缓存组件：1 keep-alive',
   sort_no         INT NOT NULL DEFAULT 0 COMMENT '排序号',
   status          TINYINT(1) NOT NULL DEFAULT 1 COMMENT '状态：1 启用 / 0 停用',
-  sub_code        VARCHAR(64) NOT NULL DEFAULT '' COMMENT '所属子系统编码：空表示主系统常驻，对应 sys_subsystem.sub_code',
+  sub_code        VARCHAR(64) NOT NULL DEFAULT 'main' COMMENT '所属系统编码：main=主系统，其余为 sys_subsystem.sub_code',
   created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   KEY idx_parent (parent_id),
   KEY idx_status (status),
   KEY idx_sub_code (sub_code)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='平台菜单表：动态路由 / 外链 / 缓存 / 权限标识 / 所属子系统';
 
--- 存量库升级：菜单关联所属子系统（幂等）；空串表示主系统常驻，不受子系统启停影响。
+-- 存量库升级：菜单关联所属系统（幂等）；main 表示主系统，不受子系统启停影响。
 SET @menu_sub = (
   SELECT COUNT(*) FROM information_schema.columns
   WHERE table_schema = DATABASE() AND table_name = 'sys_menu' AND column_name = 'sub_code'
 );
 SET @menu_sub_ddl = IF(
   @menu_sub = 0,
-  "ALTER TABLE sys_menu ADD COLUMN sub_code VARCHAR(64) NOT NULL DEFAULT '' COMMENT '所属子系统编码：空表示主系统常驻，对应 sys_subsystem.sub_code' AFTER status",
+  "ALTER TABLE sys_menu ADD COLUMN sub_code VARCHAR(64) NOT NULL DEFAULT 'main' COMMENT '所属系统编码：main=主系统，其余为 sys_subsystem.sub_code' AFTER status",
   'SELECT ''sys_menu.sub_code 已存在，跳过补列'' AS msg'
 );
 PREPARE stmt FROM @menu_sub_ddl;
@@ -641,22 +641,22 @@ SELECT u.id, r.id FROM users u JOIN sys_role r ON r.role_code = u.role;
 INSERT IGNORE INTO sys_menu
   (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sort_no, cache_flag)
 VALUES
-  ('workbench', '', 'MENU', '工作台', '/console/workbench', 'WorkbenchPage', 'chart', '', 10, 0),
-  ('system-root', '', 'DIR', '系统管理', '/console/system', '', 'gear', '', 100, 0),
-  ('system-user', 'system-root', 'MENU', '用户管理', '/console/system/user', 'SystemPlaceholder', 'user', 'system:user:list', 110, 0),
-  ('system-role', 'system-root', 'MENU', '角色管理', '/console/system/role', 'SystemPlaceholder', 'shield', 'system:role:list', 120, 0),
-  ('system-menu', 'system-root', 'MENU', '菜单管理', '/console/system/menu', 'SystemPlaceholder', 'bars', 'system:menu:list', 130, 0),
-  ('system-dept', 'system-root', 'MENU', '部门管理', '/console/system/dept', 'SystemPlaceholder', 'sitemap', 'system:dept:list', 140, 0),
-  ('system-post', 'system-root', 'MENU', '岗位管理', '/console/system/post', 'SystemPlaceholder', 'id-card', 'system:post:list', 150, 0),
-  ('system-dict', 'system-root', 'MENU', '字典管理', '/console/system/dict', 'SystemPlaceholder', 'book', 'system:dict:list', 160, 0),
-  ('system-config', 'system-root', 'MENU', '参数配置', '/console/system/config', 'SystemPlaceholder', 'sliders', 'system:config:list', 170, 0),
-  ('system-notice', 'system-root', 'MENU', '通知公告', '/console/system/notice', 'SystemPlaceholder', 'bell', 'system:notice:list', 180, 0),
-  ('log-root', '', 'DIR', '日志审计', '/console/logs', '', 'file-lines', '', 200, 0),
-  ('log-operation', 'log-root', 'MENU', '操作日志', '/console/logs/operation', 'SystemPlaceholder', 'list', 'log:operation:list', 210, 0),
-  ('log-login', 'log-root', 'MENU', '登录日志', '/console/logs/login', 'SystemPlaceholder', 'right-to-bracket', 'log:login:list', 220, 0),
-  ('log-exception', 'log-root', 'MENU', '异常日志', '/console/logs/exception', 'SystemPlaceholder', 'triangle-exclamation', 'log:exception:list', 230, 0),
-  ('file-root', '', 'DIR', '文件管理', '/console/files', '', 'folder-open', '', 300, 0),
-  ('file-manager', 'file-root', 'MENU', '文件库', '/console/files/manager', 'SystemPlaceholder', 'file', 'file:manager:list', 310, 0);
+  ('workbench', '', 'MENU', '工作台', '/main/workbench', 'WorkbenchPage', 'chart', '', 10, 0),
+  ('system-root', '', 'DIR', '系统管理', '/main/system', '', 'gear', '', 100, 0),
+  ('system-user', 'system-root', 'MENU', '用户管理', '/main/system/user', 'SystemPlaceholder', 'user', 'system:user:list', 110, 0),
+  ('system-role', 'system-root', 'MENU', '角色管理', '/main/system/role', 'SystemPlaceholder', 'shield', 'system:role:list', 120, 0),
+  ('system-menu', 'system-root', 'MENU', '菜单管理', '/main/system/menu', 'SystemPlaceholder', 'bars', 'system:menu:list', 130, 0),
+  ('system-dept', 'system-root', 'MENU', '部门管理', '/main/system/dept', 'SystemPlaceholder', 'sitemap', 'system:dept:list', 140, 0),
+  ('system-post', 'system-root', 'MENU', '岗位管理', '/main/system/post', 'SystemPlaceholder', 'id-card', 'system:post:list', 150, 0),
+  ('system-dict', 'system-root', 'MENU', '字典管理', '/main/system/dict', 'SystemPlaceholder', 'book', 'system:dict:list', 160, 0),
+  ('system-config', 'system-root', 'MENU', '参数配置', '/main/system/config', 'SystemPlaceholder', 'sliders', 'system:config:list', 170, 0),
+  ('system-notice', 'system-root', 'MENU', '通知公告', '/main/system/notice', 'SystemPlaceholder', 'bell', 'system:notice:list', 180, 0),
+  ('log-root', '', 'DIR', '日志审计', '/main/logs', '', 'file-lines', '', 200, 0),
+  ('log-operation', 'log-root', 'MENU', '操作日志', '/main/logs/operation', 'SystemPlaceholder', 'list', 'log:operation:list', 210, 0),
+  ('log-login', 'log-root', 'MENU', '登录日志', '/main/logs/login', 'SystemPlaceholder', 'right-to-bracket', 'log:login:list', 220, 0),
+  ('log-exception', 'log-root', 'MENU', '异常日志', '/main/logs/exception', 'SystemPlaceholder', 'triangle-exclamation', 'log:exception:list', 230, 0),
+  ('file-root', '', 'DIR', '文件管理', '/main/files', '', 'folder-open', '', 300, 0),
+  ('file-manager', 'file-root', 'MENU', '文件库', '/main/files/manager', 'SystemPlaceholder', 'file', 'file:manager:list', 310, 0);
 
 UPDATE sys_menu m
 JOIN sys_menu p ON p.menu_code = m.parent_code
@@ -1023,7 +1023,7 @@ UPDATE sys_menu SET component_key = 'NoticeManagePage' WHERE menu_code = 'system
 INSERT IGNORE INTO sys_menu
   (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sort_no, visible_flag, cache_flag)
 VALUES
-  ('notice-center', '', 'MENU', '通知中心', '/console/notices', 'NoticeCenterPage', 'bell', 'system:notice:read', 400, 1, 0);
+  ('notice-center', '', 'MENU', '通知中心', '/main/notices', 'NoticeCenterPage', 'bell', 'system:notice:read', 400, 1, 0);
 
 -- P2 按钮权限码：字典、参数、公告管理；notice:read 是通知中心的读取权限。
 INSERT IGNORE INTO sys_menu
@@ -1143,10 +1143,10 @@ WHERE config_key = 'permission_version';
 INSERT IGNORE INTO sys_menu
   (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sort_no, visible_flag, cache_flag)
 VALUES
-  ('video-mgmt-root', '', 'DIR', '视频管理', '/console/video-mgmt', '', 'video', '', 500, 1, 0),
-  ('video-audit', 'video-mgmt-root', 'MENU', '视频审核', '/console/video-mgmt/audit', 'VideoAuditPage', 'clipboard-check', 'video:audit:list', 510, 1, 0),
-  ('video-taxonomy', 'video-mgmt-root', 'MENU', '分类管理', '/console/video-mgmt/taxonomy', 'TaxonomyManagePage', 'tags', 'video:taxonomy:list', 520, 1, 0),
-  ('video-site', 'video-mgmt-root', 'MENU', '站点管理', '/console/video-mgmt/site', 'VideoSiteManagePage', 'gauge', 'video:admin:view', 530, 1, 0);
+  ('video-mgmt-root', '', 'DIR', '视频管理', '/main/video-mgmt', '', 'video', '', 500, 1, 0),
+  ('video-audit', 'video-mgmt-root', 'MENU', '视频审核', '/main/video-mgmt/audit', 'VideoAuditPage', 'clipboard-check', 'video:audit:list', 510, 1, 0),
+  ('video-taxonomy', 'video-mgmt-root', 'MENU', '分类管理', '/main/video-mgmt/taxonomy', 'TaxonomyManagePage', 'tags', 'video:taxonomy:list', 520, 1, 0),
+  ('video-site', 'video-mgmt-root', 'MENU', '站点管理', '/main/video-mgmt/site', 'VideoSiteManagePage', 'gauge', 'video:admin:view', 530, 1, 0);
 
 UPDATE sys_menu m
 JOIN sys_menu p ON p.menu_code = m.parent_code
@@ -1222,7 +1222,7 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_language WHERE lang_code = 'en-US');
 INSERT IGNORE INTO sys_menu
   (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sort_no, visible_flag, cache_flag)
 VALUES
-  ('system-i18n', 'system-root', 'MENU', '国际化管理', '/console/system/i18n', 'I18nManagePage', 'language', 'system:i18n:list', 185, 1, 0);
+  ('system-i18n', 'system-root', 'MENU', '国际化管理', '/main/system/i18n', 'I18nManagePage', 'language', 'system:i18n:list', 185, 1, 0);
 
 INSERT IGNORE INTO sys_menu
   (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sort_no, visible_flag, cache_flag)
@@ -1242,7 +1242,7 @@ WHERE m.parent_code <> '' AND m.parent_id = 0;
 INSERT IGNORE INTO sys_menu
   (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sort_no, visible_flag, cache_flag)
 VALUES
-  ('system-subsystem', 'system-root', 'MENU', '子系统管理', '/console/system/subsystem', 'SubsystemManagePage', 'gauge', 'system:subsystem:list', 155, 1, 0),
+  ('system-subsystem', 'system-root', 'MENU', '子系统管理', '/main/system/subsystem', 'SubsystemManagePage', 'gauge', 'system:subsystem:list', 155, 1, 0),
   ('system-subsystem-create', 'system-subsystem', 'BUTTON', '新增子系统', '', '', '', 'system:subsystem:create', 156, 0, 0),
   ('system-subsystem-update', 'system-subsystem', 'BUTTON', '编辑子系统', '', '', '', 'system:subsystem:update', 157, 0, 0),
   ('system-subsystem-delete', 'system-subsystem', 'BUTTON', '删除子系统', '', '', '', 'system:subsystem:delete', 158, 0, 0);
@@ -1252,13 +1252,8 @@ JOIN sys_menu p ON p.menu_code = m.parent_code
 SET m.parent_id = p.id
 WHERE m.parent_code <> '' AND m.parent_id = 0;
 
--- 初始登记：仅这些真实接入的系统进入切换器，原前端"规划中"占位不再下发。
-INSERT INTO sys_subsystem
-  (sub_code, sub_name, short_name, description, sub_path, icon_key, accent, accent2, group_name, badge, sort_no, enabled_flag, captcha_type)
-SELECT 'console', '管理控制台', '控', '统一权限、组织、字典与运营管理中台', '/console/workbench',
-       'house', '#e50914', '#ff6a3d', '接入系统', '主系统', 10, 1, 'clickWord'
-WHERE NOT EXISTS (SELECT 1 FROM sys_subsystem WHERE sub_code = 'console');
-
+-- 初始登记：仅真实接入的子系统进入切换器。主系统（管理控制台）是平台底座，
+-- 不在此表登记；其验证码题型存 sys_config.captcha_type，切换器入口由前端内置。
 INSERT INTO sys_subsystem
   (sub_code, sub_name, short_name, description, sub_path, icon_key, accent, accent2, group_name, badge, sort_no, enabled_flag, captcha_type)
 SELECT 'video', '视频子系统', '影', '影片浏览、上传播放与个人中心', '/video/',
@@ -1847,6 +1842,9 @@ JOIN (
 ) seed ON seed.code = m.menu_code
 WHERE m.menu_type = 'BUTTON'
 ON DUPLICATE KEY UPDATE value = VALUES(value);
+
+-- 主系统标识统一为 main：存量库空串菜单幂等迁移（子系统行不受影响）。
+UPDATE sys_menu SET sub_code = 'main' WHERE sub_code = '' OR sub_code IS NULL;
 
 UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
 WHERE config_key IN ('permission_version', 'dict_version');

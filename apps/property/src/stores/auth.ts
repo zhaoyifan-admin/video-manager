@@ -1,27 +1,97 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
-import type { CurrentUser } from '@video-manager/shared'
-import { fetchCurrentUser } from '../api'
+import { computed, ref } from 'vue'
+import type { CurrentUser, MenuNode } from '@video-manager/shared'
+import { fetchCurrentUser, fetchPropertyMenus } from '../api'
+import { toPropertyRoutePath } from '../utils/navigation'
+
+// 物业菜单接口返回的节点字段与 shared MenuNode 对齐，这里补齐缺省字段。
+// path 统一转成应用内路径（剥离 /property 前缀），使菜单高亮、findByPath、面包屑
+// 与 route.path 口径一致；router.push 也不会因 base 叠加而拼出 /property/property/xxx。
+const toMenuNode = (node: {
+  id: number; code: string; parentId: number; type: string; title: string
+  i18n?: Record<string, string>; path: string; icon: string; permission: string
+  sort: number; children?: unknown[]
+}): MenuNode => ({
+  id: node.id,
+  code: node.code,
+  subCode: 'property',
+  parentId: node.parentId,
+  type: node.type === 'DIR' ? 'DIR' : 'MENU',
+  title: node.title,
+  i18n: node.i18n,
+  path: toPropertyRoutePath(node.path),
+  componentKey: node.code,
+  icon: node.icon,
+  permission: node.permission,
+  sort: node.sort,
+  children: (node.children as Array<Parameters<typeof toMenuNode>[0]> || []).map(toMenuNode),
+})
 
 export const useAuthStore = defineStore('property-auth', () => {
   const user = ref<CurrentUser | null>(null)
   const loaded = ref(false)
+  const menus = ref<MenuNode[]>([])
+  const permissions = ref<string[]>([])
+  const isAuthenticated = computed(() => Boolean(user.value))
+
+  let readyPromise: Promise<CurrentUser | null> | null = null
+  let menusPromise: Promise<MenuNode[]> | null = null
 
   const ensureLoaded = async (force = false): Promise<CurrentUser | null> => {
-    if (loaded.value && !force) return user.value
-    try {
-      user.value = await fetchCurrentUser()
-    } catch {
-      user.value = null
+    if (loaded.value && !force && readyPromise) return readyPromise
+    if (!readyPromise || force) {
+      readyPromise = fetchCurrentUser()
+        .then((value) => {
+          user.value = value
+          permissions.value = [...(value?.permissions || [])]
+          return value
+        })
+        .catch(() => null)
+        .finally(() => { loaded.value = true })
     }
-    loaded.value = true
-    return user.value
+    return readyPromise
+  }
+
+  const refreshMe = async (): Promise<CurrentUser | null> => {
+    user.value = null
+    loaded.value = false
+    readyPromise = null
+    return ensureLoaded(true)
+  }
+
+  // 动态路由在物业布局真正需要菜单时调用，同一会话只请求一次；失败不缓存以便重试。
+  const ensureMenusLoaded = (): Promise<MenuNode[]> => {
+    if (!menusPromise) {
+      menusPromise = fetchPropertyMenus()
+        .then((items) => {
+          menus.value = items.map(toMenuNode)
+          return menus.value
+        })
+        .catch(() => {
+          menus.value = []
+          menusPromise = null
+          return menus.value
+        })
+    }
+    return menusPromise
+  }
+
+  const invalidateMenus = (): void => {
+    menusPromise = null
+    menus.value = []
   }
 
   const resetAuth = (): void => {
     user.value = null
     loaded.value = false
+    readyPromise = null
+    menus.value = []
+    permissions.value = []
+    menusPromise = null
   }
 
-  return { user, loaded, ensureLoaded, resetAuth }
+  return {
+    user, loaded, menus, permissions, isAuthenticated,
+    ensureLoaded, refreshMe, ensureMenusLoaded, invalidateMenus, resetAuth,
+  }
 })

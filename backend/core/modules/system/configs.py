@@ -11,6 +11,7 @@ from flask import Blueprint, request
 import db
 from auth import require_login
 from responses import fail, ok
+from core import captcha_config
 from core.security import require_perm
 from ... import cache
 from .support import page_args
@@ -18,7 +19,9 @@ from .support import page_args
 bp = Blueprint("system_configs", __name__)
 
 CONFIG_TTL = 300
-INTERNAL_KEYS = {"permission_version", "dict_version", "config_version"}
+# audit_enabled 是审计总开关，只能通过日志页专用接口 + system:audit:toggle 权限切换，
+# 通用配置页只读（builtIn），防止用 system:config:update 绕过专用权限码。
+INTERNAL_KEYS = {"permission_version", "dict_version", "config_version", "audit_enabled"}
 KEY_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,99}$")
 VALUE_TYPES = ("string", "number", "bool", "json")
 
@@ -103,6 +106,24 @@ def list_configs():
 def config_groups():
     rows = db.query("SELECT DISTINCT config_group FROM sys_config ORDER BY config_group")
     return ok({"items": [row["config_group"] for row in rows]})
+
+
+@bp.get("/configs/captcha-type")
+@require_login
+def get_captcha_type_config():
+    """主系统（管理控制台）验证码题型，存 sys_config，与子系统登记表分开。"""
+    return ok({"captchaType": captcha_config.get_captcha_type(None)})
+
+
+@bp.put("/configs/captcha-type")
+@require_login
+@require_perm("system:config:update")
+def update_captcha_type_config():
+    data = request.get_json(silent=True) or {}
+    value = data.get("captchaType")
+    if value not in captcha_config.VALID_TYPES:
+        return fail("验证码题型只能是文字点选或滑块拼图")
+    return ok({"captchaType": captcha_config.set_main_captcha_type(value)})
 
 
 @bp.get("/configs/values")

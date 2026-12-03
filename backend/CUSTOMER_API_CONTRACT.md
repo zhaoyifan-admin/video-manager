@@ -2,6 +2,8 @@
 
 > 状态：P0 DDL 已在开发库执行；P1 客户管理 / 订阅管理 / 跨系统授权树接口与前端配置台已实现；P2 统一鉴权链（`core/customer_context.py`）、切换器订阅过滤、三端 auth/me 客户字段、物业 API 订阅守卫、users/roles 接口 `customerId` 扩展、三类日志查询的客户/子系统/权限码过滤、登录/异常日志写入侧审计上下文、视频 role→权限码兼容层、物业侧栏接 `sys_menu`（含菜单结构修正脚本）、客户授权台数据范围 tab、`SubsystemItem.subscribed` 类型补全、`MenuNode.subCode` 下发与中控菜单防御过滤已实现。P0～P3 及剩余清单 4 项全部完成。
 > **角色模型重构（2026-12-02）**：由「建客户自动克隆 4 个内置角色」改为「平台模板角色共用引用 + 客户自建角色并存」。新增 `sys_customer_role`（客户启用的角色 + 客户维度 data_scope），`sys_role_menu`/`sys_role_dept` 增加 `customer_id` 维度并纳入主键；授权（菜单/数据范围）按客户隔离，模板角色全局定义不被客户配置污染。配套前滚 `backend/schema_customer_role.sql` / 回滚 `backend/rollback_customer_role.sql`（均已验证双向幂等）。
+> **主系统模型修正（2026-12-03）**：`sys_subsystem` 现在只登记真实子系统（video / property），`console` 占位记录与其订阅行已删除（迁移 `schema_remove_console_subsystem.sql`）。主系统验证码题型改存 `sys_config.captcha_type`（`GET/PUT /api/system/configs/captcha-type`），切换器主系统卡片由前端内置。本文下文出现的「平台客户仅订阅 console」为历史状态描述，实现上平台客户已豁免订阅约束。
+> **主系统标识统一为 `main`（2026-12-03）**：单一真源为 `core/subsystem_code.py`。主系统在 `sys_menu` / `sys_menu_component` 的 `sub_code`、API 的 `subCode`/`subsystem` 参数、审计上下文与权限切片分组键中一律为 `main`；空参数表示调用方未指定，由 `normalize()` 归一到主系统。**后端已移除全部 `console` 别名兼容分支**（白名单、归一、日志过滤、挂载防御均只认 `main`）；迁移 `schema_main_subsystem_code.sql`（回滚 `rollback_main_subsystem_code.sql`）已执行：72 条菜单、18 个组件由空串改为 `main`，表默认值同步更新。**下文出现的 `console` 字面量均为历史描述，实现中已不存在。**
 > 决策：角色按客户隔离（共用模型下授权按客户+角色隔离）；保持单一 Flask 入口 + 路径前缀挂载（不独立部署）；视频纳入统一 RBAC 并保留 `users.role` 兼容层。配套 DDL 见 `backend/schema_customer.sql`，物业菜单修见 `backend/schema_property_menu.sql`。
 > 全库统一响应：`ok(data)` → `{code:0, data, msg:''}`；`fail(msg, status)` → `{code:1, data:null, msg}`。分页统一 `pageNum/pageSize`，返回 `{items,total,pageNum,pageSize}`。
 
@@ -61,7 +63,7 @@
 
 ## 五、日志查询扩展（`core/modules/log/__init__.py`）
 
-> **已实现（2026-12-02）**：实际路由沿用复数形式 `/api/logs/operations|logins|exceptions`，返回项同步增加 `customerId` / `subCode`（操作日志另有 `permissionCode`）；`subCode=console` 兼容历史空字符串。
+> **已实现（2026-12-02）**：实际路由沿用复数形式 `/api/logs/operations|logins|exceptions`，返回项同步增加 `customerId` / `subCode`（操作日志另有 `permissionCode`）；主系统日志 `subCode=main`，历史 console/mainsystem/空串已在 `schema_main_code.sql` 一次性归一。
 
 | 接口 | 新增查询参数 | 约束 |
 |---|---|---|
@@ -69,14 +71,45 @@
 | `GET /api/logs/logins` | `customerId`, `subCode` | 同上 |
 | `GET /api/logs/exceptions` | `customerId`, `subCode` | 同上 |
 
+### 日志清空（2026-12-03 新增）
+
+> 三个日志页提供受控清空：`DELETE /api/logs/operations|logins|exceptions?mode=all|filtered`。
+> `mode=filtered` 叠加当前搜索条件（与 GET 同参数），`mode=all` 清空可见范围内全部。
+> 权限码 `log:*:clear`（BUTTON 行，迁移 `schema_log_clear.sql`），默认仅超管拥有。
+> 删除范围受 `@data_scope` + 客户隔离双重约束；查询与清空共用 `_build_where()` 保证口径一致。
+> 清空后由 `after_request` 自动在 `sys_operate_log` 留一条 `logs:* / delete` 审计（含 clear 权限码）；
+> 即「清空操作日志」后仍会剩下这一条留痕。前端二次确认：全部清空需输入「清空」。
+
+| 接口 | 方法 | 权限码 | 返回 |
+|---|---|---|---|
+| `/api/logs/operations` | DELETE | `log:operation:clear` | `{deleted:number}` |
+| `/api/logs/logins` | DELETE | `log:login:clear` | `{deleted:number}` |
+| `/api/logs/exceptions` | DELETE | `log:exception:clear` | `{deleted:number}` |
+
+### 审计总开关（2026-12-03 新增）
+
+> 全局一个总开关，控制操作 / 登录 / 异常三类日志是否写入；默认 `0`（关闭），即系统默认不记录任何日志。
+> 存 `sys_config.audit_enabled`（`core/audit_config.py`，版本号 + 缓存失效，切换无需重启；
+> 缺表/缺行/异常一律降级为关闭）。三个 `record_*` 入口统一检查开关，关闭时一律不写。
+> `audit_enabled` 已加入 `configs.py:INTERNAL_KEYS`，通用配置页只读，防止用 `system:config:update` 绕过专用权限码。
+
+| 接口 | 方法 | 权限码 | 返回 |
+|---|---|---|---|
+| `/api/logs/audit-enabled` | GET | 仅需登录 | `{enabled:boolean}` |
+| `/api/logs/audit-enabled` | PUT | `system:audit:toggle` | `{enabled:boolean}`（enabled 兼容 JSON body / query / form 三种传参；`get_json(force=True)` 兜底漏带 Content-Type 的调用） |
+
+> 迁移 `schema_audit_switch.sql` / `rollback_audit_switch.sql`。权限按钮挂在「参数配置」菜单下，
+> 超管 `'*'` 通配自动拥有。语义边界：开启请求自身被 `after_request` 审计（+1），关闭请求自身不被审计，
+> 符合「关闭不记录」字面语义。前端三个日志页共享同一开关（`stores/audit.ts` + `composables/useAuditToggle.ts`）。
+
 ## 六、内部函数（非 HTTP，供各子系统复用）
 
 | 位置 | 函数签名 | 职责 |
 |---|---|---|
 | `core/customer_context.py`（新建，**已实现**） | `resolve_context(user, request)` → `{customer_id, sub_code, permission_code}` | 由登录用户与请求路径前缀推导审计上下文，写入 `g.audit_*`（不覆盖已显式设置的值）；未登录返回 0/空 |
 | `core/customer_context.py` | `require_subscribed(sub_code)` / `has_subscription(user, sub_code)` | 校验订阅，失败 403；平台客户 id=1 恒放行。物业 `app.py:before_request` 已对 `/api/*`（除 `/api/auth/*`）调用 `has_subscription` |
-| `core/customer_context.py` | `permissions_for(user, sub_code)` / `sub_permissions(user)` | 从 `load_identity()` 结果按 `sys_menu.sub_code` 分组，生成 `subPermissions`；空 sub_code 归并为 console |
-| `core/customer_context.py` | `active_subsystem_codes(user, customer_id=None)` | 切换器数据源：平台客户返回全部启用子系统（避免现网仅剩 console）；新客户按订阅 + 该 sub_code 菜单权限过滤 |
+| `core/customer_context.py` | `permissions_for(user, sub_code)` / `sub_permissions(user)` | 从 `load_identity()` 结果按 `sys_menu.sub_code` 分组，生成 `subPermissions`；空 sub_code 归并为 main |
+| `core/customer_context.py` | `active_subsystem_codes(user, customer_id=None)` | 切换器数据源：平台客户返回全部启用子系统；新客户按订阅 + 该 sub_code 菜单权限过滤 |
 
 **P2 关键取舍（已实现，2026-12-02）**：开发库平台客户（id=1）历史上仅订阅 console。若切换器严格按订阅过滤，现网会只剩控制台。因此 `active_subsystem_codes` 与 `has_subscription` 对平台客户 **豁免订阅约束**（返回全部全局启用子系统）；新建客户（customer_id>1）才执行「订阅启用未过期 + 全局启用 + 该 sub_code 至少一条菜单权限」过滤。物业身份接口 `/api/auth/*` 不参与订阅守卫，保证未订阅客户仍能取到登录态与权限后由前端引导。视频子系统为历史特例，不接入订阅守卫，维持公开可见规则。
 | `core/audit.py` | `record_operate()` / `record_login()` / `record_exception()` 扩展（**均已实现**） | 三类日志写入 `customer_id`/`sub_code`（操作日志另有 `permission_code`）；`g.audit_*` 优先，登录按 user_id 查归属，异常未登录记 0/0；登录/异常即使未登录也按请求路径记录入口，物业登录请求体带 `subsystem: property` |
@@ -90,7 +123,7 @@
 | platform | `src/views/system/CustomerManagePage.vue`（新建） | 客户列表 + 订阅勾选 + 按子系统切片的授权树（三栏钻取、常驻上下文条、审计预览）**已实现**；权限配置弹窗 `el-tabs` 增「数据权限」tab（**已实现**）：角色信息 + 5 权限类型按钮 + CUSTOM 部门多选，标题优先后端词条；数据范围属角色整体、不随子系统切片切换，切换角色时重新读取；底部一次保存 `saveCustomerPermissions` + `updateRole(dataScope)` + `assignRoleDepts`，CUSTOM 无部门时拦截 |
 | platform | `src/api.ts` | 客户 / 订阅 / 授权树 / 审计预览接口**已实现**；`SubsystemItem.subscribed` **已实现**（后端 `_subsystem` 按当前客户订阅状态返回，平台方恒 true）；三类日志项补 `customerId`/`subCode`/`permissionCode` **已实现** |
 | platform | `src/views/system/OperationLogPage.vue` / `LoginLogPage.vue` / `ExceptionLogPage.vue` | 增加客户 / 子系统 / 权限码搜索与展示列，参数直传后端 **已实现** |
-| platform | `src/router/dynamic.ts` + `componentMap` | 客户页组件白名单**已注册**；空 `component_key` 时按 `menu_code` 兜底查找；`MenuNode.subCode` **已实现**：后端 `load_menus` 下发 `subCode`（历史空值归一 console）并按 `/console` 路由前缀防御过滤（保留视频管理入口、挡住误设可见的其他子系统业务菜单），前端 `dynamic.ts` 同口径二次过滤 |
+| platform | `src/router/dynamic.ts` + `componentMap` | 客户页组件白名单**已注册**；空 `component_key` 时按 `menu_code` 兜底查找；`MenuNode.subCode` **已实现**：后端 `load_menus` 下发 `subCode`（历史空值归一 main）并按 `/main` 路由前缀防御过滤（保留视频管理入口、挡住误设可见的其他子系统业务菜单），前端 `dynamic.ts` 同口径二次过滤 |
 | platform / property / video | `packages/shared/src/index.ts` `CurrentUser` | 增加 `customerId?`、`subPermissions?`，三端 auth/me 后端已下发（视频 `UserAccount` 有索引签名，自动兼容） |
 | platform | `src/components/SystemSwitcher.vue` | 无需改动：后端 `/active` 已按订阅过滤，前端继续消费同一接口即自动生效 |
 | property | `src/layout/PropertyLayout.vue` + `src/api.ts` | **已实现**：侧栏消费 `/property/api/system/menus`（后端按 `subCode=property` + 用户权限过滤），图标/路径/顺序/i18n 取自 `sys_menu`，硬编码定义仅作接口不可用时的降级 |

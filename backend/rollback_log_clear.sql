@@ -1,0 +1,12 @@
+-- 回滚 schema_log_clear.sql：删除三个清空权限按钮及其授权关联，递增权限版本号。
+-- 幂等，可重复执行。执行：mysql -u<user> -p<db> < backend/rollback_log_clear.sql
+
+DELETE rm FROM sys_role_menu rm
+JOIN sys_menu m ON m.id = rm.menu_id
+WHERE m.menu_code IN ('log-operation-clear', 'log-login-clear', 'log-exception-clear');
+
+DELETE FROM sys_menu
+WHERE menu_code IN ('log-operation-clear', 'log-login-clear', 'log-exception-clear');
+
+UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
+WHERE config_key = 'permission_version';

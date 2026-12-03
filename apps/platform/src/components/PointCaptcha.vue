@@ -67,7 +67,7 @@ import { aesEncrypt } from '@/utils/aes'
 import VbenIcon from './VbenIcon.vue'
 
 // 所属子系统编码：题型由该系统配置决定，本组件只负责点选交互
-const props = withDefaults(defineProps<{ subsystem?: string }>(), { subsystem: 'console' })
+const props = withDefaults(defineProps<{ subsystem?: string }>(), { subsystem: 'main' })
 
 // 与 aj-captcha 点选题型一致：310x155 底图、按序点击 3 个字
 const imgWidth = 310

@@ -224,7 +224,7 @@ def load_static_subsystem_app(code):
 
 
 def subsystem_mounts():
-    """按 sys_subsystem 登记自动挂载内部子系统；外链与平台 /console 不在此处理。"""
+    """按 sys_subsystem 登记自动挂载内部子系统；外链与平台 /main 不在此处理。"""
     mounts = {}
     if os.path.isfile(os.path.join(VIDEO_BACKEND_DIR, "app.py")):
         mounts["/video"] = load_video_app()
@@ -235,12 +235,13 @@ def subsystem_mounts():
     for row in rows:
         code = str(row.get("sub_code") or "").strip()
         sub_path = str(row.get("sub_path") or "").strip()
-        if code == "console" or not re.fullmatch(r"[A-Za-z0-9_-]+", code):
+        # 主系统不是子系统；防御性跳过误登记记录。
+        if code == "main" or not re.fullmatch(r"[A-Za-z0-9_-]+", code):
             continue
         if not sub_path.startswith("/") or sub_path.startswith("//"):
             continue
         prefix = f"/{sub_path.split('/')[1]}"
-        if prefix in mounts or prefix in ("/api", "/console"):
+        if prefix in mounts or prefix in ("/api", "/main"):
             continue
         try:
             if os.path.isfile(os.path.join(BACKEND_DIR, code, "app.py")):

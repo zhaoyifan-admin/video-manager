@@ -409,7 +409,7 @@ def assign_subscriptions(customer_id):
 def _active_subsystem_codes(user, customer_id):
     """有效子系统：客户订阅启用且未过期 + 全局启用 + 用户在该系统下有菜单权限。
 
-    console 的历史菜单 sub_code 为空串，按 console 归并；超管（权限码 '*'）只受
+    主系统正式标识为 main，历史空串菜单归并为它；超管（权限码 '*'）只受
     订阅与全局启用约束。后续 /api/system/subsystems/active 可委托本函数。
     """
     customer = db.query(
@@ -432,9 +432,9 @@ def _active_subsystem_codes(user, customer_id):
         return codes
     marks = ",".join(["%s"] * len(codes))
     menu_rows = db.query(
-        f"SELECT DISTINCT COALESCE(NULLIF(m.sub_code, ''), 'console') AS sub_code, "
+        f"SELECT DISTINCT COALESCE(NULLIF(m.sub_code, ''), 'main') AS sub_code, "
         f"m.permission_code FROM sys_menu m WHERE m.status = 1 AND m.permission_code <> '' "
-        f"AND COALESCE(NULLIF(m.sub_code, ''), 'console') IN ({marks})",
+        f"AND COALESCE(NULLIF(m.sub_code, ''), 'main') IN ({marks})",
         tuple(codes),
     ) or []
     granted = {row["sub_code"] for row in menu_rows if row["permission_code"] in permissions}

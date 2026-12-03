@@ -27,7 +27,7 @@ export type MenuI18n = Record<string, string>
 export interface MenuNode {
   id: number
   code: string
-  /** 所属子系统编码；历史 console 菜单空值由后端归一为 'console'。 */
+  /** 所属系统编码；主系统为 'main'，其余为真实子系统编码。 */
   subCode?: string
   parentId: number
   type: 'DIR' | 'MENU'
@@ -35,6 +35,8 @@ export interface MenuNode {
   i18n?: MenuI18n
   path: string
   componentKey?: string
+  /** 组件标识登记的前端 views 相对路径，动态路由按此解析 */
+  componentPath?: string
   icon?: string
   permission?: string
   linkUrl?: string

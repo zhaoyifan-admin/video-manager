@@ -15,7 +15,7 @@ bp = Blueprint("captcha", __name__, url_prefix="/api/captcha")
 
 
 def _request_type(data: dict) -> str:
-    """题型优先级：显式 captchaType > 子系统配置（缺省 console）。"""
+    """题型优先级：显式 captchaType > 子系统配置（缺省 main）。"""
     explicit = data.get("captchaType")
     if explicit:
         return captcha_core.normalize_type(explicit)

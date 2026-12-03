@@ -12,7 +12,7 @@
             <el-button v-for="sys in heroSystems" :key="sys.code" type="primary" @click="openSubsystem(sys)">
               <el-icon><AppIcon :name="sys.icon" :size="15" /></el-icon><span>{{ t(sys.name) }}</span>
             </el-button>
-            <el-button @click="go('/console/notices')">
+            <el-button @click="go('/main/notices')">
               <el-icon><Bell /></el-icon><span>{{ t("查看通知") }}</span></el-button>
           </div>
         </div>
@@ -158,10 +158,10 @@
       <section class="wb-panel">
         <div class="wb-panel-head">
           <div><h2>{{ t("通知公告") }}</h2><span class="wb-panel-desc">{{ t("最新 5 条，点击查看全部") }}</span></div>
-          <el-button link type="primary" @click="go('/console/notices')">{{ t("查看全部") }}<el-icon><ArrowRight /></el-icon></el-button>
+          <el-button link type="primary" @click="go('/main/notices')">{{ t("查看全部") }}<el-icon><ArrowRight /></el-icon></el-button>
         </div>
         <div v-if="!notices.length" class="wb-empty-inline">{{ t("暂无通知公告") }}</div>
-        <button v-for="n in notices" :key="n.id" class="wb-notice" @click="go('/console/notices')">
+        <button v-for="n in notices" :key="n.id" class="wb-notice" @click="go('/main/notices')">
           <span class="wb-notice-tag" :class="{ announcement: n.noticeType === 'ANNOUNCEMENT' }">
             {{ n.noticeType === 'ANNOUNCEMENT' ? t('公告') : t('通知') }}
           </span>
@@ -174,7 +174,7 @@
       <section v-if="hasVideo" class="wb-panel">
         <div class="wb-panel-head"><div><h2>{{ t("热门影片") }}</h2><span class="wb-panel-desc">{{ t("按播放与收藏综合排序") }}</span></div></div>
         <div v-if="!overview?.hot.length" class="wb-empty-inline">{{ t("暂无影片数据") }}</div>
-        <button v-for="(v, i) in overview?.hot || []" :key="v.id" class="wb-hot" @click="go('/console/video-mgmt/site')">
+        <button v-for="(v, i) in overview?.hot || []" :key="v.id" class="wb-hot" @click="go('/main/video-mgmt/site')">
           <span class="wb-hot-rank" :class="{ top: i < 3 }">{{ i + 1 }}</span>
           <span class="wb-hot-title" :title="v.title">{{ v.title }}</span>
           <span class="wb-hot-meta">{{ v.viewCount }} 播放 · {{ v.favoriteCount }} 收藏</span>
@@ -329,9 +329,9 @@ const onShortcutLeave = (e: MouseEvent): void => {
 }
 
 const todos = computed(() => [
-  { label: t("待审核影片"), count: pendingAudit.value, path: '/console/video-mgmt/audit', color: 'var(--el-color-warning)', video: true },
-  { label: t("未读通知"), count: can('system:notice:read') ? unread.value : null, path: '/console/notices', color: '#f56c6c', video: false },
-  { label: t("存储异常文件"), count: missingFiles.value, path: '/console/video-mgmt/site', color: 'var(--el-color-danger)', video: true },
+  { label: t("待审核影片"), count: pendingAudit.value, path: '/main/video-mgmt/audit', color: 'var(--el-color-warning)', video: true },
+  { label: t("未读通知"), count: can('system:notice:read') ? unread.value : null, path: '/main/notices', color: '#f56c6c', video: false },
+  { label: t("存储异常文件"), count: missingFiles.value, path: '/main/video-mgmt/site', color: 'var(--el-color-danger)', video: true },
 ].filter((item) => !item.video || hasVideo.value))
 
 const viewMax = computed(() => Math.max(1, ...(overview.value?.viewTrend.map((p) => p.views) || [0])))

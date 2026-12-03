@@ -384,7 +384,7 @@ const option = reactive<Record<string, unknown>>({
   card: true,
   border: false,
   stripe: true,
-  menuWidth: 240,
+  menuWidth: 320,
   index: true,
   searchSpan: 6,
   column: [

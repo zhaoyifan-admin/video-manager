@@ -13,6 +13,7 @@ from flask import request
 import db
 from auth import hash_password, verify_password
 from ... import cache
+from ...subsystem_code import MAIN_CODE as MAIN_SUBSYSTEM_CODE, normalize as normalize_sub_code
 
 
 class TxConnection:
@@ -56,6 +57,20 @@ class TxConnection:
 def get_conn():
     """取得 P1 事务连接（原生 PyMySQL 连接 + cursor 语义包装）。"""
     return TxConnection(db.get_conn())
+
+
+# 主系统标识统一为 main（见 core.subsystem_code 单一真源）。
+# 空值表示调用方未指定，读取时归一到 main；不存在其他别名。
+
+
+def system_options():
+    """归属系统下拉数据源：主系统 + 真实子系统。"""
+    rows = db.query(
+        "SELECT sub_code, sub_name FROM sys_subsystem ORDER BY sort_no, id"
+    ) or []
+    return [{"code": MAIN_SUBSYSTEM_CODE, "name": "主系统"}] + [
+        {"code": row["sub_code"], "name": row["sub_name"]} for row in rows
+    ]
 
 
 # 主角色优先级：与 auth.py 的 ROLE_LEVELS 保持一致，写多角色时同步 users.role 快照。

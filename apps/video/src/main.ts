@@ -42,7 +42,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/detail/:id', name: 'detail', component: DetailPage }, // 影片详情页
   { path: '/play/:id', name: 'play', component: PlayerPage }, // 独立播放页
   { path: '/my-submissions', name: 'mySubmissions', component: MySubmissionsPage }, // 审核结果页（日常必需）
-  // 审核中心 / 站点管理 / 分类管理已搬移至主系统控制台（/console/video-mgmt/*）。
+  // 审核中心 / 站点管理 / 分类管理已搬移至主系统控制台（/main/video-mgmt/*）。
 ]
 
 const router = createRouter({

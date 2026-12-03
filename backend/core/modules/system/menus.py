@@ -1,6 +1,7 @@
 """菜单管理：树形 CRUD。
 
-component_key 必须落在前端组件白名单内，禁止下发任意路径，避免后端被篡改后注入路由。
+component_key 必须落在「组件标识注册表」中，且必须与菜单所属系统（sub_code）一致，
+禁止下发任意路径，避免后端被篡改后注入路由，也防止跨系统引用组件。
 """
 from flask import Blueprint, request
 
@@ -9,20 +10,22 @@ from auth import require_login
 from responses import fail, ok
 from core.security import require_perm
 from core import i18n_store
-from .support import get_conn
-from .support import  bump_permission_version
+from .support import (
+    MAIN_SUBSYSTEM_CODE, bump_permission_version, get_conn, normalize_sub_code, system_options,
+)
 
 bp = Blueprint("system_menus", __name__)
 
-# 与 apps/platform/src/router/dynamic.ts 的 componentMap 保持一致。
-COMPONENT_WHITELIST = {
-    "", "WorkbenchPage", "SystemPlaceholder", "UserManagePage", "RoleManagePage", "MenuManagePage",
-    "DeptManagePage", "PostManagePage", "SubsystemManagePage", "DictManagePage", "ConfigManagePage",
-    "NoticeManagePage", "NoticeCenterPage", "I18nManagePage",
-    "OperationLogPage", "LoginLogPage", "ExceptionLogPage",
-    "VideoAuditPage", "TaxonomyManagePage", "VideoSiteManagePage",
-}
 MENU_TYPES = ("DIR", "MENU", "BUTTON")
+
+
+def _component_choices(sub_code):
+    """某系统下启用的组件标识集合（严格隔离，按 sub_code 过滤）。"""
+    rows = db.query(
+        "SELECT component_key FROM sys_menu_component WHERE sub_code = %s AND status = 1",
+        (sub_code or "",),
+    ) or []
+    return {row["component_key"] for row in rows}
 
 
 def _menu(row, title_i18n=None):
@@ -34,7 +37,7 @@ def _menu(row, title_i18n=None):
         "icon": row["icon_key"] or "", "permission": row["permission_code"] or "",
         "linkUrl": row["link_url"] or "", "visible": bool(row["visible_flag"]),
         "cache": bool(row["cache_flag"]), "sortNo": row["sort_no"],
-        "enabled": bool(row["status"]), "subCode": row.get("sub_code") or "",
+        "enabled": bool(row["status"]), "subCode": normalize_sub_code(row.get("sub_code")),
         "buttons": [], "children": [],
     }
 
@@ -82,8 +85,25 @@ def _tree(rows):
 @require_perm("system:menu:list")
 def list_menus():
     rows = db.query("SELECT * FROM sys_menu ORDER BY sort_no, id")
-    return ok({"items": _tree(rows), "componentWhitelist": sorted(COMPONENT_WHITELIST),
-               "menuTypes": list(MENU_TYPES)})
+    # 按系统分组下发组件标识选项，供菜单表单「归属系统」联动；保留 componentWhitelist 兼容旧调用。
+    comps = db.query(
+        "SELECT sub_code, component_key, label, component_path, sort_no FROM sys_menu_component "
+        "WHERE status = 1 ORDER BY sub_code, sort_no, id"
+    ) or []
+    grouped = {}
+    for row in comps:
+        sub = normalize_sub_code(row["sub_code"])
+        grouped.setdefault(sub, []).append({
+            "value": row["component_key"], "label": row["label"] or row["component_key"],
+            "path": row.get("component_path") or "",
+        })
+    return ok({
+        "items": _tree(rows),
+        "componentWhitelist": sorted({c["component_key"] for c in comps}),
+        "componentOptions": grouped,
+        "subsystems": system_options(),
+        "menuTypes": list(MENU_TYPES),
+    })
 
 
 def _validate(data, existing=None):
@@ -91,8 +111,13 @@ def _validate(data, existing=None):
     if menu_type not in MENU_TYPES:
         return None, "菜单类型无效"
     component = str(data.get("componentKey") or (existing or {}).get("component_key") or "")
-    if component and component not in COMPONENT_WHITELIST:
-        return None, f"组件标识必须在白名单内：{', '.join(sorted(c for c in COMPONENT_WHITELIST if c))}"
+    sub_code = normalize_sub_code(
+        data.get("subCode") if data.get("subCode") is not None
+        else (existing or {}).get("sub_code") or ""
+    )
+    if component and component not in _component_choices(sub_code):
+        sys_name = "主系统" if sub_code == MAIN_SUBSYSTEM_CODE else sub_code
+        return None, f"组件标识「{component}」不在「{sys_name}」的可用标识中，请先在「组件标识管理」中登记"
     code = str(data.get("code") or (existing or {}).get("menu_code") or "").strip()
     if not code:
         return None, "菜单编码不能为空"
@@ -117,7 +142,7 @@ def _validate(data, existing=None):
         "cache_flag": 1 if data.get("cache") else 0,
         "sort_no": int(data.get("sortNo") or 0),
         "status": 1 if data.get("enabled", True) else 0,
-        "sub_code": str(data.get("subCode") or (existing or {}).get("sub_code") or "").strip()[:64],
+        "sub_code": sub_code,
     }, None
 
 

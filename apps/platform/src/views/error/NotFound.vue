@@ -6,7 +6,7 @@
       <p class="mt-2 text-xs" style="color: var(--nf-text-muted)">{{ route.fullPath }}</p>
       <div class="mt-8 flex justify-center gap-3">
         <el-button @click="router.back()">{{ t("返回上一页") }}</el-button>
-        <el-button type="primary" @click="router.push('/console')">{{ t("返回控制台") }}</el-button>
+        <el-button type="primary" @click="router.push('/main')">{{ t("返回控制台") }}</el-button>
       </div>
     </div>
   </div>
