@@ -2,6 +2,7 @@
   <div class="console-page">
     <tvue-crud
         ref="crudRef"
+        :permission="permission"
         :option="option"
         :data="data"
         :page="page"
@@ -37,14 +38,14 @@
 
 <script setup lang="ts">
 import { t } from '@/locales'
-import { crudPermission } from '../../utils/permission'
+import { crudPermission } from '@/utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   createComponent, deleteComponent, listComponents, updateComponent,
   type ComponentItem, type SubsystemChoice,
-} from '../../api'
+} from '@/api'
 
 const permission = crudPermission({
   addBtn: 'system:component:create',

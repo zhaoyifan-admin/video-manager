@@ -11,6 +11,7 @@ export const useAuthStore = defineStore('auth', {
   state: () => ({
     user: null as CurrentUser | null,
     menus: [] as MenuNode[],
+    homeCode: '',
     permissions: [] as string[],
   }),
 
@@ -54,6 +55,7 @@ export const useAuthStore = defineStore('auth', {
     setUser(user: CurrentUser | null): void {
       this.user = user
       this.menus = []
+      this.homeCode = ''
       this.permissions = [...(user?.permissions || [])]
       readyPromise = Promise.resolve(user)
       menusPromise = null
@@ -65,6 +67,7 @@ export const useAuthStore = defineStore('auth', {
         menusPromise = getSystemMenus()
           .then((data) => {
             this.menus = data?.items || []
+            this.homeCode = data?.homeCode || ''
             return this.menus
           })
           .catch(() => {
@@ -81,11 +84,13 @@ export const useAuthStore = defineStore('auth', {
     invalidateMenus(): void {
       menusPromise = null
       this.menus = []
+      this.homeCode = ''
     },
 
     resetAuth(): void {
       this.user = null
       this.menus = []
+      this.homeCode = ''
       this.permissions = []
       readyPromise = null
       menusPromise = null

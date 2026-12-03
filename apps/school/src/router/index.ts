@@ -1,0 +1,49 @@
+import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
+import { staticRoutes, globalFallbackRoute } from './static'
+import { hasPermission, syncSchoolRoutes, resetSchoolRoutes } from './dynamic'
+import { useAuthStore } from '../stores/auth'
+import { setUnauthorizedHandler } from '../api'
+import { gotoSchoolLogin, schoolHref } from '../utils/navigation'
+
+const router = createRouter({
+  history: createWebHistory('/school/'),
+  routes: staticRoutes,
+})
+
+router.addRoute(globalFallbackRoute)
+
+router.beforeEach(async (to: RouteLocationNormalized) => {
+  // catch-all 虽标记 public，但直接刷新菜单页时会先命中它；此时必须先同步动态路由再决定是否 404。
+  const isFallback = to.name === 'not-found-catch-all'
+  if (to.meta?.public === true && !isFallback) return true
+  const auth = useAuthStore()
+  const user = await auth.ensureLoaded()
+  if (!user) {
+    if (to.meta?.public === true) return true
+    gotoSchoolLogin(schoolHref(to.fullPath))
+    return false
+  }
+  // 进入业务布局时按后端菜单同步动态路由；守卫内注入后需重新导航命中。
+  if (to.name !== 'login') {
+    const firstPass = await syncSchoolRoutes(router, user)
+    // 首次命中 catch-all 且本轮刚注册了动态路由 → 重新导航，让新路由接管。
+    if (isFallback && firstPass) {
+      return { path: to.path, query: to.query, hash: to.hash, replace: true }
+    }
+    const required = to.meta.permission as string | undefined
+    if (required && !hasPermission(user, required)) {
+      if (to.name === 'dashboard') return false
+      return { name: 'dashboard' }
+    }
+  }
+  return true
+})
+
+setUnauthorizedHandler(() => {
+  const auth = useAuthStore()
+  auth.resetAuth()
+  resetSchoolRoutes(router)
+  if (router.currentRoute.value.name !== 'login') gotoSchoolLogin()
+})
+
+export default router

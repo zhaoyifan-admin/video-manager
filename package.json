@@ -11,9 +11,11 @@
     "dev": "turbo run dev --parallel",
     "dev:platform": "turbo run dev --filter=@video-manager/platform",
     "dev:video": "turbo run dev --filter=@video-manager/video",
+    "dev:school": "turbo run dev --filter=@video-manager/school",
     "build": "turbo run build",
     "build:platform": "turbo run build --filter=@video-manager/platform",
     "build:video": "turbo run build --filter=@video-manager/video",
+    "build:school": "turbo run build --filter=@video-manager/school",
     "typecheck": "turbo run typecheck",
     "preview": "turbo run preview --parallel"
   },

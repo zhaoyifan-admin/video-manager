@@ -1,10 +1,5 @@
 <template>
   <div class="console-page">
-    <!--  <div class="flex justify-end gap-2 mb-2">-->
-    <!--      <el-button v-permission="'system:config:refresh'" size="small" :loading="refreshing" @click="doRefreshCache">-->
-    <!--        刷新参数缓存-->
-    <!--      </el-button>-->
-    <!--    </div>-->
     <tvue-crud
         :permission="permission"
         :option="option"
@@ -17,20 +12,26 @@
         @row-save="onSave"
         @row-update="onUpdate"
         @row-del="onDelete"
-    />
+    >
+    <template #menu-left="{ size }">
+      <el-button v-if="can('system:config:refresh')" :size="size" :loading="refreshing" @click="doRefreshCache">
+        刷新参数缓存
+      </el-button>
+    </template>
+    </tvue-crud>
   </div>
 </template>
 
 <script setup lang="ts">
 import {t} from '@/locales'
-import { crudPermission } from '../../utils/permission'
+import {can, crudPermission} from '@/utils/permission'
 import {queryValue, useCrudSearch} from '@/utils/crud'
 import {reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {
   createConfig, deleteConfig, listConfigs, refreshConfigCache, updateConfig,
   type ConfigItem,
-} from '../../api'
+} from '@/api'
 
 const permission = crudPermission({
   addBtn: 'system:config:create',

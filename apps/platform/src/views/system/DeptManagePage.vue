@@ -16,7 +16,7 @@
     >
       <!-- 行内新增子级：父级由当前行注入，避免手填 ID -->
       <template #menu-before="{ row, size }">
-        <el-button v-permission="'system:dept:create'" type="text" plain :size="size" @click="openAddChild(row as DeptItem)">
+        <el-button v-if="can('system:dept:create')" type="text" plain :size="size" @click="openAddChild(row as DeptItem)">
           <el-icon><Plus /></el-icon> <span>{{ t("新增子级") }}</span>
         </el-button>
       </template>
@@ -79,7 +79,7 @@
 
 <script setup lang="ts">
 import { t } from '@/locales'
-import { crudPermission } from '../../utils/permission'
+import {can, crudPermission} from '../../utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'

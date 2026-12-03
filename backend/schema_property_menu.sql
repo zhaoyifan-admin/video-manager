@@ -10,18 +10,19 @@
 -- 不依赖 visible_flag，两者互不干扰。
 -- ============================================================================
 
--- 1. 业务入口：BUTTON -> MENU，补前端路由与图标。
-UPDATE sys_menu SET menu_type = 'MENU', route_path = '/property/assets/communities',
+-- 1. 业务入口：BUTTON -> 正确类型，补前端路由与图标。
+--    空间档案 / 收费管理带隐藏子资源页，按目录(DIR)维护；其余保持菜单(MENU)。
+UPDATE sys_menu SET menu_type = 'DIR', route_path = '/property/assets/communities',
   icon_key = 'office-building'
-WHERE menu_code = 'property-asset' AND sub_code = 'property' AND menu_type <> 'MENU';
+WHERE menu_code = 'property-asset' AND sub_code = 'property' AND menu_type <> 'DIR';
 
 UPDATE sys_menu SET menu_type = 'MENU', route_path = '/property/customers/owners',
   icon_key = 'user'
 WHERE menu_code = 'property-customer' AND sub_code = 'property' AND menu_type <> 'MENU';
 
-UPDATE sys_menu SET menu_type = 'MENU', route_path = '/property/billing',
+UPDATE sys_menu SET menu_type = 'DIR', route_path = '/property/billing/items',
   icon_key = 'money'
-WHERE menu_code = 'property-billing' AND sub_code = 'property' AND menu_type <> 'MENU';
+WHERE menu_code = 'property-billing' AND sub_code = 'property' AND menu_type <> 'DIR';
 
 UPDATE sys_menu SET menu_type = 'MENU', route_path = '/property/repairs',
   icon_key = 'tools'
@@ -39,14 +40,35 @@ UPDATE sys_menu SET menu_type = 'MENU', route_path = '/property/notices',
   icon_key = 'bell'
 WHERE menu_code = 'property-notice' AND sub_code = 'property' AND menu_type <> 'MENU';
 
--- 2. 操作按钮回挂到所属业务菜单（派生表绕开 MySQL 同表更新限制）。
+-- 2. 操作按钮回挂到所属 MENU（派生表绕开 MySQL 同表更新限制）。
+--    目录不维护按钮：空间档案/收费管理的按钮挂到各自首个隐藏子菜单，
+--    避免菜单管理页编辑目录时按「DIR 不提交 buttons」清空权限行。
 UPDATE sys_menu
-SET parent_id = (SELECT id FROM (SELECT id FROM sys_menu WHERE menu_code = 'property-asset') AS parent)
+SET parent_code = 'property-asset-buildings',
+    parent_id = (SELECT id FROM (SELECT id FROM sys_menu WHERE menu_code = 'property-asset-buildings') AS parent)
 WHERE sub_code = 'property' AND menu_code IN ('property-asset-create', 'property-asset-update', 'property-asset-delete');
+
+UPDATE sys_menu
+SET parent_code = 'property-billing-bills',
+    parent_id = (SELECT id FROM (SELECT id FROM sys_menu WHERE menu_code = 'property-billing-bills') AS parent)
+WHERE sub_code = 'property' AND menu_code IN ('property-billing-create', 'property-billing-update',
+                                              'property-billing-delete', 'property-billing-collect');
 
 UPDATE sys_menu
 SET parent_id = (SELECT id FROM (SELECT id FROM sys_menu WHERE menu_code = 'property-customer') AS parent)
 WHERE sub_code = 'property' AND menu_code IN ('property-customer-create', 'property-customer-update', 'property-customer-delete');
+
+-- 2.5 组件标识登记：dynamic.ts 已改为按后端 componentPath 解析，
+--     component_props/route_hidden 由 schema_property_route.sql 补齐。
+UPDATE sys_menu SET component_key = 'DashboardPage'
+ WHERE menu_code = 'property-dashboard' AND sub_code = 'property';
+UPDATE sys_menu SET component_key = 'CrudPage'
+ WHERE menu_code IN ('property-asset', 'property-customer') AND sub_code = 'property';
+UPDATE sys_menu SET component_key = 'BillingCrudPage'
+ WHERE menu_code = 'property-billing' AND sub_code = 'property';
+UPDATE sys_menu SET component_key = 'ModulePlaceholderPage'
+ WHERE menu_code IN ('property-repair', 'property-equipment', 'property-pass', 'property-notice')
+   AND sub_code = 'property';
 
 -- 3. 业务菜单英文词条：中文源文案仍在 sys_menu.title。
 INSERT INTO sys_i18n_en_us_menu (ref_id, field, value)

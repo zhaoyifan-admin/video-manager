@@ -516,6 +516,9 @@ CREATE TABLE IF NOT EXISTS sys_menu (
   sort_no         INT NOT NULL DEFAULT 0 COMMENT '排序号',
   status          TINYINT(1) NOT NULL DEFAULT 1 COMMENT '状态：1 启用 / 0 停用',
   sub_code        VARCHAR(64) NOT NULL DEFAULT 'main' COMMENT '所属系统编码：main=主系统，其余为 sys_subsystem.sub_code',
+  component_props VARCHAR(255) NOT NULL DEFAULT '' COMMENT '组件附加参数(JSON)，如通用 CRUD 页的 resource',
+  route_hidden    TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1=仅生成路由，不显示侧栏',
+  is_home         TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1=该系统主页，侧栏置顶',
   created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   KEY idx_parent (parent_id),
   KEY idx_status (status),
@@ -535,6 +538,47 @@ SET @menu_sub_ddl = IF(
 PREPARE stmt FROM @menu_sub_ddl;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
+
+-- 存量库升级：组件附加参数与隐藏路由标记（幂等）。
+SET @menu_props = (
+  SELECT COUNT(*) FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'sys_menu' AND column_name = 'component_props'
+);
+SET @menu_props_ddl = IF(
+  @menu_props = 0,
+  'ALTER TABLE sys_menu ADD COLUMN component_props VARCHAR(255) NOT NULL DEFAULT '''' COMMENT ''组件附加参数(JSON),如 resource''',
+  'SELECT ''sys_menu.component_props 已存在，跳过补列'' AS msg'
+);
+PREPARE stmt_props FROM @menu_props_ddl;
+EXECUTE stmt_props;
+DEALLOCATE PREPARE stmt_props;
+
+SET @menu_hidden = (
+  SELECT COUNT(*) FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'sys_menu' AND column_name = 'route_hidden'
+);
+SET @menu_hidden_ddl = IF(
+  @menu_hidden = 0,
+  'ALTER TABLE sys_menu ADD COLUMN route_hidden TINYINT(1) NOT NULL DEFAULT 0 COMMENT ''1=仅生成路由,不显示侧栏''',
+  'SELECT ''sys_menu.route_hidden 已存在，跳过补列'' AS msg'
+);
+PREPARE stmt_hidden FROM @menu_hidden_ddl;
+EXECUTE stmt_hidden;
+DEALLOCATE PREPARE stmt_hidden;
+
+-- 存量库升级：主页标记（幂等）。
+SET @menu_home = (
+  SELECT COUNT(*) FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'sys_menu' AND column_name = 'is_home'
+);
+SET @menu_home_ddl = IF(
+  @menu_home = 0,
+  'ALTER TABLE sys_menu ADD COLUMN is_home TINYINT(1) NOT NULL DEFAULT 0 COMMENT ''1=该系统主页,侧栏置顶''',
+  'SELECT ''sys_menu.is_home 已存在，跳过补列'' AS msg'
+);
+PREPARE stmt_home FROM @menu_home_ddl;
+EXECUTE stmt_home;
+DEALLOCATE PREPARE stmt_home;
 
 -- 多语言词条：中文源文案仍存业务表（sys_menu.title / 按钮 title），这里只存译文。
 -- 按「语言 + 对象」分表，表名一眼可辨：
@@ -1284,17 +1328,24 @@ SELECT 'property', '物业子系统', '物', '小区档案、收费、报修与�
 WHERE NOT EXISTS (SELECT 1 FROM sys_subsystem WHERE sub_code = 'property');
 
 INSERT IGNORE INTO sys_menu
-  (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sub_code, sort_no, visible_flag, cache_flag)
+  (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sub_code, sort_no, visible_flag, cache_flag, component_props, route_hidden)
 VALUES
-  ('property-root', '', 'DIR', '物业管理', '/property/', '', 'house', '', 'property', 600, 0, 0),
-  ('property-dashboard', 'property-root', 'MENU', '经营看板', '/property/dashboard', '', 'data-analysis', 'property:dashboard:view', 'property', 610, 0, 0),
-  ('property-asset', 'property-root', 'MENU', '空间档案', '/property/assets/communities', '', 'office-building', 'property:asset:list', 'property', 611, 0, 0),
-  ('property-customer', 'property-root', 'MENU', '客户档案', '/property/customers/owners', '', 'user', 'property:customer:list', 'property', 612, 0, 0),
-  ('property-billing', 'property-root', 'MENU', '收费管理', '/property/billing', '', 'money', 'property:billing:list', 'property', 613, 0, 0),
-  ('property-repair', 'property-root', 'MENU', '报修服务', '/property/repairs', '', 'tools', 'property:repair:list', 'property', 614, 0, 0),
-  ('property-equipment', 'property-root', 'MENU', '设备巡检', '/property/equipment', '', 'monitor', 'property:equipment:list', 'property', 615, 0, 0),
-  ('property-pass', 'property-root', 'MENU', '通行管理', '/property/passes', '', 'ticket', 'property:pass:list', 'property', 616, 0, 0),
-  ('property-notice', 'property-root', 'MENU', '通知与投诉', '/property/notices', '', 'bell', 'property:notice:list', 'property', 617, 0, 0);
+  ('property-root', '', 'DIR', '物业管理', '/property/', '', 'house', '', 'property', 600, 0, 0, '', 0),
+  ('property-dashboard', 'property-root', 'MENU', '经营看板', '/property/dashboard', 'DashboardPage', 'data-analysis', 'property:dashboard:view', 'property', 610, 0, 0, '{}', 0),
+  ('property-asset', 'property-root', 'DIR', '空间档案', '/property/assets/communities', 'CrudPage', 'office-building', 'property:asset:list', 'property', 611, 0, 0, '{"resource":"communities"}', 0),
+  ('property-customer', 'property-root', 'MENU', '客户档案', '/property/customers/owners', 'CrudPage', 'user', 'property:customer:list', 'property', 612, 0, 0, '{"resource":"owners"}', 0),
+  ('property-billing', 'property-root', 'DIR', '收费管理', '/property/billing/items', 'BillingCrudPage', 'money', 'property:billing:list', 'property', 613, 0, 0, '{"resource":"feeItems"}', 0),
+  ('property-repair', 'property-root', 'MENU', '报修服务', '/property/repairs', 'ModulePlaceholderPage', 'tools', 'property:repair:list', 'property', 614, 0, 0, '{}', 0),
+  ('property-equipment', 'property-root', 'MENU', '设备巡检', '/property/equipment', 'ModulePlaceholderPage', 'monitor', 'property:equipment:list', 'property', 615, 0, 0, '{}', 0),
+  ('property-pass', 'property-root', 'MENU', '通行管理', '/property/passes', 'ModulePlaceholderPage', 'ticket', 'property:pass:list', 'property', 616, 0, 0, '{}', 0),
+  ('property-notice', 'property-root', 'MENU', '通知与投诉', '/property/notices', 'ModulePlaceholderPage', 'bell', 'property:notice:list', 'property', 617, 0, 0, '{}', 0),
+  -- 细粒度资源页：父节点是目录，子页在侧栏可见（route_hidden=0）。
+  ('property-asset-buildings', 'property-asset', 'MENU', '楼栋管理', '/property/assets/buildings', 'CrudPage', '', 'property:asset:list', 'property', 624, 0, 0, '{"resource":"buildings"}', 0),
+  ('property-asset-units', 'property-asset', 'MENU', '单元管理', '/property/assets/units', 'CrudPage', '', 'property:asset:list', 'property', 625, 0, 0, '{"resource":"units"}', 0),
+  ('property-asset-rooms', 'property-asset', 'MENU', '房屋管理', '/property/assets/rooms', 'CrudPage', '', 'property:asset:list', 'property', 626, 0, 0, '{"resource":"rooms"}', 0),
+  ('property-billing-bills', 'property-billing', 'MENU', '账单管理', '/property/billing/bills', 'BillingCrudPage', '', 'property:billing:list', 'property', 627, 0, 0, '{"resource":"bills"}', 0),
+  ('property-billing-payments', 'property-billing', 'MENU', '收费记录', '/property/billing/payments', 'BillingCrudPage', '', 'property:billing:list', 'property', 628, 0, 0, '{"resource":"payments"}', 0),
+  ('property-billing-overdue', 'property-billing', 'MENU', '欠费统计', '/property/billing/overdue', 'OverduePage', '', 'property:billing:list', 'property', 629, 0, 0, '{}', 0);
 
 UPDATE sys_menu m
 JOIN sys_menu p ON p.menu_code = m.parent_code
@@ -1635,9 +1686,9 @@ ON DUPLICATE KEY UPDATE value = VALUES(value);
 INSERT IGNORE INTO sys_menu
   (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sub_code, sort_no, visible_flag, cache_flag)
 VALUES
-  ('property-asset-create', 'property-asset', 'BUTTON', '新增空间档案', '', '', '', 'property:asset:create', 'property', 618, 0, 0),
-  ('property-asset-update', 'property-asset', 'BUTTON', '编辑空间档案', '', '', '', 'property:asset:update', 'property', 619, 0, 0),
-  ('property-asset-delete', 'property-asset', 'BUTTON', '删除空间档案', '', '', '', 'property:asset:delete', 'property', 620, 0, 0),
+  ('property-asset-create', 'property-asset-buildings', 'BUTTON', '新增空间档案', '', '', '', 'property:asset:create', 'property', 618, 0, 0),
+  ('property-asset-update', 'property-asset-buildings', 'BUTTON', '编辑空间档案', '', '', '', 'property:asset:update', 'property', 619, 0, 0),
+  ('property-asset-delete', 'property-asset-buildings', 'BUTTON', '删除空间档案', '', '', '', 'property:asset:delete', 'property', 620, 0, 0),
   ('property-customer-create', 'property-customer', 'BUTTON', '新增客户档案', '', '', '', 'property:customer:create', 'property', 621, 0, 0),
   ('property-customer-update', 'property-customer', 'BUTTON', '编辑客户档案', '', '', '', 'property:customer:update', 'property', 622, 0, 0),
   ('property-customer-delete', 'property-customer', 'BUTTON', '删除客户档案', '', '', '', 'property:customer:delete', 'property', 623, 0, 0);
@@ -1789,10 +1840,10 @@ WHERE menu_code = 'property-billing' AND route_path <> '/property/billing/items'
 INSERT IGNORE INTO sys_menu
   (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sub_code, sort_no, visible_flag, cache_flag)
 VALUES
-  ('property-billing-create', 'property-billing', 'BUTTON', '新增收费数据', '', '', '', 'property:billing:create', 'property', 624, 0, 0),
-  ('property-billing-update', 'property-billing', 'BUTTON', '编辑收费数据', '', '', '', 'property:billing:update', 'property', 625, 0, 0),
-  ('property-billing-delete', 'property-billing', 'BUTTON', '删除收费数据', '', '', '', 'property:billing:delete', 'property', 626, 0, 0),
-  ('property-billing-collect', 'property-billing', 'BUTTON', '账单收费', '', '', '', 'property:billing:collect', 'property', 627, 0, 0);
+  ('property-billing-create', 'property-billing-bills', 'BUTTON', '新增收费数据', '', '', '', 'property:billing:create', 'property', 624, 0, 0),
+  ('property-billing-update', 'property-billing-bills', 'BUTTON', '编辑收费数据', '', '', '', 'property:billing:update', 'property', 625, 0, 0),
+  ('property-billing-delete', 'property-billing-bills', 'BUTTON', '删除收费数据', '', '', '', 'property:billing:delete', 'property', 626, 0, 0),
+  ('property-billing-collect', 'property-billing-bills', 'BUTTON', '账单收费', '', '', '', 'property:billing:collect', 'property', 627, 0, 0);
 
 UPDATE sys_menu m
 JOIN sys_menu p ON p.menu_code = m.parent_code
@@ -1845,6 +1896,15 @@ ON DUPLICATE KEY UPDATE value = VALUES(value);
 
 -- 主系统标识统一为 main：存量库空串菜单幂等迁移（子系统行不受影响）。
 UPDATE sys_menu SET sub_code = 'main' WHERE sub_code = '' OR sub_code IS NULL;
+
+-- 默认主页（仅当对应系统尚无主页时设置，重复执行不覆盖用户配置）。
+UPDATE sys_menu SET is_home = 1
+ WHERE menu_code = 'workbench' AND sub_code = 'main'
+   AND NOT EXISTS (SELECT 1 FROM (SELECT 1 FROM sys_menu WHERE sub_code = 'main' AND is_home = 1) x);
+
+UPDATE sys_menu SET is_home = 1
+ WHERE menu_code = 'property-dashboard' AND sub_code = 'property'
+   AND NOT EXISTS (SELECT 1 FROM (SELECT 1 FROM sys_menu WHERE sub_code = 'property' AND is_home = 1) x);
 
 UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
 WHERE config_key IN ('permission_version', 'dict_version');

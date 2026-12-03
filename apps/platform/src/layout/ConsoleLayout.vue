@@ -153,7 +153,7 @@ import { useLocaleStore } from '../stores/locale'
 import { useNoticeStore } from '../stores/notices'
 import { useTabsStore } from '../stores/tabs'
 import { useThemeStore } from '../stores/theme'
-import type { MenuNode } from '@video-manager/shared'
+import { HOME_MENU_CODES, withHomeFirst, type MenuNode } from '@video-manager/shared'
 import AppLogo from './components/AppLogo.vue'
 import AppMenu from './components/AppMenu.vue'
 import GlobalTab from './components/GlobalTab.vue'
@@ -173,7 +173,9 @@ const activePrimaryCode = ref('')
 const progressVisible = ref(false)
 let progressTimer = 0
 
-const menus = computed(() => auth.menus)
+// 主页置顶：优先用菜单管理页配置的主页，未配置时回退内置编码。
+// 侧栏、首页标签与默认落点统一使用同一份排序结果。
+const menus = computed(() => withHomeFirst(auth.menus || [], auth.homeCode || HOME_MENU_CODES.main))
 const compactAside = computed(() => theme.isMixLayout || theme.sidebarCollapsed)
 const asideWidth = computed(() => theme.isMixLayout
   ? `${theme.mixedWidth}px`

@@ -10,6 +10,8 @@ import { toPropertyRoutePath } from '../utils/navigation'
 const toMenuNode = (node: {
   id: number; code: string; parentId: number; type: string; title: string
   i18n?: Record<string, string>; path: string; icon: string; permission: string
+  componentKey?: string; componentPath?: string
+  componentProps?: Record<string, unknown>; hidden?: boolean
   sort: number; children?: unknown[]
 }): MenuNode => ({
   id: node.id,
@@ -20,7 +22,10 @@ const toMenuNode = (node: {
   title: node.title,
   i18n: node.i18n,
   path: toPropertyRoutePath(node.path),
-  componentKey: node.code,
+  componentKey: node.componentKey,
+  componentPath: node.componentPath,
+  componentProps: node.componentProps,
+  hidden: node.hidden,
   icon: node.icon,
   permission: node.permission,
   sort: node.sort,
@@ -31,6 +36,7 @@ export const useAuthStore = defineStore('property-auth', () => {
   const user = ref<CurrentUser | null>(null)
   const loaded = ref(false)
   const menus = ref<MenuNode[]>([])
+  const homeCode = ref('')
   const permissions = ref<string[]>([])
   const isAuthenticated = computed(() => Boolean(user.value))
 
@@ -63,12 +69,14 @@ export const useAuthStore = defineStore('property-auth', () => {
   const ensureMenusLoaded = (): Promise<MenuNode[]> => {
     if (!menusPromise) {
       menusPromise = fetchPropertyMenus()
-        .then((items) => {
-          menus.value = items.map(toMenuNode)
+        .then((data) => {
+          menus.value = data.items.map(toMenuNode)
+          homeCode.value = data.homeCode
           return menus.value
         })
         .catch(() => {
           menus.value = []
+          homeCode.value = ''
           menusPromise = null
           return menus.value
         })
@@ -79,6 +87,7 @@ export const useAuthStore = defineStore('property-auth', () => {
   const invalidateMenus = (): void => {
     menusPromise = null
     menus.value = []
+    homeCode.value = ''
   }
 
   const resetAuth = (): void => {
@@ -86,12 +95,13 @@ export const useAuthStore = defineStore('property-auth', () => {
     loaded.value = false
     readyPromise = null
     menus.value = []
+    homeCode.value = ''
     permissions.value = []
     menusPromise = null
   }
 
   return {
-    user, loaded, menus, permissions, isAuthenticated,
+    user, loaded, menus, homeCode, permissions, isAuthenticated,
     ensureLoaded, refreshMe, ensureMenusLoaded, invalidateMenus, resetAuth,
   }
 })

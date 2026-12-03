@@ -58,13 +58,15 @@ def is_platform_admin(user):
 def sub_code_from_request(request):
     """从挂载前缀或请求路径推导子系统编码；平台自身的 API 归为主系统。"""
     script = (request.environ.get("SCRIPT_NAME") or "").strip("/").split("/")[0]
-    if script in ("video", "property"):
+    if script in ("video", "property", "school"):
         return script
     path = request.path or ""
     if path.startswith("/video/"):
         return "video"
     if path.startswith("/property/"):
         return "property"
+    if path.startswith("/school/"):
+        return "school"
     return MAIN_CODE
 
 

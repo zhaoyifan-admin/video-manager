@@ -28,6 +28,19 @@ def _component_choices(sub_code):
     return {row["component_key"] for row in rows}
 
 
+def home_code_for(sub_code):
+    """某系统当前主页菜单编码；未配置或旧库无列时返回空串（前端回退内置编码）。"""
+    try:
+        row = db.query(
+            "SELECT menu_code FROM sys_menu WHERE sub_code = %s AND is_home = 1 "
+            "AND status = 1 AND menu_type IN ('DIR','MENU') LIMIT 1",
+            (normalize_sub_code(sub_code),), one=True,
+        )
+    except Exception:  # noqa: BLE001 - 迁移未执行时降级为前端内置编码
+        return ""
+    return (row or {}).get("menu_code") or ""
+
+
 def _menu(row, title_i18n=None):
     return {
         "id": row["id"], "code": row["menu_code"], "parentId": row["parent_id"] or 0,
@@ -38,11 +51,12 @@ def _menu(row, title_i18n=None):
         "linkUrl": row["link_url"] or "", "visible": bool(row["visible_flag"]),
         "cache": bool(row["cache_flag"]), "sortNo": row["sort_no"],
         "enabled": bool(row["status"]), "subCode": normalize_sub_code(row.get("sub_code")),
+        "isHome": bool(row.get("is_home")),
         "buttons": [], "children": [],
     }
 
 
-def _tree(rows):
+def _tree(rows, keep=None):
     """BUTTON 行不进入菜单树，改为聚合到父菜单的 buttons 字段。
 
     这样菜单管理页只维护目录/菜单层级，按钮在弹窗底部以动态列表维护；
@@ -56,6 +70,7 @@ def _tree(rows):
 
     nodes = {}
     buttons_by_parent = {}
+    visible_ids = {row["id"] for row in rows if keep is None or keep(row)}
     for row in rows:
         if row["menu_type"] == "BUTTON":
             buttons_by_parent.setdefault(row["parent_id"], []).append({
@@ -68,10 +83,12 @@ def _tree(rows):
     for row in rows:
         if row["menu_type"] == "BUTTON":
             continue
+        if row["id"] not in visible_ids:
+            continue
         node = nodes[row["id"]]
         node["buttons"] = buttons_by_parent.get(row["id"], [])
         parent = nodes.get(row["parent_id"] or 0)
-        if parent and parent["id"] != node["id"]:
+        if parent and parent["id"] != node["id"] and parent["id"] in visible_ids:
             parent["children"].append(node)
         else:
             roots.append(node)
@@ -84,7 +101,32 @@ def _tree(rows):
 @require_login
 @require_perm("system:menu:list")
 def list_menus():
-    rows = db.query("SELECT * FROM sys_menu ORDER BY sort_no, id")
+    # 按归属系统切片：前端菜单管理页用 tab 切换系统；不传或 all 时保持兼容（全量）。
+    sub_code = (request.args.get("subCode") or "").strip()
+    if sub_code and sub_code.lower() != "all":
+        sub_code = normalize_sub_code(sub_code)
+        # 带子孙的父链一并取出，避免父菜单缺行导致子树被误判为根。
+        rows = db.query(
+            "SELECT * FROM sys_menu WHERE sub_code = %s ORDER BY sort_no, id", (sub_code,)
+        ) or []
+        ids = {row["id"] for row in rows}
+        parent_ids = {row["parent_id"] or 0 for row in rows} - {0}
+        if parent_ids:
+            marks = ",".join(["%s"] * len(parent_ids))
+            ancestors = db.query(
+                f"SELECT * FROM sys_menu WHERE id IN ({marks})", tuple(parent_ids)
+            ) or []
+            for row in ancestors:
+                if row["id"] not in ids:
+                    rows.append(row)
+                    ids.add(row["id"])
+        # 树只保留目标系统节点，父链仅用于连接，不作为根节点展示。
+        tree_rows = [row for row in rows if normalize_sub_code(row.get("sub_code")) == sub_code]
+    else:
+        sub_code = ""
+        rows = db.query("SELECT * FROM sys_menu ORDER BY sort_no, id") or []
+        tree_rows = rows
+
     # 按系统分组下发组件标识选项，供菜单表单「归属系统」联动；保留 componentWhitelist 兼容旧调用。
     comps = db.query(
         "SELECT sub_code, component_key, label, component_path, sort_no FROM sys_menu_component "
@@ -97,12 +139,14 @@ def list_menus():
             "value": row["component_key"], "label": row["label"] or row["component_key"],
             "path": row.get("component_path") or "",
         })
+    keep = None if not sub_code else (lambda r: normalize_sub_code(r.get("sub_code")) == sub_code)
     return ok({
-        "items": _tree(rows),
+        "items": _tree(rows, keep),
         "componentWhitelist": sorted({c["component_key"] for c in comps}),
         "componentOptions": grouped,
         "subsystems": system_options(),
         "menuTypes": list(MENU_TYPES),
+        "homeCode": home_code_for(sub_code) if sub_code else "",
     })
 
 
@@ -127,6 +171,15 @@ def _validate(data, existing=None):
     title = str(data.get("title") or (existing or {}).get("title") or "").strip()
     if not title:
         return None, "菜单名称不能为空"
+    # MENU 必须有路由路径：动态路由只注册有 path 的节点，空路径菜单在侧栏可见但点不开。
+    # DIR 可留空（纯分组，由子节点承载）；BUTTON 不参与路由。
+    path_value = str(data.get("path") if data.get("path") is not None
+                     else (existing or {}).get("route_path") or "").strip()
+    if menu_type == "MENU" and not path_value:
+        return None, "菜单类型必须填写路由路径，否则无法生成页面"
+    is_home = bool(data.get("isHome"))
+    if is_home and menu_type not in ("DIR", "MENU"):
+        return None, "只有目录或菜单可以设为主页"
     return {
         "menu_code": code,
         "parent_id": int(data.get("parentId") or 0),
@@ -143,7 +196,25 @@ def _validate(data, existing=None):
         "sort_no": int(data.get("sortNo") or 0),
         "status": 1 if data.get("enabled", True) else 0,
         "sub_code": sub_code,
+        "is_home": 1 if is_home else 0,
     }, None
+
+
+def _apply_home(conn, payload, menu_id=None, old_sub_code=None):
+    """同系统主页唯一：设为主页时先清除该系统其他菜单的 is_home。"""
+    if not payload.get("is_home"):
+        return
+    codes = {payload["sub_code"]}
+    if old_sub_code and normalize_sub_code(old_sub_code) != payload["sub_code"]:
+        codes.add(normalize_sub_code(old_sub_code))
+    for code in codes:
+        if menu_id:
+            conn.execute(
+                "UPDATE sys_menu SET is_home = 0 WHERE sub_code = %s AND id <> %s",
+                (code, menu_id),
+            )
+        else:
+            conn.execute("UPDATE sys_menu SET is_home = 0 WHERE sub_code = %s", (code,))
 
 
 def _sync_buttons(conn, menu_id, menu_type, menu_code, buttons):
@@ -272,6 +343,7 @@ def create_menu():
         marks = ", ".join(["%s"] * len(payload))
         conn.execute(f"INSERT INTO sys_menu ({columns}) VALUES ({marks})", tuple(payload.values()))
         menu_id = conn.lastrowid
+        _apply_home(conn, payload, menu_id)
         i18n_store.save_map(conn, "menu", menu_id, "title", body.get("i18n"))
         _sync_buttons(conn, menu_id, payload["menu_type"], payload["menu_code"], body.get("buttons"))
         bump_permission_version(conn)
@@ -311,6 +383,7 @@ def update_menu(menu_id):
         assignments = ", ".join(f"{key} = %s" for key in payload)
         conn.execute(f"UPDATE sys_menu SET {assignments} WHERE id = %s",
                      tuple(payload.values()) + (menu_id,))
+        _apply_home(conn, payload, menu_id, existing.get("sub_code"))
         if "i18n" in body:
             i18n_store.save_map(conn, "menu", menu_id, "title", body["i18n"])
         if "buttons" in body:

@@ -157,7 +157,7 @@ def login():
     # 子系统登录页复用平台统一认证时，请求体带 subsystem 标明入口；
     # 未带时按挂载前缀 / 请求路径推导（视频 /video，平台 main）。
     requested_sub = str(data.get("subsystem") or "")
-    sub_code = requested_sub if requested_sub in ("main", "video", "property") else ""
+    sub_code = requested_sub if requested_sub in ("main", "video", "property", "school") else ""
     if not sub_code:
         from core.customer_context import sub_code_from_request
         sub_code = sub_code_from_request(request)

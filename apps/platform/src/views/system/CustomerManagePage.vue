@@ -14,20 +14,10 @@
       @row-del="onDelete"
     >
       <template #menu="{ row }">
-        <el-button
-          v-permission="['system:subscription:list', 'system:subscription:assign']"
-          link
-          type="primary"
-          @click="openSubscriptions(row as CustomerItem)"
-        >
+        <el-button v-if="can(['system:subscription:list', 'system:subscription:assign'])" link type="primary" @click="openSubscriptions(row as CustomerItem)">
           {{ t('子系统订阅') }}
         </el-button>
-        <el-button
-          v-permission="'system:customer:auth:view'"
-          link
-          type="primary"
-          @click="openAuth(row as CustomerItem)"
-        >
+        <el-button v-if="can('system:customer:auth:view')" link type="primary" @click="openAuth(row as CustomerItem)">
           {{ t('权限配置') }}
         </el-button>
       </template>
@@ -84,25 +74,14 @@
 
       <template #footer>
         <el-button @click="subVisible = false">{{ t('取消') }}</el-button>
-        <el-button
-          v-permission="'system:subscription:assign'"
-          type="primary"
-          :loading="saving"
-          :disabled="!subscriptions.length"
-          @click="saveSubscriptions"
-        >
+        <el-button v-if="can('system:subscription:assign')" type="primary" :loading="saving" :disabled="!subscriptions.length" @click="saveSubscriptions">
           {{ t('保存订阅') }}
         </el-button>
       </template>
     </el-dialog>
 
     <!-- 权限配置：客户 → 子系统 → 角色 → 菜单树，三级钻取 -->
-    <el-dialog
-      v-model="authVisible"
-      :title="`${t('权限配置 · ')}${target?.name || ''}`"
-      width="1000px"
-      top="4vh"
-    >
+    <el-dialog v-model="authVisible" :title="`${t('权限配置 · ')}${target?.name || ''}`" width="1000px" top="4vh">
       <!-- 常驻上下文条：明确当前配置属于哪个客户的哪个子系统的哪个角色 -->
       <div class="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-[var(--el-fill-color-lighter)] px-4 py-3 text-sm">
         <span class="text-[var(--el-text-color-secondary)]">{{ t('当前位置') }}</span>
@@ -131,16 +110,12 @@
             {{ t('子系统') }} · {{ configurableSubsystems.length }}
           </div>
           <div class="space-y-1">
-            <button
-              v-for="sub in configurableSubsystems"
-              :key="sub.subCode"
-              type="button"
+            <button v-for="sub in configurableSubsystems" :key="sub.subCode" type="button"
               class="flex w-full items-center justify-between gap-1 rounded-lg px-3 py-2 text-left text-sm transition-colors"
               :class="sub.subCode === activeSubCode
                 ? 'bg-[var(--el-color-primary-light-9)] text-[var(--el-color-primary)]'
                 : 'hover:bg-[var(--el-fill-color-light)]'"
-              @click="selectSubsystem(sub)"
-            >
+              @click="selectSubsystem(sub)">
               <span class="truncate">{{ sub.subName }}</span>
               <el-tag v-if="sub.expired" size="small" type="warning">{{ t('过期') }}</el-tag>
             </button>
@@ -158,16 +133,12 @@
             {{ t('角色') }} · {{ authRoles.length }}
           </div>
           <div class="space-y-1">
-            <button
-              v-for="role in authRoles"
-              :key="role.id"
-              type="button"
+            <button v-for="role in authRoles" :key="role.id" type="button"
               class="flex w-full items-center justify-between gap-1 rounded-lg px-3 py-2 text-left text-sm transition-colors"
               :class="role.id === activeRoleId
                 ? 'bg-[var(--el-color-primary-light-9)] text-[var(--el-color-primary)]'
                 : 'hover:bg-[var(--el-fill-color-light)]'"
-              @click="selectRole(role)"
-            >
+              @click="selectRole(role)">
               <span class="truncate">{{ role.name }}</span>
               <el-tag :type="role.roleKind === 'own' ? 'success' : 'info'" size="small">
                 {{ role.roleKind === 'own' ? t('自建') : t('模板') }}
@@ -185,17 +156,7 @@
               {{ activeSubCode }} · {{ activeRole.code }}
             </span>
           </div>
-          <el-tree
-            v-if="permissionTree.length"
-            ref="authTreeRef"
-            :data="permissionTree"
-            show-checkbox
-            check-strictly
-            node-key="id"
-            :props="{ label: 'label', children: 'children' }"
-            class="max-h-[360px] overflow-auto"
-            @check-change="handleAuthCheckChange"
-          >
+          <el-tree v-if="permissionTree.length" ref="authTreeRef" :data="permissionTree" show-checkbox check-strictly node-key="id" :props="{ label: 'label', children: 'children' }" class="max-h-[360px] overflow-auto" @check-change="handleAuthCheckChange">
             <template #default="{ data }">
               <span class="flex min-w-0 items-center gap-2">
                 <span class="truncate">{{ data.label }}</span>
@@ -252,16 +213,7 @@
                 <span class="w-20 shrink-0 text-sm text-[var(--el-text-color-secondary)]">
                   <span class="text-[var(--el-color-danger)]">*</span> {{ t('指定部门') }}
                 </span>
-                <el-select
-                  v-model="scopeForm.deptIds"
-                  multiple
-                  collapse-tags
-                  collapse-tags-tooltip
-                  filterable
-                  clearable
-                  :placeholder="t('请选择部门')"
-                  class="flex-1"
-                >
+                <el-select v-model="scopeForm.deptIds" multiple collapse-tags collapse-tags-tooltip filterable clearable :placeholder="t('请选择部门')" class="flex-1">
                   <el-option v-for="dept in deptOptions" :key="dept.id" :label="dept.label" :value="dept.id" />
                 </el-select>
               </div>
@@ -272,10 +224,7 @@
       </el-tabs>
 
       <!-- 保存预览：把「谁在哪个客户的哪个系统改了哪个功能」提前展示 -->
-      <div
-        v-if="preview"
-        class="mt-4 rounded-lg border border-[var(--el-border-color-lighter)] bg-[var(--el-fill-color-lighter)] px-4 py-3 text-sm"
-      >
+      <div v-if="preview" class="mt-4 rounded-lg border border-[var(--el-border-color-lighter)] bg-[var(--el-fill-color-lighter)] px-4 py-3 text-sm">
         <div class="mb-2 font-medium">{{ t('本次保存将记录') }}</div>
         <div class="flex flex-wrap gap-x-6 gap-y-1 text-xs text-[var(--el-text-color-secondary)]">
           <span>{{ t('模块') }}: <code>{{ preview.audit.module }}</code></span>
@@ -304,13 +253,7 @@
         <el-button :loading="previewing" :disabled="!canSave" @click="runPreview">
           {{ t('保存预览') }}
         </el-button>
-        <el-button
-          v-permission="'system:customer:auth:save'"
-          type="primary"
-          :loading="authSaving"
-          :disabled="!canSave"
-          @click="saveAuth"
-        >
+        <el-button v-if="can('system:customer:auth:save')" type="primary" :loading="authSaving" :disabled="!canSave" @click="saveAuth">
           {{ t('保存权限') }}
         </el-button>
       </template>
@@ -325,7 +268,7 @@ import {
   DataAnalysis, Lock, OfficeBuilding, User, UserFilled,
 } from '@element-plus/icons-vue'
 import { t } from '@/locales'
-import { crudPermission } from '../../utils/permission'
+import {can, crudPermission} from '@/utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
 import {
   assignCustomerSubscriptions,
@@ -348,7 +291,7 @@ import {
   type CustomerRole,
   type CustomerSubscription,
   type DeptItem,
-} from '../../api'
+} from '@/api'
 
 const data = ref<CustomerItem[]>([])
 const search = reactive<Record<string, unknown>>({})

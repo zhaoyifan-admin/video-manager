@@ -1,5 +1,9 @@
 <template>
   <div class="console-page">
+  <!-- 按系统分栏管理：主系统 + 当前客户已订阅子系统；切换后菜单树与组件候选同步切片 -->
+  <el-tabs v-model="activeSubCode" class="menu-subsystem-tabs" @tab-change="onSubsystemChange">
+    <el-tab-pane v-for="sys in systemTabs" :key="sys.code" :label="sys.name" :name="sys.code" />
+  </el-tabs>
   <tvue-crud
     ref="crudRef"
     :option="option"
@@ -24,6 +28,7 @@
                  :disabled="!selectedRows.length" :loading="deleting" @click="doBatchDelete">
         <el-icon><Delete /></el-icon><span>{{ t("批量删除") }}</span>
       </el-button>
+      <span class="menu-home-tip">{{ t('每个系统只能有一个主页，设置后原主页自动取消') }}</span>
     </template>
 
     <!-- 图标列：Element Plus / FontAwesome / iconfont / SVG 统一预览 -->
@@ -47,6 +52,12 @@
       <el-tag :type="(row as MenuItem).visible ? 'info' : 'danger'" size="small" effect="plain">
         {{ (row as MenuItem).visible ? t('显示') : t('隐藏') }}
       </el-tag>
+    </template>
+    <template #isHome="{ row }">
+      <el-tag v-if="(row as MenuItem).isHome" type="success" size="small" effect="dark">
+        {{ t('主页') }}
+      </el-tag>
+      <span v-else style="color: var(--el-text-color-placeholder)">—</span>
     </template>
 
     <!-- crud 没有内置“新增子级”，用官方插槽追加在原生编辑/删除之前 -->
@@ -110,7 +121,10 @@ import { crudPermission } from '../../utils/permission'
 import { useCrudSearch } from '@/utils/crud'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { createMenu, deleteMenu, listMenus, updateMenu, type MenuButton, type MenuItem } from '../../api'
+import {
+  createMenu, deleteMenu, listActiveSubsystems, listMenus, updateMenu,
+  type MenuButton, type MenuItem,
+} from '../../api'
 import AppIcon from '../../components/AppIcon.vue'
 import { useLocaleStore } from '../../stores/locale'
 import { iconList, normalizeIcon, resolveIcon } from '../../utils/icons'
@@ -146,6 +160,9 @@ const componentWhitelist = ref<string[]>([])
 // 按系统分组的组件标识候选；菜单表单的 componentKey 下拉由「归属系统」联动过滤。
 const componentOptionsBySub = ref<Record<string, Array<{ label: string; value: string }>>>({})
 const subsystemOptions = ref<Array<{ label: string; value: string }>>([])
+// 菜单管理按系统分栏：主系统固定第一栏，其余为当前客户已订阅且启用的子系统。
+const activeSubCode = ref('main')
+const systemTabs = ref<Array<{ code: string; name: string }>>([{ code: 'main', name: t('主系统') }])
 const pathMap = new Map<number, string>()
 const loading = ref(false)
 const search = reactive<Record<string, unknown>>({})
@@ -164,7 +181,7 @@ const option = reactive<Record<string, unknown>>({
   selection: true, selectionWidth: 46, selectionFixed: 'left',
   rowKey: 'id', tree: true, treeProps: { children: 'children' }, defaultExpandAll: false,
   page: false, menuWidth: 300, menuAlign: 'right',
-  header: true, tip: false,
+  header: true, tip: false, height: 'auto', index: true,
   // 原生搜索表单：由 column 上的 search:true 自动生成，搜索/清空按钮用组件默认
   searchShow: true, searchSpan: 6, searchBtnText: t("搜索"), emptyBtnText: t("重置"),
   // 启用 crud 原生按钮：顶部新增/刷新/列设置，行内编辑/删除
@@ -177,7 +194,7 @@ const option = reactive<Record<string, unknown>>({
   saveBtnText: t("确定"), updateBtnText: t("确定"), cancelBtnText: t("取消"),
   addTitle: t("新增菜单"), editTitle: t("编辑菜单"),
   column: [
-    { label: 'ID', prop: 'id', width: 70, addDisplay: false, editDisplay: false, viewDisplay: false, display: false },
+    // { label: 'ID', prop: 'id', width: 70, addDisplay: false, editDisplay: false, viewDisplay: false, display: false },
     {
       label: t("菜单类型"), prop: 'type', width: 100, type: 'radio', span: 12,
       dicData: [
@@ -197,7 +214,8 @@ const option = reactive<Record<string, unknown>>({
       // tvue 原生图标选择器：支持 el-icon-xxx / fa-solid fa-house / iconfont icon-home / #icon-home
       type: 'icon', iconList, clearable: true, placeholder: t("请选择图标"),
     },
-    { label: t("路由路径"), prop: 'path', minWidth: 180, span: 12 },
+    { label: t("路由路径"), prop: 'path', minWidth: 180, span: 12,
+      rules: [{ required: true, message: t("请输入路由路径"), trigger: 'blur' }]},
     {
       label: t("归属系统"), prop: 'subCode', width: 120, span: 12, type: 'select', dicData: [],
       clearable: false,
@@ -209,6 +227,10 @@ const option = reactive<Record<string, unknown>>({
       dicData: [{ label: t("启用"), value: true }, { label: t("停用"), value: false }],
     },
     { label: t("显示"), prop: 'visible', width: 90, span: 12, type: 'radio', dicData: yesNo },
+    {
+      label: t("设为主页"), prop: 'isHome', width: 90, span: 12, type: 'radio', dicData: yesNo,
+      // 每个系统唯一，设置后同系统其他菜单的标记由后端在同事务中清除。
+    },
     { label: t("父级菜单"), prop: 'parentId', width: 100, span: 24, disabled: true },
     { label: t("排序"), prop: 'sortNo', width: 70, span: 12, type: 'number' },
     { label: t("缓存页面"), prop: 'cache', hide: true, span: 12, type: 'radio', dicData: yesNo },
@@ -234,16 +256,18 @@ const allowedTypes = computed<MenuType[]>(() => {
 })
 
 /** 只改表单字段的 display/rules，不影响表格列（表格列用 hide） */
-const applyFormConfig = (type: MenuType, subCode = 'main'): void => {
+const applyFormConfig = (type: MenuType, subCode = activeSubCode.value): void => {
   const setDisplay = (prop: string, display: boolean): void => {
     const col = columnOf(prop)
     if (col) col.display = display
   }
   setDisplay('path', type !== 'BUTTON')
-  setDisplay('subCode', type !== 'BUTTON')
+  // 归属系统由当前 tab 决定，表单内只读展示，避免跨系统误挂。
+  setDisplay('subCode', false)
   setDisplay('componentKey', type === 'MENU')
   setDisplay('icon', type !== 'BUTTON')
   setDisplay('visible', type !== 'BUTTON')
+  setDisplay('isHome', type !== 'BUTTON')
   setDisplay('cache', type === 'MENU')
   // 目录/菜单都需要维护名称译文，必须 display:true，否则 tvue-crud 不渲染字段插槽
   setDisplay('i18n', true)
@@ -265,8 +289,8 @@ const applyFormConfig = (type: MenuType, subCode = 'main'): void => {
 
 const resetFormDefaults = (): void => {
   Object.assign(crudRef.value?.tableForm || {}, {
-    parentId: 0, type: 'DIR', code: '', title: '', path: '', subCode: 'main', componentKey: '',
-    icon: '', permission: '', sortNo: 0, visible: true, cache: false, enabled: true,
+    parentId: 0, type: 'DIR', code: '', title: '', path: '', subCode: activeSubCode.value, componentKey: '',
+    icon: '', permission: '', sortNo: 0, visible: true, cache: false, enabled: true, isHome: false,
     i18n: {}, buttons: [],
   })
 }
@@ -288,7 +312,9 @@ const onBeforeOpen = (callback: () => void, boxType: string): void => {
   form.i18n = { ...((form.i18n as Record<string, string>) || {}) }
   // 存量菜单的 gear/user 等短名映射到 Element Plus；FA / iconfont 显式值补齐为可渲染 class
   form.icon = normalizeIcon(form.icon) || form.icon
-  applyFormConfig((form.type as MenuType) || 'DIR', String(form.subCode || 'main'))
+  // 归属系统强制取当前 tab，防止编辑历史跨系统数据时把菜单挂到别的系统。
+  form.subCode = activeSubCode.value
+  applyFormConfig((form.type as MenuType) || 'DIR', activeSubCode.value)
   callback()
 }
 
@@ -303,8 +329,8 @@ const onBeforeClose = (callback: () => void): void => {
 const onFormChange = (form: Record<string, unknown>): void => {
   const type = form?.type as MenuType | undefined
   if (!type || !['DIR', 'MENU'].includes(type)) return
-  const subCode = String(form?.subCode || 'main')
-  // 切换归属系统后，若当前组件标识不属于新系统则清空，避免提交被后端严格隔离校验拒绝。
+  const subCode = activeSubCode.value
+  // 组件标识严格按当前系统隔离；切换 tab 后残留的旧标识必须清空。
   const choices = componentOptionsBySub.value[subCode] || []
   if (form && form.componentKey && !choices.some(c => c.value === form.componentKey)) {
     form.componentKey = ''
@@ -315,7 +341,7 @@ const onFormChange = (form: Record<string, unknown>): void => {
 const onLoad = async (_paged: unknown, params: Record<string, unknown>, done?: () => void): Promise<void> => {
   loading.value = true
   try {
-    const res = await listMenus()
+    const res = await listMenus(activeSubCode.value)
     componentWhitelist.value = res.componentWhitelist || []
     componentOptionsBySub.value = Object.fromEntries(
       Object.entries(res.componentOptions || {}).map(([sub, opts]) => [
@@ -325,6 +351,9 @@ const onLoad = async (_paged: unknown, params: Record<string, unknown>, done?: (
     subsystemOptions.value = (res.subsystems || []).map(s => ({ label: s.name, value: s.code }))
     const subCol = columnOf('subCode')
     if (subCol) subCol.dicData = subsystemOptions.value
+    // 归属系统列在表格里仍可读：显示当前 tab 名称。
+    if (subCol) subCol.formatter = (_row: unknown, _col: unknown, value: unknown) =>
+      subsystemOptions.value.find(s => s.value === value)?.label || String(value || '')
     pathMap.clear()
     const walk = (nodes: MenuItem[], prefix: string): void => {
       nodes.forEach(n => {
@@ -361,6 +390,32 @@ const { onSearchChange, onSearchReset } = useCrudSearch(onLoad)
 const onSelectionChange = (rows: MenuItem[]): void => { selectedRows.value = rows || [] }
 const reload = (): void => { void onLoad(null, search) }
 
+/** 切换系统 tab：重置表单到当前系统并重新拉取菜单树。 */
+const onSubsystemChange = (): void => {
+  selectedRows.value = []
+  resetFormDefaults()
+  applyFormConfig('DIR', activeSubCode.value)
+  reload()
+}
+
+/** tab 数据源：主系统 + 当前客户已订阅且启用的子系统。 */
+const loadSystemTabs = async (): Promise<void> => {
+  try {
+    const res = await listActiveSubsystems()
+    systemTabs.value = [
+      { code: 'main', name: t('主系统') },
+      ...(res.items || [])
+        .filter(sys => sys.enabled && sys.subscribed)
+        .map(sys => ({ code: sys.code, name: sys.name })),
+    ]
+    if (!systemTabs.value.some(tab => tab.code === activeSubCode.value)) {
+      activeSubCode.value = 'main'
+    }
+  } catch {
+    // 拉取失败时保留仅主系统 tab，不阻塞菜单管理。
+  }
+}
+
 /** 弹窗内的词条输入：直接写回 crud 的 tableForm，随保存一起提交 */
 const setI18nField = (target: Record<string, unknown> | undefined, lang: string, text: unknown): void => {
   if (!target) return
@@ -393,9 +448,9 @@ const openAddChild = (row: MenuItem): void => {
   parentPathText.value = pathMap.get(row.id) || row.title
   Object.assign(crudRef.value?.tableForm || {}, {
     id: undefined, parentId: row.id, type: 'MENU',
-    code: '', title: '', path: '', subCode: row.subCode || 'main', componentKey: '',
+    code: '', title: '', path: '', subCode: activeSubCode.value, componentKey: '',
     icon: '', permission: '',
-    sortNo: 0, visible: true, cache: false, enabled: true, i18n: {}, buttons: [],
+    sortNo: 0, visible: true, cache: false, enabled: true, isHome: false, i18n: {}, buttons: [],
   })
   crudRef.value?.rowAdd?.()
 }
@@ -407,7 +462,7 @@ const buildPayload = (row: Record<string, unknown>): Record<string, unknown> => 
   type: row.type,
   parentId: Number(row.parentId) || 0,
   path: String(row.path || '').trim(),
-  subCode: String(row.subCode || 'main'),
+  subCode: activeSubCode.value,
   componentKey: row.type === 'MENU' ? String(row.componentKey || '') : '',
   icon: normalizeIcon(row.icon),
   permission: String(row.permission || '').trim(),
@@ -415,6 +470,7 @@ const buildPayload = (row: Record<string, unknown>): Record<string, unknown> => 
   visible: Boolean(row.visible),
   cache: Boolean(row.cache),
   enabled: Boolean(row.enabled),
+  isHome: Boolean(row.isHome),
   redirectPath: '', linkUrl: '',
   buttons: row.type === 'MENU'
     ? ((row.buttons as MenuButton[]) || []).map(b => ({
@@ -487,11 +543,16 @@ const doBatchDelete = async (): Promise<void> => {
   } finally { deleting.value = false }
 }
 
-// 弹窗里的译文输入列依赖语言注册表；进入页面时确保已加载最新语言。
-onMounted(() => { void locale.loadLanguages() })
+// 弹窗里的译文输入列依赖语言注册表；进入页面时确保已加载最新语言与系统 tab。
+onMounted(() => {
+  void locale.loadLanguages()
+  void loadSystemTabs()
+})
 </script>
 
 <style scoped>
+.menu-subsystem-tabs { margin-bottom: 12px; }
+.menu-home-tip { margin-left: 10px; font-size: 12px; color: var(--el-text-color-secondary); }
 .button-editor { width: 100%; }
 .button-add-empty {
   width: 100%;

@@ -60,6 +60,8 @@ export interface CaptchaResponse {
 
 export interface MenuResponse {
   items: MenuNode[]
+  /** 后端配置的主页菜单编码；未配置时前端回退到内置编码 */
+  homeCode?: string
 }
 
 export interface PermissionResponse {
@@ -199,6 +201,7 @@ export interface MenuItem {
   sortNo: number
   enabled: boolean
   subCode: string
+  isHome?: boolean
   buttons: MenuButton[]
   children: MenuItem[]
 }
@@ -401,14 +404,15 @@ export const getRoleDepts = (id: number): Promise<{ items: GrantedDept[] }> =>
 export const assignRoleDepts = (id: number, deptIds: number[]): Promise<void> =>
   request<void>({ url: `/system/roles/${id}/depts`, method: 'PUT', data: { deptIds } })
 
-export const listMenus = (): Promise<{
+export const listMenus = (subCode?: string): Promise<{
   items: MenuItem[]
   componentWhitelist: string[]
   componentOptions: Record<string, ComponentOption[]>
   subsystems: SubsystemChoice[]
   menuTypes: string[]
+  homeCode?: string
 }> => request({
-  url: '/system/menus/tree', method: 'GET',
+  url: `/system/menus/tree${subCode ? `?subCode=${encodeURIComponent(subCode)}` : ''}`, method: 'GET',
 })
 
 export const listComponents = (params: Record<string, unknown>): Promise<{

@@ -67,6 +67,11 @@ export interface PropertyMenuNode {
   title: string
   i18n?: Record<string, string>
   path: string
+  componentKey?: string
+  componentPath?: string
+  componentProps?: Record<string, unknown>
+  /** 仅生成路由、不在侧栏显示（细粒度资源页）。 */
+  hidden?: boolean
   icon: string
   permission: string
   sort: number
@@ -74,8 +79,9 @@ export interface PropertyMenuNode {
 }
 
 /** 侧栏菜单来源：物业子系统接口只返回 sub_code=property 且已授权的 DIR/MENU。 */
-export const fetchPropertyMenus = (): Promise<PropertyMenuNode[]> =>
-  get<{ items: PropertyMenuNode[] }>('/system/menus').then((data) => data.items || [])
+export const fetchPropertyMenus = (): Promise<{ items: PropertyMenuNode[]; homeCode: string }> =>
+  get<{ items: PropertyMenuNode[]; homeCode?: string }>('/system/menus')
+    .then((data) => ({ items: data.items || [], homeCode: data.homeCode || '' }))
 
 export const logoutCurrentUser = async (): Promise<void> => {
   await platformHttp.post('/auth/logout')

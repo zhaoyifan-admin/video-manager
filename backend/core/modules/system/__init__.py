@@ -13,7 +13,7 @@ from .users import bp as users_bp
 from .customers import bp as customers_bp
 from .customer_auth import bp as customer_auth_bp
 from .roles import bp as roles_bp
-from .menus import bp as menus_bp
+from .menus import bp as menus_bp, home_code_for
 from .components import bp as components_bp
 from .departments import bp as departments_bp
 from .posts import bp as posts_bp
@@ -30,7 +30,10 @@ bp = Blueprint("system", __name__, url_prefix="/api/system")
 @require_login
 def menus():
     """当前用户可见菜单树，供前端动态路由与侧栏渲染。"""
-    return ok({"items": load_menus(current_user())})
+    return ok({
+        "items": load_menus(current_user()),
+        "homeCode": home_code_for("main"),
+    })
 
 
 @bp.get("/permissions")

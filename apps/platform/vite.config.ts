@@ -11,6 +11,7 @@ const apiTarget = 'http://127.0.0.1:5000'
 const subsystemProxy = {
   '/video': { target: apiTarget, changeOrigin: true },
   '/property': { target: apiTarget, changeOrigin: true },
+  '/school': { target: apiTarget, changeOrigin: true },
 }
 
 export default defineConfig({

@@ -43,13 +43,13 @@ INSERT IGNORE INTO sys_menu_component (sub_code, component_key, label, sort_no) 
   ('video', 'TaxonomyManagePage',  '分类标签管理', 20),
   ('video', 'VideoSiteManagePage', '站点管理',     30);
 
--- 4) seed 物业子系统标识（property 前端 router/dynamic.ts 的 componentMap）
-INSERT IGNORE INTO sys_menu_component (sub_code, component_key, label, sort_no) VALUES
-  ('property', 'DashboardPage',         '经营看板',     10),
-  ('property', 'CrudPage',              '通用增删改查', 20),
-  ('property', 'BillingCrudPage',       '收费管理',     30),
-  ('property', 'OverduePage',           '欠费统计',     40),
-  ('property', 'ModulePlaceholderPage', '模块占位页',   50);
+-- 4) seed 物业子系统标识（property 前端 router/dynamic.ts 按登记路径解析，无 componentMap）
+INSERT IGNORE INTO sys_menu_component (sub_code, component_key, component_path, label, sort_no) VALUES
+  ('property', 'DashboardPage',         'DashboardPage.vue',         '经营看板',     10),
+  ('property', 'CrudPage',              'CrudPage.vue',              '通用增删改查', 20),
+  ('property', 'BillingCrudPage',       'BillingCrudPage.vue',       '收费管理',     30),
+  ('property', 'OverduePage',           'OverduePage.vue',           '欠费统计',     40),
+  ('property', 'ModulePlaceholderPage', 'ModulePlaceholderPage.vue', '模块占位页',   50);
 
 -- 5) 新增「组件标识管理」菜单（挂系统管理 id=1，sort=190），以及增删改按钮。
 --    用 NOT EXISTS 保证幂等；菜单编码固定 system-component。

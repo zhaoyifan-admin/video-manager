@@ -1,0 +1,256 @@
+/* 管理端 Element Plus 主题映射：复用视频系统既有的 nf-* 色板，
+   避免引入第二套配色；视频页面不加载本文件以外的额外视觉规则。 */
+:root {
+  --el-color-primary: #e50914;
+  --el-color-primary-light-3: #f34049;
+  --el-color-primary-light-5: #f6757c;
+  --el-color-primary-dark-2: #ba0711;
+  --el-border-radius-base: 8px;
+  --el-font-size-base: var(--nf-font-base);
+  /* 表格线条收敛：只保留极弱的横向分隔，取消纵向网格 */
+  --el-table-border-color: var(--nf-line-soft);
+  --el-table-border-color-dark: var(--nf-line-soft);
+  --el-table-striped-bg-color: var(--nf-bg-subtle);
+}
+
+html[data-theme='dark'] {
+  --el-bg-color: #181818;
+  --el-bg-color-page: #0b0b0d;
+  --el-bg-color-overlay: #1f1f23;
+  --el-text-color-primary: #f5f5f5;
+  --el-text-color-regular: #b3b3b3;
+  --el-text-color-secondary: #757575;
+  --el-border-color: #26262b;
+  --el-border-color-light: #26262b;
+  --el-border-color-lighter: #26262b;
+  --el-fill-color-blank: #181818;
+  --el-fill-color-light: #1f1f23;
+  --el-fill-color: #1f1f23;
+  --nf-tab-strip-bg: #181818;
+  --nf-tab-active-bg: #2a2a30;
+  --nf-tab-active-text: var(--el-text-color-primary);
+}
+
+html[data-theme='light'] {
+  --el-bg-color: #ffffff;
+  --el-bg-color-page: #f4f4f6;
+  --el-bg-color-overlay: #ffffff;
+  --el-text-color-primary: #17171c;
+  --el-text-color-regular: #4f4f5a;
+  --el-text-color-secondary: #767682;
+  --el-border-color: #d9d9e0;
+  --el-border-color-light: #e5e5ea;
+  --el-border-color-lighter: #eeeef2;
+  --el-fill-color-blank: #ffffff;
+  --el-fill-color-light: #f4f4f6;
+  --el-fill-color: #f4f4f6;
+  --nf-tab-strip-bg: #f1f1f4;
+  --nf-tab-active-bg: color-mix(in srgb, var(--el-color-primary) 15%, transparent);
+  --nf-tab-active-text: var(--el-color-primary);
+}
+
+.console-shell {
+  background: var(--nf-bg-page);
+  color: var(--nf-text-primary);
+}
+
+.console-aside {
+  background: var(--nf-bg-card);
+}
+
+.console-header {
+  height: var(--nf-header-height);
+  background: var(--nf-bg-elevated);
+}
+
+.console-main {
+  background: var(--nf-bg-page);
+  padding: 5px;
+  overflow: hidden;
+}
+
+/* 管理端业务页统一容器：替换原 Tailwind p-1，尺寸撑满 console-main 内容区 */
+.console-page {
+  width: 100%;
+  height: 100%;
+  padding: 4px;
+  overflow: auto;
+}
+
+/* ===== 减少页面内不必要的线条：用背景与间距建立层级，而不是边框 ===== */
+.console-shell .console-aside,
+.console-shell .console-footer {
+  border-color: transparent !important;
+}
+
+/* 顶栏保留下边界线：划分「顶栏 / 标签 / 内容」三个区域。
+   颜色用 --nf-boundary-line（比 --nf-border 更浅淡），避免线条过重。
+   位于透明规则之后，同特异性下后者生效；!important 覆盖 Element Plus 默认描边。 */
+.console-shell .console-header,
+.console-shell .console-noheader-tools,
+.console-shell .console-subheader{
+  border-bottom: 1px dashed var(--nf-boundary-line) !important;
+}
+
+/* tvue 面板：保留卡片底色与圆角，去掉描边和投影 */
+.console-shell .el-card,
+.console-shell .tvue-crud__search,
+.console-shell .tvue-crud__body {
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* 表格：去掉外框与纵向网格，横向分隔线走 --nf-line-soft */
+.console-shell .el-table--border::after,
+.console-shell .el-table--border::before,
+.console-shell .el-table__inner-wrapper::before {
+  display: none;
+}
+.console-shell .el-table--border .el-table__cell {
+  border-right: none !important;
+}
+
+/* 搜索区折叠标题的分隔线 */
+.console-shell .el-collapse-item__header {
+  border-bottom: none;
+}
+
+.console-shell .el-menu {
+  border-right: none;
+  background: transparent;
+}
+
+/* SoybeanAdmin 风格布局：菜单容器 */
+.app-menu { border-right: none; background: transparent; }
+.app-menu--vertical { height: 100%; }
+.app-menu--horizontal { height: 100%; }
+.app-menu--horizontal .el-menu-item,
+.app-menu--horizontal .el-sub-menu__title { height: var(--nf-header-height); line-height: var(--nf-header-height); }
+.app-menu--primary.app-menu--vertical .el-menu-item { padding: 0 !important; justify-content: center; }
+/* 左侧菜单项压到 40px（Element 默认 56px），含分组标题与主/次级菜单 */
+.app-menu--vertical .el-menu-item,
+.app-menu--vertical .el-sub-menu__title { height: 40px; line-height: 40px; }
+.console-aside--secondary .el-menu-item { height: 40px; line-height: 40px; }
+/* 折叠侧栏时子菜单渲染为 body 下的 .el-menu--popup，不在 .app-menu--vertical 内，
+   需单独把默认 56px 压到与主菜单一致的 40px，并统一图标占位宽度。 */
+.el-menu--popup .el-menu-item,
+.el-menu--popup .el-sub-menu__title { height: 40px; line-height: 40px; }
+.el-menu--popup .app-menu-icon {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  margin-right: 8px;
+}
+/* 统一菜单图标占位宽度：el-icon 默认 24px、VbenIcon 为 16px，
+   不固定会让两类图标的文字起始位置相差 8px，造成菜单项不对齐。 */
+.app-menu--vertical:not(.app-menu--primary) .app-menu-icon {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  margin-right: 8px;
+}
+/* 暗色下 Element 默认 hover 会用淡主色底（light-9），导致白字落在浅粉底上不可读 */
+html[data-theme='dark'] .el-menu-item:hover,
+html[data-theme='dark'] .el-sub-menu__title:hover {
+  background-color: var(--nf-bg-hover) !important;
+  color: var(--el-text-color-primary) !important;
+}
+html[data-theme='dark'] .el-menu-item:hover .app-menu-icon,
+html[data-theme='dark'] .el-sub-menu__title:hover .app-menu-icon {
+  color: var(--el-text-color-primary) !important;
+}
+.console-header--horizontal { padding: 0 20px; }
+.console-header--horizontal .el-menu--horizontal > .el-menu-item,
+.console-header--horizontal .el-menu--horizontal > .el-sub-menu .el-sub-menu__title {
+  border-bottom: none;
+}
+
+/* ===== Vben 风格偏好设置：页面切换动画 ===== */
+.fade-enter-active,
+.fade-leave-active,
+.fade-slide-enter-active,
+.fade-slide-leave-active,
+.slide-left-enter-active,
+.slide-left-leave-active {
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+.fade-enter-from, .fade-leave-to { opacity: 0; }
+.fade-slide-enter-from { opacity: 0; transform: translateY(10px); }
+.fade-slide-leave-to { opacity: 0; transform: translateY(-6px); }
+.slide-left-enter-from { opacity: 0; transform: translateX(24px); }
+.slide-left-leave-to { opacity: 0; transform: translateX(-24px); }
+
+/* ===== 标签页风格（浏览器样式在 GlobalTab.vue 内实现） ===== */
+.console-shell .global-tab--card .tab-item { border-radius: 6px; }
+.console-shell .global-tab--plain .tab-item {
+  border-color: transparent;
+  background: transparent;
+}
+.console-shell .global-tab--plain .tab-item.active {
+  border-color: var(--el-color-primary-light-5);
+  background: var(--el-color-primary-light-9);
+}
+
+/* ===== 紧凑模式 ===== */
+html.compact {
+  --nf-header-height: 44px;
+  --nf-subheader-height: 30px;
+}
+html.compact .console-main { padding: 0; }
+html.compact .console-page { padding: 0; }
+html.compact .global-tab { height: 28px; flex-basis: 28px; }
+/* 紧凑条带仅 28px：标签撑满内容区（扣除上下 padding 与下边界线），避免溢出 */
+html.compact .global-tab .tab-item { height: 100%; }
+
+/* ===== 暗色模式切换：从触发点扩散的圆形揭示动画 =====
+   View Transitions 捕获旧页面为静态快照，新页面用 clip-path 圆形从按钮位置扩张覆盖，
+   形成「新主题像水波一样铺开」的效果；坐标与半径由 theme.toggleWithReveal 写入 root。 */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+/* 旧主题快照留在底层，不做动画 */
+::view-transition-old(root) {
+  z-index: 1;
+}
+/* 新主题从点击点圆形扩张覆盖旧主题 */
+::view-transition-new(root) {
+  z-index: 2;
+  animation: nf-theme-reveal 620ms cubic-bezier(0.25, 1, 0.3, 1) both;
+}
+@keyframes nf-theme-reveal {
+  from {
+    clip-path: circle(0px at var(--nf-reveal-x, 50%) var(--nf-reveal-y, 50%));
+  }
+  to {
+    clip-path: circle(var(--nf-reveal-radius, 150vmax) at var(--nf-reveal-x, 50%) var(--nf-reveal-y, 50%));
+  }
+}
+/* 动画期间锁定滚动条，避免快照与实际布局尺寸不一致产生接缝 */
+html.theme-revealing,
+html.theme-revealing body {
+  overflow: hidden;
+}
+
+/* 降级方案：不支持 View Transitions 时的全屏淡入淡出遮罩 */
+.nf-theme-fallback {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  background: var(--nf-bg-page);
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.nf-theme-fallback.is-active {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) { animation: none; }
+  .nf-theme-fallback { transition: none; }
+}

@@ -61,7 +61,7 @@ import { localizedMenu, t } from '@/locales'
 import { computed, onMounted, ref, watch } from 'vue'
 import { Expand, Fold } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { MenuNode } from '@video-manager/shared'
+import { HOME_MENU_CODES, withHomeFirst, type MenuNode } from '@video-manager/shared'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
 import { useNoticeStore } from '../stores/notices'
@@ -91,10 +91,18 @@ const watermarkText = computed(() => {
   return `${name} · ${new Date().toLocaleDateString('zh-CN')}`
 })
 
+// hidden 节点由后端下发，仅生成路由（细粒度资源页），不进入侧栏。
+const stripHidden = (nodes: MenuNode[]): MenuNode[] =>
+  nodes.filter((node) => !node.hidden).map((node) => ({
+    ...node,
+    children: node.children ? stripHidden(node.children) : undefined,
+  }))
+
 // 物业根节点只用于分组：单 DIR 时提升其子节点，保持扁平侧栏。
 const menuItems = computed<MenuNode[]>(() => {
-  const roots = auth.menus || []
-  return roots.length === 1 && roots[0].type === 'DIR' ? (roots[0].children || []) : roots
+  const roots = stripHidden(auth.menus || [])
+  const items = roots.length === 1 && roots[0].type === 'DIR' ? (roots[0].children || []) : roots
+  return withHomeFirst(items, auth.homeCode || HOME_MENU_CODES.property)
 })
 
 const findByPath = (nodes: MenuNode[] | undefined, path: string): MenuNode | null => {
