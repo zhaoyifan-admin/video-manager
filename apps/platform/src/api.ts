@@ -132,6 +132,8 @@ export interface PasswordPolicy {
 export interface SystemUser {
   id: number
   customerId: number
+  subCode: string
+  isSubsystemAdmin: boolean
   username: string
   displayName: string
   phone: string
@@ -152,6 +154,8 @@ export interface UserPayload {
   username?: string
   password?: string
   customerId?: number
+  subCode?: string
+  isSubsystemAdmin?: boolean
   displayName: string
   phone?: string
   email?: string
@@ -212,6 +216,7 @@ export interface ComponentItem {
   subCode: string
   componentKey: string
   componentPath: string
+  pathType: 'DIR' | 'MENU'
   label: string
   sortNo: number
   enabled: boolean
@@ -221,6 +226,7 @@ export interface ComponentOption {
   value: string
   label: string
   path?: string
+  pathType?: 'DIR' | 'MENU'
 }
 
 export interface SubsystemChoice {
@@ -423,10 +429,23 @@ export const listComponents = (params: Record<string, unknown>): Promise<{
   subsystems: SubsystemChoice[]
 }> => request({ url: `/system/components${query(params)}`, method: 'GET' })
 
-export const getComponentOptions = (subCode: string): Promise<{
+export const getComponentOptions = (
+  subCode: string,
+  pathType?: 'DIR' | 'MENU',
+): Promise<{
   items: ComponentOption[]
   subCode: string
-}> => request({ url: `/system/components/options${query({ subCode })}`, method: 'GET' })
+  pathType: string
+}> => request({ url: `/system/components/options${query({ subCode, pathType })}`, method: 'GET' })
+
+export const getComponentViewPaths = (
+  subCode: string,
+  pathType: 'DIR' | 'MENU',
+): Promise<{
+  items: Array<{ value: string; label: string }>
+  subCode: string
+  pathType: string
+}> => request({ url: `/system/components/view-paths${query({ subCode, pathType })}`, method: 'GET' })
 
 export const createComponent = (data: Record<string, unknown>): Promise<{ id: number }> =>
   request<{ id: number }>({ url: '/system/components', method: 'POST', data })
@@ -567,6 +586,8 @@ export interface NoticeItem {
   status: 'DRAFT' | 'SCHEDULED' | 'PUBLISHED' | 'WITHDRAWN'
   publisherName: string
   readCount: number
+  customerId?: number
+  subCode?: string
 }
 
 export interface MyNoticeItem extends NoticeItem {
@@ -947,6 +968,38 @@ export interface CustomerAuditPreview {
 export const listCustomerRoles = (customerId: number): Promise<{ customerId: number; items: CustomerRole[] }> =>
   request<{ customerId: number; items: CustomerRole[] }>({
     url: `/system/customers/${customerId}/roles`, method: 'GET',
+  })
+
+export interface AvailableCustomerRole {
+  id: number
+  code: string
+  name: string
+  /** 角色来源：template 主系统模板 / own 本客户自建 */
+  roleKind?: 'template' | 'own'
+}
+
+/** 可添加的角色：主系统模板 + 本客户自建角色，排除已登记到本客户的。 */
+export const listAvailableCustomerRoles = (
+  customerId: number,
+): Promise<{ customerId: number; items: AvailableCustomerRole[] }> =>
+  request<{ customerId: number; items: AvailableCustomerRole[] }>({
+    url: `/system/customers/${customerId}/roles/available`, method: 'GET',
+  })
+
+/** 登记一个已有角色供本客户使用（仅登记客户维度，不新建角色）。 */
+export const addCustomerRole = (
+  customerId: number, roleId: number,
+): Promise<{ customerId: number; id: number }> =>
+  request<{ customerId: number; id: number }>({
+    url: `/system/customers/${customerId}/roles`, method: 'POST', data: { roleId },
+  })
+
+/** 停用该客户对主系统角色的使用（不删除主系统角色）；被账号占用时后端拒绝。 */
+export const removeCustomerRole = (
+  customerId: number, roleId: number,
+): Promise<{ customerId: number; id: number }> =>
+  request<{ customerId: number; id: number }>({
+    url: `/system/customers/${customerId}/roles/${roleId}`, method: 'DELETE',
   })
 
 export const getCustomerPermissions = (

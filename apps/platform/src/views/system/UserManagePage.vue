@@ -67,6 +67,7 @@
 import { t } from '@/locales'
 import { crudPermission } from '../../utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
+import { asCustomerChoices } from '@/utils/customer'
 import {reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import type {UploadFile} from 'element-plus'
@@ -103,7 +104,7 @@ const templateUrl = userImportTemplateUrl()
 const roleName = (code: string): string =>
     formOptions.roles.find((item) => item.code === code)?.name || code
 
-const option = reactive<Record<string, unknown>>({card: true, border: false, stripe: true, index: true, selection: false, searchMenuSpan: 24, height: 'auto',
+const option = reactive<Record<string, unknown>>({card: true, border: false, stripe: true, index: true, selection: false, searchMenuSpan: 24,
   column: [
     {label: t("用户名"), prop: 'username', search: true, editDisplay: false, width: 130, rules: [{ required: true, message: t('请输入用户名'), trigger: 'blur' }]},
     {label: t("密码"), prop: 'password', type: 'password', showPassword: true, hide: true, addDisplay: true, editDisplay: false, viewDisplay: false, rules: [
@@ -116,6 +117,8 @@ const option = reactive<Record<string, unknown>>({card: true, border: false, str
       }, trigger: 'blur' },
     ]},
     {label: t("归属客户"), prop: 'customerId', type: 'select', dicData: [], props: {label: 'name', value: 'id'}, search: true, minWidth: 130, cascader: ['roleCodes'], rules: [{ required: true, message: t('请选择归属客户'), trigger: 'change' }]},
+    {label: t("系统归属"), prop: 'subCode', addDisplay: false, editDisplay: false, width: 110},
+    {label: t("管理账号"), prop: 'isSubsystemAdmin', type: 'switch', addDisplay: false, editDisplay: false, width: 90},
     {label: t("姓名"), prop: 'displayName', search: true},
     {label: t("部门"), prop: 'deptId', type: 'tree', dicData: [], props: {label: 'name', value: 'id'}, search: true, hide: true},
     {label: t("角色"), prop: 'roleCodes', type: 'select', multiple: true, dicUrl: '/api/system/roles/options?customerId={{key}}', props: {label: 'name', value: 'code'}, minWidth: 160},
@@ -141,11 +144,11 @@ const loadOptions = async (): Promise<void> => {
   if (dept) dept.dicData = options.departments
   if (roles) roles.dicData = options.roles
   if (posts) posts.dicData = options.posts
-  if (customer) customer.dicData = formOptions.customers
+  if (customer) customer.dicData = asCustomerChoices(formOptions.customers, t)
   try {
     const customers = await listCustomers({pageNum: 1, pageSize: 200, status: 1})
     formOptions.customers = customers.items
-    if (customer) customer.dicData = customers.items
+    if (customer) customer.dicData = asCustomerChoices(customers.items, t)
   } catch {
     // 无 system:customer:list 权限时降级：客户选项为空，由后端按操作者归属兜底
   }

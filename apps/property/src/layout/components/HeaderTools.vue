@@ -146,6 +146,7 @@ import VbenIcon from '../../components/VbenIcon.vue'
 import { useAuthStore } from '../../stores/auth'
 import { useLocaleStore } from '../../stores/locale'
 import { useNoticeStore } from '../../stores/notices'
+import { useTabsStore } from '../../stores/tabs'
 import { useThemeStore } from '../../stores/theme'
 import { gotoPropertyLogin } from '../../utils/navigation'
 
@@ -155,6 +156,7 @@ const auth = useAuthStore()
 const theme = useThemeStore()
 const locale = useLocaleStore()
 const notices = useNoticeStore()
+const tabs = useTabsStore()
 const user = computed(() => auth.user)
 
 const openNotices = (): void => { void router.push('/notices') }
@@ -200,6 +202,7 @@ const doLogout = async (): Promise<void> => {
   await logoutCurrentUser().catch(() => {})
   auth.resetAuth()
   notices.reset()
+  tabs.reset()
   gotoPropertyLogin()
 }
 

@@ -74,7 +74,9 @@ def _can_manage(row):
 @require_perm("system:role:list")
 def list_roles():
     page, size = page_args()
-    conditions, args = [], []
+    # 主系统角色管理只显示 main 归属；子系统自建角色在各自系统内管理。
+    conditions = ["COALESCE(NULLIF(r.sub_code, ''), 'main') = 'main'"]
+    args = []
     raw_customer = request.args.get("customerId")
     if is_platform_admin(g.user):
         # 平台方按归属精确筛选；不传则看模板 + 全部客户自建角色。
@@ -125,7 +127,8 @@ def role_options():
     if not is_platform_admin(g.user) and customer_id not in (0, _own_customer_id()):
         return fail("无权查看其他客户角色", 403)
     rows = db.query(
-        "SELECT r.role_code, r.role_name, r.customer_id FROM sys_role r "
+        "SELECT r.role_code, r.role_name, r.customer_id, "
+        "COALESCE(NULLIF(r.sub_code, ''), 'main') AS sub_code FROM sys_role r "
         "WHERE r.status = 1 AND ("
         "  r.customer_id = %s "
         "  OR (r.customer_id = 0 AND EXISTS (SELECT 1 FROM sys_customer_role cr0 "
@@ -134,9 +137,16 @@ def role_options():
         (customer_id, customer_id),
     )
     options = {}
+    system_names = {"main": "主系统", "property": "物业", "school": "校务"}
     for row in rows:
         # 客户自建排在模板之前，setdefault 保证同编码不被模板覆盖。
-        options.setdefault(row["role_code"], {"code": row["role_code"], "name": row["role_name"]})
+        sub_code = row["sub_code"] or "main"
+        label = row["role_name"] if sub_code == "main" else (
+            f"{system_names.get(sub_code, sub_code)}·{row['role_name']}"
+        )
+        options.setdefault(row["role_code"], {
+            "code": row["role_code"], "name": label, "subCode": sub_code,
+        })
     return ok(list(options.values()))
 
 

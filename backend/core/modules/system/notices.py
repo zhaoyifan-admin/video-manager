@@ -3,6 +3,10 @@
 可见性统一由状态 + 时间决定：状态 PUBLISHED、publish_at 已到、且未被撤回。
 定时发布采用惰性发布（查询时把到点的 SCHEDULED 转为 PUBLISHED），
 单进程/多进程都幂等，无需后台线程；撤回只改状态，不清空已读回执。
+
+归属隔离：公告按 customer_id + sub_code 切片；平台超管沿用 rbac 的全量语义
+（按钮级授权对超管不生效），可读写全部公告，其余账号只能读改本客户 + 本系统的公告。
+状态机在后端强校验：草稿不可撤回、已撤回不可编辑/再发布、重复发布清空已读回执。
 """
 from datetime import datetime
 
@@ -11,13 +15,16 @@ from flask import Blueprint, g, request
 import db
 from auth import require_login
 from responses import fail, ok
+from core.customer_context import customer_id_of, is_platform_admin, sub_code_from_request
 from core.security import require_perm
+from core.subsystem_code import normalize as normalize_sub_code
 from .support import page_args
 
 bp = Blueprint("system_notices", __name__)
 
 NOTICE_TYPES = ("NOTICE", "ANNOUNCEMENT")
 STATUSES = ("DRAFT", "SCHEDULED", "PUBLISHED", "WITHDRAWN")
+MANAGEABLE_STATUSES = ("DRAFT", "SCHEDULED", "PUBLISHED")
 VISIBLE_SQL = (
     "n.status = 'PUBLISHED' AND (n.publish_at IS NULL OR n.publish_at <= NOW()) "
     "AND (n.withdraw_at IS NULL OR n.withdraw_at > NOW())"
@@ -46,6 +53,24 @@ def _lazy_publish():
     )
 
 
+def _scope():
+    """当前请求的公告归属：客户 + 子系统。超管返回 None 表示不限制。"""
+    if is_platform_admin(g.user):
+        return None
+    return customer_id_of(g.user), normalize_sub_code(sub_code_from_request(request))
+
+
+def _scope_clause(scope, alias="n"):
+    """生成归属过滤片段；参数化，避免字符串拼值。"""
+    if not scope:
+        return "", []
+    customer_id, sub_code = scope
+    return (
+        f" AND {alias}.customer_id = %s AND {alias}.sub_code = %s",
+        [customer_id, sub_code],
+    )
+
+
 def _row(row):
     return {
         "id": row["id"], "title": row["title"], "contentMd": row["content_md"] or "",
@@ -57,7 +82,35 @@ def _row(row):
 
 
 def _get_notice(notice_id):
-    return db.query("SELECT * FROM sys_notice WHERE id = %s", (notice_id,), one=True)
+    row = db.query("SELECT * FROM sys_notice WHERE id = %s", (notice_id,), one=True)
+    if not row:
+        return None
+    scope = _scope()
+    if scope:
+        cid, sub = scope
+        if int(row.get("customer_id") or 0) != cid or normalize_sub_code(row.get("sub_code")) != sub:
+            return None
+    return row
+
+
+def _normalize_time(value):
+    """DB 返回 datetime，请求传入字符串；统一为可比较的 'YYYY-MM-DD HH:mm:ss'。"""
+    if not value:
+        return None
+    if isinstance(value, datetime):
+        return value.strftime("%Y-%m-%d %H:%M:%S")
+    return str(value)
+
+
+def _validate_time_range(publish_at, withdraw_at):
+    """撤回时间必须晚于发布时间，且不能已过期，否则公告可见窗口为空。"""
+    publish_at = _normalize_time(publish_at)
+    withdraw_at = _normalize_time(withdraw_at)
+    if withdraw_at and publish_at and withdraw_at <= publish_at:
+        return "撤回时间必须晚于发布时间"
+    if withdraw_at and withdraw_at <= datetime.now().strftime("%Y-%m-%d %H:%M:%S"):
+        return "撤回时间必须晚于当前时间"
+    return ""
 
 
 # ---------------- 管理端 ----------------
@@ -81,15 +134,16 @@ def list_notices():
     if status in STATUSES:
         where.append("n.status = %s")
         args.append(status)
-    clause = ("WHERE " + " AND ".join(where)) if where else ""
-    total = db.query(f"SELECT COUNT(*) c FROM sys_notice n {clause}", args, one=True)["c"]
+    scope_sql, scope_args = _scope_clause(_scope())
+    clause = ("WHERE " + " AND ".join(where) + scope_sql) if (where or scope_sql) else ""
+    total = db.query(f"SELECT COUNT(*) c FROM sys_notice n {clause}", args + scope_args, one=True)["c"]
     rows = db.query(
         "SELECT n.*, u.username publisher_name, "
         "(SELECT COUNT(*) FROM sys_notice_receipt r WHERE r.notice_id = n.id) read_count "
         f"FROM sys_notice n LEFT JOIN users u ON u.id = n.publisher_id {clause} "
         "ORDER BY COALESCE(n.publish_at, n.created_at) DESC, n.id DESC "
         "LIMIT %s OFFSET %s",
-        args + [size, (page - 1) * size],
+        args + scope_args + [size, (page - 1) * size],
     )
     return ok({"items": [_row(row) for row in rows], "total": total,
                "page": page, "pageSize": size})
@@ -113,20 +167,23 @@ def create_notice():
     except ValueError as exc:
         return fail(str(exc))
     status = str(data.get("status") or "DRAFT").strip()
-    if status not in STATUSES:
+    # 已撤回状态不可直接创建：只能由 withdraw 动作进入，避免绕过状态机。
+    if status not in MANAGEABLE_STATUSES:
         return fail("公告状态不合法")
     if status == "SCHEDULED" and not publish_at:
         return fail("定时发布必须指定发布时间")
     if status == "PUBLISHED":
         publish_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    if status == "DRAFT":
-        # 草稿即使填了 publishAt 也不进入轮询，必须显式发布。
-        status = "DRAFT"
+    error = _validate_time_range(publish_at, withdraw_at)
+    if error:
+        return fail(error)
+    scope = _scope() or (customer_id_of(g.user), normalize_sub_code(sub_code_from_request(request)))
+    customer_id, sub_code = scope
     result = db.execute(
         "INSERT INTO sys_notice (title, content_md, notice_type, publish_at, withdraw_at, "
-        "publisher_id, status) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        "publisher_id, status, customer_id, sub_code) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (title, content, notice_type, publish_at, withdraw_at,
-         g.user["id"], status),
+         g.user["id"], status, customer_id, sub_code),
     )
     return ok({"id": result["lastrowid"]})
 
@@ -153,6 +210,13 @@ def update_notice(notice_id):
         return fail(str(exc))
     if existing["status"] == "SCHEDULED" and not publish_at:
         return fail("定时发布必须保留发布时间")
+    # 已发布公告的发布时间不能改到未来，否则管理端可见、用户端不可见。
+    if (existing["status"] == "PUBLISHED" and publish_at
+            and publish_at > datetime.now().strftime("%Y-%m-%d %H:%M:%S")):
+        return fail("已发布公告的发布时间不能晚于当前时间")
+    error = _validate_time_range(publish_at, withdraw_at)
+    if error:
+        return fail(error)
     db.execute(
         "UPDATE sys_notice SET title = %s, content_md = %s, notice_type = %s, "
         "publish_at = %s, withdraw_at = %s WHERE id = %s",
@@ -178,12 +242,20 @@ def publish_notice(notice_id):
     existing = _get_notice(notice_id)
     if not existing:
         return fail("公告不存在", 404)
-    if existing["status"] == "WITHDRAWN":
-        return fail("已撤回的公告不可再次发布")
+    if existing["status"] == "PUBLISHED":
+        return fail("公告已发布")
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    # 发布动作会清空 withdraw_at；只有 DRAFT/SCHEDULED 上手工设置的"未来自动撤回"
+    # 才需要校验，已撤回态的 withdraw_at 是历史值，不应阻断再发布。
+    if (existing["status"] != "WITHDRAWN"
+            and _validate_time_range(now, existing["withdraw_at"])):
+        return fail("撤回时间不能早于当前时间，请先修改或清除")
+    # 撤回后再发布视为新公告：清空历史回执，用户端重新提示未读。
+    db.execute("DELETE FROM sys_notice_receipt WHERE notice_id = %s", (notice_id,))
     db.execute(
-        "UPDATE sys_notice SET status = 'PUBLISHED', publish_at = NOW(), withdraw_at = NULL "
+        "UPDATE sys_notice SET status = 'PUBLISHED', publish_at = %s, withdraw_at = NULL "
         "WHERE id = %s",
-        (notice_id,),
+        (now, notice_id),
     )
     return ok({"id": notice_id, "status": "PUBLISHED"})
 
@@ -192,8 +264,13 @@ def publish_notice(notice_id):
 @require_login
 @require_perm("system:notice:withdraw")
 def withdraw_notice(notice_id):
-    if not _get_notice(notice_id):
+    existing = _get_notice(notice_id)
+    if not existing:
         return fail("公告不存在", 404)
+    if existing["status"] == "WITHDRAWN":
+        return fail("公告已撤回")
+    if existing["status"] == "DRAFT":
+        return fail("草稿无需撤回，可直接删除")
     db.execute(
         "UPDATE sys_notice SET status = 'WITHDRAWN', withdraw_at = NOW() WHERE id = %s",
         (notice_id,),
@@ -210,16 +287,18 @@ def my_notices():
     _lazy_publish()
     page, size = page_args()
     user_id = g.user["id"]
+    scope_sql, scope_args = _scope_clause(_scope())
     total = db.query(
-        f"SELECT COUNT(*) c FROM sys_notice n WHERE {VISIBLE_SQL}", one=True
+        f"SELECT COUNT(*) c FROM sys_notice n WHERE {VISIBLE_SQL}{scope_sql}",
+        scope_args, one=True,
     )["c"]
     rows = db.query(
         "SELECT n.*, u.username publisher_name, "
         "CASE WHEN r.read_at IS NULL THEN 0 ELSE 1 END AS read_flag "
         "FROM sys_notice n LEFT JOIN users u ON u.id = n.publisher_id "
         "LEFT JOIN sys_notice_receipt r ON r.notice_id = n.id AND r.user_id = %s "
-        f"WHERE {VISIBLE_SQL} ORDER BY n.publish_at DESC, n.id DESC LIMIT %s OFFSET %s",
-        [user_id, size, (page - 1) * size],
+        f"WHERE {VISIBLE_SQL}{scope_sql} ORDER BY n.publish_at DESC, n.id DESC LIMIT %s OFFSET %s",
+        [user_id] + scope_args + [size, (page - 1) * size],
     )
     items = [{**_row(row), "read": bool(row["read_flag"])} for row in rows]
     return ok({"items": items, "total": total, "page": page, "pageSize": size})
@@ -230,11 +309,12 @@ def my_notices():
 @require_perm("system:notice:read")
 def unread_count():
     _lazy_publish()
+    scope_sql, scope_args = _scope_clause(_scope())
     row = db.query(
         "SELECT COUNT(*) c FROM sys_notice n "
         "LEFT JOIN sys_notice_receipt r ON r.notice_id = n.id AND r.user_id = %s "
-        f"WHERE {VISIBLE_SQL} AND r.read_at IS NULL",
-        (g.user["id"],), one=True,
+        f"WHERE {VISIBLE_SQL}{scope_sql} AND r.read_at IS NULL",
+        [g.user["id"]] + scope_args, one=True,
     )
     return ok({"count": row["c"]})
 
@@ -244,9 +324,10 @@ def unread_count():
 @require_perm("system:notice:read")
 def mark_read(notice_id):
     _lazy_publish()
+    scope_sql, scope_args = _scope_clause(_scope())
     visible = db.query(
-        f"SELECT n.id FROM sys_notice n WHERE n.id = %s AND {VISIBLE_SQL}",
-        (notice_id,), one=True,
+        f"SELECT n.id FROM sys_notice n WHERE n.id = %s AND {VISIBLE_SQL}{scope_sql}",
+        [notice_id] + scope_args, one=True,
     )
     if not visible:
         return fail("公告不存在或已撤回", 404)

@@ -37,6 +37,8 @@ interface DynamicEntry {
     permission?: string
     cache: boolean
     icon?: string
+    resource?: string
+    mode?: string
   }
 }
 
@@ -71,6 +73,8 @@ const collectMenuRoutes = (
           permission: node.permission,
           cache: Boolean(node.cache),
           icon: node.icon,
+          resource: node.componentProps?.resource as string | undefined,
+          mode: node.componentProps?.mode as string | undefined,
         },
       })
     }
@@ -104,6 +108,7 @@ export const syncSchoolRoutes = async (router: Router, user: CurrentUser | null)
     id: user?.id,
     routes: visibleRoutes.map((item) => item.name),
     components: visibleRoutes.map((item) => item.node.componentPath || ''),
+    resources: visibleRoutes.map((item) => item.meta.resource || ''),
     permissions: user?.permissions || [],
   })
   if (signature === routesSignature) return false

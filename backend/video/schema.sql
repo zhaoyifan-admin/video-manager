@@ -1002,11 +1002,14 @@ CREATE TABLE IF NOT EXISTS sys_notice (
   publish_at   DATETIME NULL DEFAULT NULL COMMENT '发布时间；NULL 表示立即发布',
   withdraw_at  DATETIME NULL DEFAULT NULL COMMENT '撤回时间',
   publisher_id INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '发布人 users.id，0 表示系统',
+  customer_id  INT UNSIGNED NOT NULL DEFAULT 1 COMMENT '归属客户：sys_customer.id，1=平台运营方',
+  sub_code     VARCHAR(64) NOT NULL DEFAULT 'main' COMMENT '归属子系统：main/video/property/school',
   status       VARCHAR(20) NOT NULL DEFAULT 'DRAFT' COMMENT '状态：DRAFT/SCHEDULED/PUBLISHED/WITHDRAWN',
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
-  KEY idx_notice_status (status, publish_at)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='通知公告：撤回不物理删除，发布/撤回以状态与时间为准';
+  KEY idx_notice_status (status, publish_at),
+  KEY idx_notice_scope (customer_id, sub_code, status, publish_at)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='通知公告：按客户/子系统隔离，撤回不物理删除';
 
 CREATE TABLE IF NOT EXISTS sys_notice_receipt (
   notice_id INT UNSIGNED NOT NULL COMMENT '公告 ID，指向 sys_notice.id',
@@ -1104,7 +1107,7 @@ SELECT r.id, m.id FROM sys_role r
 JOIN sys_menu m ON m.status = 1 AND m.menu_code IN ('notice-center', 'system-notice-read')
 WHERE r.role_code IN ('manager', 'reviewer', 'user');
 
--- manager 是系统管理员角色：可查看 P2 三类管理页并新增/编辑，但不含删除与撤回。
+-- manager 是系统管理员角色：可查看 P2 三类管理页并管理公告（含删除与撤回，与存量库一致）。
 INSERT IGNORE INTO sys_role_menu (role_id, menu_id)
 SELECT r.id, m.id FROM sys_role r
 JOIN sys_menu m ON m.status = 1 AND m.menu_code IN ('system-dict', 'system-config', 'system-notice')
@@ -1115,7 +1118,8 @@ SELECT r.id, m.id FROM sys_role r
 JOIN sys_menu m ON m.status = 1 AND m.permission_code IN (
   'system:dict:create','system:dict:update','system:dict:item',
   'system:config:update','system:config:refresh',
-  'system:notice:create','system:notice:update','system:notice:publish'
+  'system:notice:create','system:notice:update','system:notice:publish',
+  'system:notice:delete','system:notice:withdraw'
 )
 WHERE r.role_code = 'manager';
 

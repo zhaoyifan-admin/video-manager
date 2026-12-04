@@ -17,6 +17,7 @@ const toMenuNode = (node: SchoolMenuNode): MenuNode => ({
   path: toSchoolRoutePath(node.path),
   componentKey: node.code,
   componentPath: node.componentPath,
+  componentProps: node.componentProps,
   icon: node.icon,
   permission: node.permission,
   sort: node.sort,

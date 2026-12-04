@@ -198,6 +198,7 @@ import {
 } from '../../api'
 import { useAuthStore } from '../../stores/auth'
 import { can } from '../../utils/permission'
+import { openSubsystemInNewTab } from '@/utils/subsystem'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -241,7 +242,7 @@ const hour = now.getHours()
 const greeting = computed(() => hour < 6 ? '夜深了' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : t("晚上好"))
 
 const go = (path: string): void => { void router.push(path) }
-const openSubsystem = (s: SubsystemItem): void => { window.location.assign(s.path) }
+const openSubsystem = (s: SubsystemItem): void => { openSubsystemInNewTab(s.path) }
 const shortDate = (value: string | null): string => value ? value.slice(5, 10) : '—'
 const formatBytes = (bytes: number): string => {
   if (!bytes) return '0 B'

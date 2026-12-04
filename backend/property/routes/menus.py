@@ -10,6 +10,7 @@ from flask import Blueprint, g
 import db
 from ..auth import require_login
 from core import i18n_store
+from core.customer_context import is_platform_admin
 from core.rbac import load_identity
 from core.modules.system.menus import home_code_for
 from responses import ok
@@ -47,7 +48,8 @@ def list_menus():
     user = g.property_user
     identity = load_identity(user)
     permissions = set(identity.get("permissions") or [])
-    is_admin = "*" in permissions or (user.get("role") or "") == "admin"
+    # 只有平台运营方超管才豁免菜单过滤；客户方 admin 同样受本客户角色授权约束。
+    is_admin = "*" in permissions or is_platform_admin(user)
 
     rows = db.query(
         "SELECT id, menu_code, parent_id, menu_type, title, route_path, icon_key, "

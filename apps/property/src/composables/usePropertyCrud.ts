@@ -131,7 +131,7 @@ export const usePropertyCrud = (resource: CrudResource) => {
 
   const option = reactive<Record<string, unknown>>({
     card: true, border: false, stripe: true, index: true, menuWidth: 150,
-    searchSpan: 6, searchMenuSpan: 6, height: 'auto', column: columns(),
+    searchSpan: 6, searchMenuSpan: 6,  column: columns(),
   })
 
   const refreshColumns = (): void => { option.column = columns() }

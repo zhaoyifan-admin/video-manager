@@ -62,6 +62,20 @@ def _load_roles(user_id, legacy_role):
     return [row["role_code"] for row in rows]
 
 
+def has_active_role(user_id):
+    """账号是否至少绑定一个启用角色（sys_user_role 为单一真源）。
+
+    登录入口用它拒绝「无角色」账号；旧库缺 sys_user_role/sys_role 时返回 True，
+    避免迁移窗口把所有存量账号锁在门外。
+    """
+    rows = _safe_query(
+        "SELECT 1 FROM sys_user_role ur JOIN sys_role r ON r.id = ur.role_id "
+        "WHERE ur.user_id = %s AND r.status = 1 LIMIT 1",
+        (user_id,),
+    )
+    return True if rows is None else bool(rows)
+
+
 def _load_permissions(user_id, roles, version, customer_id=None):
     key = f"permissions:{user_id}:{version}"
 

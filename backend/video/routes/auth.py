@@ -21,7 +21,7 @@ from auth import (
 )
 from responses import ok, fail
 from core.audit import record_login
-from core.rbac import load_identity
+from core.rbac import has_active_role, load_identity
 from core.customer_context import customer_id_of, sub_permissions
 from core import captcha as captcha_core
 from core import captcha_config
@@ -119,14 +119,25 @@ def register():
         return fail(message)
     if len(password) < 6:
         return fail("密码至少 6 位")
+    # 注册必须与默认角色绑定在同一事务内：无角色账号将被登录入口拒绝。
+    from core.modules.system.support import get_conn, sync_user_roles
+
+    conn = get_conn()
     try:
-        db.execute(
+        conn.execute(
             "INSERT INTO users (username, password_hash) VALUES (%s, %s)",
             (username, hash_password(password)),
         )
+        user_id = conn.lastrowid
+        sync_user_roles(conn, user_id, ["user"], 1, sub_code="main")
+        conn.commit()
     except Exception:
-        # 并发注册同名撞 UNIQUE 索引：按防重失败处理，避免 500
-        return fail("该用户名已被注册")
+        conn.rollback()
+        # 并发注册同名撞 UNIQUE 索引：按防重失败处理，避免 500。
+        exists = db.query("SELECT id FROM users WHERE username = %s", (username,), one=True)
+        return fail("该用户名已被注册" if exists else "注册失败，请联系管理员")
+    finally:
+        conn.close()
     user = db.query("SELECT id, username FROM users WHERE username = %s", (username,), one=True)
     set_login(user["id"])  # 注册即登录
     return ok(_public(user))
@@ -177,6 +188,16 @@ def login():
         except Exception:  # noqa: BLE001 - 审计不影响登录
             pass
         return fail("用户名或密码错误")
+    # 无角色账号禁止登录：角色是菜单与权限码的唯一来源，空角色账号登录后没有任何可用功能。
+    if not has_active_role(user["id"]):
+        try:
+            record_login(
+                user_id=user["id"], account=username, success=False,
+                fail_reason="账号未分配角色", customer_id=customer_id, sub_code=sub_code,
+            )
+        except Exception:  # noqa: BLE001 - 审计不影响登录
+            pass
+        return fail("账号未分配角色，请联系管理员")
     set_login(user["id"])
     try:
         record_login(user_id=user["id"], account=username, success=True,

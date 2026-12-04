@@ -1,8 +1,8 @@
 """跨系统权限配置：按「客户 + 子系统」隔离的角色授权树与保存。
 
 核心约束：
-1. 共用角色模型下可配置两类角色：客户已启用的平台模板（sys_customer_role 登记）
-   与本客户自建角色（sys_role.customer_id=客户id）；不碰其他客户的授权；
+1. 可配置角色源 = 主系统模板（customer_id=0）+ 本客户自建角色（customer_id=本客户）；
+   添加/移除只写 sys_customer_role 登记，绝不触碰 sys_role 全局定义与其他客户授权；
 2. 菜单树 SQL 强制按 sub_code 过滤，杜绝跨系统菜单混入；
 3. 保存只替换当前 (customer_id, role_id) 在该 sub_code 下的 sys_role_menu 行，
    不触碰其他客户或该角色在其他子系统的授权；
@@ -53,6 +53,16 @@ def _subscribed(customer_id, sub_code):
     ) is not None
 
 
+def _assigned_user_count(customer_id, role_id):
+    """该客户下仍分配此角色的账号数；删除角色前必须清零。"""
+    row = db.query(
+        "SELECT COUNT(*) c FROM sys_user_role ur JOIN users u ON u.id = ur.user_id "
+        "WHERE ur.role_id = %s AND u.customer_id = %s",
+        (role_id, customer_id), one=True,
+    )
+    return int(row["c"]) if row else 0
+
+
 def _parse_menu_ids(value):
     """归一化菜单 ID：正整数、去重、保序；非法输入返回错误信息。"""
     if not isinstance(value, list):
@@ -79,10 +89,7 @@ def _menu_brief(row):
 @require_login
 @require_perm("system:customer:auth:view")
 def customer_roles(customer_id):
-    """客户可配置角色：启用的平台模板角色 + 本客户自建角色。
-
-    data_scope 取客户维度 sys_customer_role（模板）或 sys_role（自建），按客户隔离。
-    """
+    """已添加的角色：客户维度登记的主系统模板 + 本客户自建角色。"""
     if _guard(customer_id) is None:
         return fail("无权访问其他客户", 403)
     rows = db.query(
@@ -90,8 +97,10 @@ def customer_roles(customer_id):
         "CASE WHEN r.customer_id = 0 THEN 'template' ELSE 'own' END AS role_kind, "
         "COALESCE(cr.data_scope, r.data_scope) AS data_scope "
         "FROM sys_role r "
-        "LEFT JOIN sys_customer_role cr ON cr.role_id = r.id AND cr.customer_id = %s "
-        "WHERE (r.customer_id = %s OR (r.customer_id = 0 AND cr.enabled_flag = 1)) "
+        "JOIN sys_customer_role cr ON cr.role_id = r.id AND cr.customer_id = %s "
+        "AND cr.enabled_flag = 1 "
+        "WHERE r.status = 1 AND (r.customer_id = 0 OR r.customer_id = %s) "
+        "AND COALESCE(NULLIF(r.sub_code, ''), 'main') = 'main' "
         "ORDER BY (r.customer_id <> 0) DESC, r.sort_no, r.id",
         (customer_id, customer_id),
     )
@@ -104,6 +113,124 @@ def customer_roles(customer_id):
         "roleKind": row["role_kind"],
         "enabled": bool(row["status"]),
     } for row in rows]})
+
+
+@bp.get("/<int:customer_id>/roles/available")
+@require_login
+@require_perm("system:customer:auth:view")
+def available_customer_roles(customer_id):
+    """可添加的角色：主系统模板 + 本客户自建角色，排除已登记到本客户的。"""
+    if _guard(customer_id) is None:
+        return fail("无权访问其他客户", 403)
+    rows = db.query(
+        "SELECT r.id, r.role_code, r.role_name, "
+        "CASE WHEN r.customer_id = 0 THEN 'template' ELSE 'own' END AS role_kind "
+        "FROM sys_role r "
+        "WHERE r.status = 1 AND (r.customer_id = 0 OR r.customer_id = %s) "
+        "AND COALESCE(NULLIF(r.sub_code, ''), 'main') = 'main' "
+        "AND NOT EXISTS (SELECT 1 FROM sys_customer_role cr "
+        "  WHERE cr.customer_id = %s AND cr.role_id = r.id) "
+        "ORDER BY (r.customer_id <> 0) DESC, r.sort_no, r.id",
+        (customer_id, customer_id),
+    )
+    return ok({"customerId": customer_id, "items": [{
+        "id": row["id"], "code": row["role_code"], "name": row["role_name"],
+        "roleKind": row["role_kind"],
+    } for row in rows]})
+
+
+@bp.post("/<int:customer_id>/roles")
+@require_login
+@require_perm("system:customer:auth:save")
+def add_customer_role(customer_id):
+    """登记一个角色供本客户使用：源为主系统模板或本客户自建，只写客户维度登记。"""
+    if _guard(customer_id) is None:
+        return fail("无权配置其他客户", 403)
+    data = request.get_json(silent=True) or {}
+    role_id = data.get("roleId")
+    if not str(role_id or "").isdigit():
+        return fail("请选择要添加的角色")
+    role_id = int(role_id)
+    role = db.query(
+        "SELECT data_scope, sort_no, customer_id FROM sys_role WHERE id = %s "
+        "AND status = 1 AND (customer_id = 0 OR customer_id = %s) "
+        "AND COALESCE(NULLIF(sub_code, ''), 'main') = 'main'",
+        (role_id, customer_id), one=True,
+    )
+    if not role:
+        return fail("角色不存在、已停用或不属于本客户", 404)
+    role_kind = "template" if int(role["customer_id"] or 0) == 0 else "own"
+    if db.query(
+        "SELECT id FROM sys_customer_role WHERE customer_id = %s AND role_id = %s",
+        (customer_id, role_id), one=True,
+    ):
+        return fail("该角色已添加")
+    conn = get_conn()
+    try:
+        conn.execute(
+            "INSERT INTO sys_customer_role "
+            "(customer_id, role_id, role_kind, data_scope, sort_no, enabled_flag) "
+            "VALUES (%s, %s, %s, %s, %s, 1)",
+            (customer_id, role_id, role_kind, role["data_scope"], role["sort_no"]),
+        )
+        bump_permission_version(conn)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    g.audit_customer_id = customer_id
+    g.audit_sub_code = "main"
+    g.audit_permission_code = AUDIT_PERMISSION
+    return ok({"customerId": customer_id, "id": role_id})
+
+
+@bp.delete("/<int:customer_id>/roles/<int:role_id>")
+@require_login
+@require_perm("system:customer:auth:save")
+def remove_customer_role(customer_id, role_id):
+    """从本客户已添加的角色中移除：只清客户维度登记与授权，绝不删除 sys_role。"""
+    if _guard(customer_id) is None:
+        return fail("无权配置其他客户", 403)
+    role = db.query(
+        "SELECT r.id FROM sys_role r "
+        "JOIN sys_customer_role cr ON cr.role_id = r.id AND cr.customer_id = %s "
+        "AND cr.enabled_flag = 1 "
+        "WHERE r.id = %s AND r.status = 1 AND (r.customer_id = 0 OR r.customer_id = %s) "
+        "AND COALESCE(NULLIF(r.sub_code, ''), 'main') = 'main'",
+        (customer_id, role_id, customer_id), one=True,
+    )
+    if not role:
+        return fail("该角色不在本客户已添加的角色中", 404)
+    assigned = _assigned_user_count(customer_id, role_id)
+    if assigned:
+        return fail(f"该角色已分配给 {assigned} 个账号，请先调整用户角色", 400)
+    conn = get_conn()
+    try:
+        conn.execute(
+            "DELETE FROM sys_role_menu WHERE customer_id = %s AND role_id = %s",
+            (customer_id, role_id),
+        )
+        conn.execute(
+            "DELETE FROM sys_role_dept WHERE customer_id = %s AND role_id = %s",
+            (customer_id, role_id),
+        )
+        conn.execute(
+            "DELETE FROM sys_customer_role WHERE customer_id = %s AND role_id = %s",
+            (customer_id, role_id),
+        )
+        bump_permission_version(conn)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    g.audit_customer_id = customer_id
+    g.audit_sub_code = "main"
+    g.audit_permission_code = AUDIT_PERMISSION
+    return ok({"customerId": customer_id, "id": role_id})
 
 
 @bp.get("/<int:customer_id>/subsystems/<sub_code>/permissions")

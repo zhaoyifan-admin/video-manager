@@ -95,6 +95,7 @@
 <script setup lang="ts">
 import { t } from '@/locales'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { openSubsystemInNewTab } from '@/utils/subsystem'
 import AppIcon from './AppIcon.vue'
 import { listActiveSubsystems, type SubsystemItem } from '../api'
 
@@ -151,7 +152,7 @@ const load = async (): Promise<void> => {
 const onKeydown = (e: KeyboardEvent): void => {
   if (e.key === 'Escape' && visible.value) close()
 }
-/** 点击卡片跳子系统后按浏览器后退，平台页可能从 bfcache 恢复，组件不重新挂载，
+/** 平台页若从 bfcache 恢复（例如切回历史快照），组件不重新挂载，
  *  leavingId 仍是上次点击的 id，该卡片会因 .is-leaving 动画 forwards 停在 opacity:0。 */
 const onPageShow = (e: PageTransitionEvent): void => {
   if (!e.persisted) return
@@ -202,10 +203,12 @@ const onSelect = (s: SubsystemItem): void => {
     close()
     return
   }
-  // 先放大脉冲反馈，再整页跳转（子系统为独立 SPA）
+  // 新标签打开子系统，平台页保持不变；短暂脉冲后收起浮层。
+  if (!openSubsystemInNewTab(s.path)) return
   leavingId.value = s.id
   window.setTimeout(() => {
-    window.location.assign(s.path)
+    close()
+    leavingId.value = null
   }, 300)
 }
 </script>

@@ -51,7 +51,7 @@ const valueTypes = [
 ]
 
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, menuWidth: 150, index: true, height: 'auto', searchSpan: 6,
+  card: true, border: false, stripe: true, menuWidth: 150, index: true,  searchSpan: 6,
   addBtn: true, editBtn: true, delBtn: true,
   column: [
     {label: t("参数键"), prop: 'key', search: true, width: 190},

@@ -168,6 +168,9 @@ const locale = useLocaleStore()
 const theme = useThemeStore()
 const notices = useNoticeStore()
 const tabs = useTabsStore()
+// 必须先于下方路由 watcher(immediate) 恢复标签，否则 syncHome/addTab 会先把
+// localStorage 覆盖成「首页 + 当前页」，onMounted 再读到的就是被裁剪后的结果。
+tabs.loadPersisted()
 const settingsVisible = ref(false)
 const activePrimaryCode = ref('')
 const progressVisible = ref(false)
@@ -344,7 +347,6 @@ watch(
 watch(() => theme.tabPersist, enabled => { if (!enabled) tabs.clearPersisted() })
 
 onMounted(() => {
-  tabs.loadPersisted()
   void notices.refresh()
 })
 </script>

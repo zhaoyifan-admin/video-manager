@@ -81,6 +81,8 @@ const locale = useLocaleStore()
 const theme = useThemeStore()
 const notices = useNoticeStore()
 const tabs = useTabsStore()
+// 必须先于下方路由 watcher(immediate) 恢复标签，否则同步逻辑会先把存储覆盖成首页+当前页。
+tabs.loadPersisted()
 const settingsVisible = ref(false)
 
 const compactAside = computed(() => theme.sidebarCollapsed)
@@ -190,7 +192,6 @@ watch(
 watch(() => theme.tabPersist, enabled => { if (!enabled) tabs.clearPersisted() })
 
 onMounted(() => {
-  tabs.loadPersisted()
   void notices.refresh()
 })
 </script>

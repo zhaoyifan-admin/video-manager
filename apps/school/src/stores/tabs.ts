@@ -8,13 +8,20 @@ export interface RouteTab {
   fixed?: boolean
 }
 
-const TABS_KEY = 'nf-tabs'
+/** 页签按系统隔离存储：三端同域，共用键会让子系统页签串入主系统。 */
+const SUBSYSTEM = 'school'
+const TABS_KEY = `nf-tabs:${SUBSYSTEM}`
+/** 历史共享键，仅用于一次性迁移；迁移时按本系统路由前缀过滤。 */
+const LEGACY_TABS_KEY = 'nf-tabs'
 
 type PersistedTabs = {
   tabs: RouteTab[]
   activePath: string
   homePath: string
 }
+
+/** 校务路由经 history base 剥离前缀，形如 /dashboard；排除其它系统的绝对路径。 */
+const ownsTabPath = (path: string): boolean => !/^\/(main|property|school)(\/|$)/.test(path)
 
 export const useTabsStore = defineStore('tabs', {
   state: () => ({
@@ -47,20 +54,33 @@ export const useTabsStore = defineStore('tabs', {
     },
 
     clearPersisted(): void {
-      try { localStorage.removeItem(TABS_KEY) } catch { /* 忽略 */ }
+      try {
+        localStorage.removeItem(TABS_KEY)
+        localStorage.removeItem(LEGACY_TABS_KEY)
+      } catch { /* 忽略 */ }
     },
 
     loadPersisted(): void {
       const theme = useThemeStore()
       if (!theme.tabPersist) return
       try {
-        const raw = localStorage.getItem(TABS_KEY)
+        let raw = localStorage.getItem(TABS_KEY)
+        const migrating = !raw
+        if (migrating) raw = localStorage.getItem(LEGACY_TABS_KEY)
         if (!raw) return
         const saved = JSON.parse(raw) as PersistedTabs
         if (!Array.isArray(saved.tabs)) return
-        this.tabs = saved.tabs.filter(item => item && typeof item.path === 'string' && item.path)
-        this.activePath = typeof saved.activePath === 'string' ? saved.activePath : ''
-        this.homePath = typeof saved.homePath === 'string' ? saved.homePath : ''
+        this.tabs = saved.tabs.filter(
+          item => item && typeof item.path === 'string' && ownsTabPath(item.path),
+        )
+        this.activePath = typeof saved.activePath === 'string' && ownsTabPath(saved.activePath)
+          ? saved.activePath
+          : ''
+        this.homePath = typeof saved.homePath === 'string' && ownsTabPath(saved.homePath)
+          ? saved.homePath
+          : ''
+        // 旧键保留给尚未迁移的其它系统读取，不在此删除；独立作用域始终优先。
+        if (migrating) this.persist()
       } catch {
         this.tabs = []
       }

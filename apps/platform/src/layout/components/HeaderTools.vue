@@ -150,6 +150,7 @@ import SystemSwitcher from '../../components/SystemSwitcher.vue'
 import { useAuthStore } from '../../stores/auth'
 import { useLocaleStore } from '../../stores/locale'
 import { useNoticeStore } from '../../stores/notices'
+import { useTabsStore } from '../../stores/tabs'
 import { useThemeStore } from '../../stores/theme'
 
 const emit = defineEmits<{ openSettings: [] }>()
@@ -158,6 +159,7 @@ const auth = useAuthStore()
 const theme = useThemeStore()
 const locale = useLocaleStore()
 const notices = useNoticeStore()
+const tabs = useTabsStore()
 const user = computed(() => auth.user)
 
 const openNotices = (): void => { void router.push('/main/notices') }
@@ -203,6 +205,7 @@ const doLogout = async (): Promise<void> => {
   await logout().catch(() => {})
   auth.resetAuth()
   notices.reset()
+  tabs.reset()
   router.push({ name: 'login' })
 }
 

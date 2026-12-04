@@ -143,6 +143,14 @@ type FormColumn = {
   [key: string]: unknown
 }
 
+/** 组件标识候选：后端按 subCode + pathType 过滤，目录菜单只列目录标识。 */
+const formatComponentDic = (
+  res: { data?: { items?: Array<{ value?: string; label?: string }> } },
+): Array<{ label: string; value: string }> =>
+  (res?.data?.items || []).flatMap((item) =>
+    item.value ? [{ label: item.label || item.value, value: item.value }] : [],
+  )
+
 const typeText: Record<MenuType, string> = { DIR: t("目录"), MENU: t("菜单"), BUTTON: t("按钮") }
 const typeTag: Record<MenuType, 'info' | 'primary' | 'warning'> = {
   DIR: 'info', MENU: 'primary', BUTTON: 'warning',
@@ -156,9 +164,6 @@ const crudRef = ref<{
   rowAdd?: () => void
   clearSelection?: () => void
 }>()
-const componentWhitelist = ref<string[]>([])
-// 按系统分组的组件标识候选；菜单表单的 componentKey 下拉由「归属系统」联动过滤。
-const componentOptionsBySub = ref<Record<string, Array<{ label: string; value: string }>>>({})
 const subsystemOptions = ref<Array<{ label: string; value: string }>>([])
 // 菜单管理按系统分栏：主系统固定第一栏，其余为当前客户已订阅且启用的子系统。
 const activeSubCode = ref('main')
@@ -180,8 +185,7 @@ const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true,
   selection: true, selectionWidth: 46, selectionFixed: 'left',
   rowKey: 'id', tree: true, treeProps: { children: 'children' }, defaultExpandAll: false,
-  page: false, menuWidth: 300, menuAlign: 'right',
-  header: true, tip: false, height: 'auto', index: true,
+  page: false, header: true, tip: false,  index: true,
   // 原生搜索表单：由 column 上的 search:true 自动生成，搜索/清空按钮用组件默认
   searchShow: true, searchSpan: 6, searchBtnText: t("搜索"), emptyBtnText: t("重置"),
   // 启用 crud 原生按钮：顶部新增/刷新/列设置，行内编辑/删除
@@ -196,7 +200,9 @@ const option = reactive<Record<string, unknown>>({
   column: [
     // { label: 'ID', prop: 'id', width: 70, addDisplay: false, editDisplay: false, viewDisplay: false, display: false },
     {
-      label: t("菜单类型"), prop: 'type', width: 100, type: 'radio', span: 12,
+      label: t("菜单类型"), prop: 'type', width: 150, type: 'radio', span: 12,
+      // tvue 内置级联：目录只可选目录标识，菜单只可选页面标识；切换类型时自动清空旧标识。
+      cascader: ['componentKey'],
       dicData: [
         { label: t("目录"), value: 'DIR' }, { label: t("菜单"), value: 'MENU' },
       ],
@@ -209,30 +215,25 @@ const option = reactive<Record<string, unknown>>({
     },
     { label: t("菜单编码"), prop: 'code', minWidth: 150, span: 12,
       rules: [{ required: true, message: t("请输入菜单编码"), trigger: 'blur' }] },
-    {
-      label: t("图标"), prop: 'icon', width: 100, span: 12,
-      // tvue 原生图标选择器：支持 el-icon-xxx / fa-solid fa-house / iconfont icon-home / #icon-home
-      type: 'icon', iconList, clearable: true, placeholder: t("请选择图标"),
-    },
+    {label: t("图标"), prop: 'icon', width: 100, span: 12, type: 'icon', iconList, clearable: true, placeholder: t("请选择图标"),},
     { label: t("路由路径"), prop: 'path', minWidth: 180, span: 12,
       rules: [{ required: true, message: t("请输入路由路径"), trigger: 'blur' }]},
+    {label: t("归属系统"), prop: 'subCode', width: 120, span: 12, type: 'select', dicData: [], clearable: false,},
     {
-      label: t("归属系统"), prop: 'subCode', width: 120, span: 12, type: 'select', dicData: [],
-      clearable: false,
+      label: t("组件标识"), prop: 'componentKey', width: 180, span: 12, type: 'select',
+      dicUrl: '/api/system/components/options?subCode={{subCode}}&pathType={{type}}',
+      dicFormatter: formatComponentDic,
+      filterable: true,
     },
-    { label: t("组件标识"), prop: 'componentKey', width: 180, span: 12, type: 'select', dicData: [] },
     { label: t("权限码"), prop: 'permission', minWidth: 180, span: 12 },
     {
       label: t("状态"), prop: 'enabled', width: 90, span: 12, type: 'radio',
       dicData: [{ label: t("启用"), value: true }, { label: t("停用"), value: false }],
     },
     { label: t("显示"), prop: 'visible', width: 90, span: 12, type: 'radio', dicData: yesNo },
-    {
-      label: t("设为主页"), prop: 'isHome', width: 90, span: 12, type: 'radio', dicData: yesNo,
-      // 每个系统唯一，设置后同系统其他菜单的标记由后端在同事务中清除。
-    },
+    { label: t("设为主页"), prop: 'isHome', width: 90, span: 12, type: 'radio', dicData: yesNo,},
     { label: t("父级菜单"), prop: 'parentId', width: 100, span: 24, disabled: true },
-    { label: t("排序"), prop: 'sortNo', width: 70, span: 12, type: 'number' },
+    { label: t("排序"), prop: 'sortNo', width: 70, span: 12, type: 'number', fixed: 'right' },
     { label: t("缓存页面"), prop: 'cache', hide: true, span: 12, type: 'radio', dicData: yesNo },
     { label: t("国际化词条"), prop: 'i18n', hide: true, span: 24, display: false },
     { label: t("按钮"), prop: 'buttons', hide: true, span: 24, display: false },
@@ -264,7 +265,8 @@ const applyFormConfig = (type: MenuType, subCode = activeSubCode.value): void =>
   setDisplay('path', type !== 'BUTTON')
   // 归属系统由当前 tab 决定，表单内只读展示，避免跨系统误挂。
   setDisplay('subCode', false)
-  setDisplay('componentKey', type === 'MENU')
+  // 目录也可以绑定目录标识（可选）；页面必须绑定页面标识。
+  setDisplay('componentKey', type === 'DIR' || type === 'MENU')
   setDisplay('icon', type !== 'BUTTON')
   setDisplay('visible', type !== 'BUTTON')
   setDisplay('isHome', type !== 'BUTTON')
@@ -275,8 +277,7 @@ const applyFormConfig = (type: MenuType, subCode = activeSubCode.value): void =>
 
   const component = columnOf('componentKey')
   if (component) {
-    // 严格隔离：只显示当前归属系统下已登记的组件标识。
-    component.dicData = componentOptionsBySub.value[subCode] || []
+    // 候选由 dicUrl 按 {{subCode}} + {{type}} 从后端加载，此处只管必填规则。
     component.rules = type === 'MENU'
       ? [{ required: true, message: t("请选择页面组件"), trigger: 'change' }] : []
   }
@@ -329,25 +330,14 @@ const onBeforeClose = (callback: () => void): void => {
 const onFormChange = (form: Record<string, unknown>): void => {
   const type = form?.type as MenuType | undefined
   if (!type || !['DIR', 'MENU'].includes(type)) return
-  const subCode = activeSubCode.value
-  // 组件标识严格按当前系统隔离；切换 tab 后残留的旧标识必须清空。
-  const choices = componentOptionsBySub.value[subCode] || []
-  if (form && form.componentKey && !choices.some(c => c.value === form.componentKey)) {
-    form.componentKey = ''
-  }
-  applyFormConfig(type, subCode)
+  // 组件标识的清空与重载由 tvue cascader 处理，此处只同步字段显隐与必填规则。
+  applyFormConfig(type, activeSubCode.value)
 }
 
 const onLoad = async (_paged: unknown, params: Record<string, unknown>, done?: () => void): Promise<void> => {
   loading.value = true
   try {
     const res = await listMenus(activeSubCode.value)
-    componentWhitelist.value = res.componentWhitelist || []
-    componentOptionsBySub.value = Object.fromEntries(
-      Object.entries(res.componentOptions || {}).map(([sub, opts]) => [
-        sub, opts.map(o => ({ label: o.label, value: o.value })),
-      ]),
-    )
     subsystemOptions.value = (res.subsystems || []).map(s => ({ label: s.name, value: s.code }))
     const subCol = columnOf('subCode')
     if (subCol) subCol.dicData = subsystemOptions.value

@@ -40,7 +40,7 @@ export const useSchoolCrud = <T extends { id: number }>(config: Config<T>) => {
   const page = reactive({ currentPage: 1, pageSize: 10, total: 0 })
   const option = reactive<Record<string, unknown>>({
     card: true, border: false, stripe: true, index: true,
-    searchSpan: 6, searchMenuSpan: 6, height: 'auto',
+    searchSpan: 6, searchMenuSpan: 6,
     column: config.columns(), ...(config.extra || {}),
   })
 

@@ -67,7 +67,7 @@ const onLoad = async (
 
 const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
 const option = computed(() => ({
-  card: true, border: false, stripe: true, index: true, height: 'auto',
+  card: true, border: false, stripe: true, index: true,
   searchSpan: 6, column: [
     { label: t('所属项目'), prop: 'communityId', type: 'select', dicData: communities.value, props: { label: 'label', value: 'value' }, search: true, hide: true },
     { label: t('账期'), prop: 'billingPeriod', search: true, hide: true },

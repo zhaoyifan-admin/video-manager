@@ -1,7 +1,6 @@
 <template>
   <div class="console-page">
     <tvue-crud
-        ref="crudRef"
         :permission="permission"
         :option="option"
         :data="data"
@@ -19,7 +18,7 @@
           {{ t("刷新") }}
         </el-button>
         <span class="ml-2 text-xs text-[var(--el-text-color-secondary)]">
-          {{ t("在此登记组件路径后，菜单选用该标识即自动生成动态路由，无需再改 dynamic.ts") }}
+          {{ t("目录类型选文件夹，页面类型选 .vue 文件；未创建的路径可直接手动填写") }}
         </span>
       </template>
       <template #subCode="{ row }">
@@ -61,15 +60,21 @@ const refreshing = ref(false)
 
 const yesNo = [{ label: t('启用'), value: true }, { label: t('停用'), value: false }]
 
-// 构建期发现 views 下所有 .vue 文件；登记页只能从中选择，避免手填不存在的路径。
-const componentPathOptions = Object.keys(import.meta.glob([
-  '/src/views/**/*.vue',
-  '!/src/views/error/*.vue',
-  '!/src/views/system/SystemPlaceholder.vue',
-]))
-  .map((path) => path.replace('/src/views/', ''))
-  .sort()
-  .map((path) => ({ label: path, value: path }))
+const columnOf = (prop: string): Record<string, unknown> | undefined =>
+  (option.column as Array<Record<string, unknown>>).find((item) => item.prop === prop)
+
+/** view-paths 返回「值即标签」的目录 / 文件列表，直接作为 tvue 字典。 */
+const formatViewPathDic = (
+  res: { data?: { items?: Array<{ label?: string; value?: string }> } },
+): Array<{ label: string; value: string }> =>
+  (res?.data?.items || []).flatMap((item) =>
+    item.value ? [{ label: item.label || item.value, value: item.value }] : [],
+  )
+
+const pathTypes = [
+  { label: t('目录'), value: 'DIR' },
+  { label: t('页面'), value: 'MENU' },
+]
 
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true,
@@ -82,13 +87,22 @@ const option = reactive<Record<string, unknown>>({
   addBtnText: t('新增'), editBtnText: t('编辑'), delBtnText: t('删除'),
   dialogTop: '8vh', searchLabelWidth: 110, labelWidth: 120, span: 12,
   saveBtnText: t('确定'), updateBtnText: t('确定'), cancelBtnText: t('取消'),
-  addTitle: t('新增组件标识'), editTitle: t('编辑组件标识'), height: 'auto',
+  addTitle: t('新增组件标识'), editTitle: t('编辑组件标识'),
   column: [
     { label: 'ID', prop: 'id', width: 70, addDisplay: false, editDisplay: false, display: false },
     {
       label: t('所属系统'), prop: 'subCode', width: 130, type: 'select', dicData: [],
+      // tvue 内置级联：本值变化时清空组件路径，并按子列 dicUrl 重载本系统候选。
+      cascader: ['componentPath'],
       search: true, searchSpan: 6, span: 12,
       rules: [{ required: true, message: t('请选择所属系统'), trigger: 'change' }],
+    },
+    {
+      label: t('路径类型'), prop: 'pathType', width: 110, span: 12, type: 'radio',
+      dicData: pathTypes, search: true, searchSpan: 6,
+      // 与所属系统共用 cascader 子列：切换类型时由 tvue 清空路径并重载对应候选。
+      cascader: ['componentPath'],
+      rules: [{ required: true, message: t('请选择路径类型'), trigger: 'change' }],
     },
     {
       label: t('组件标识'), prop: 'componentKey', minWidth: 200, span: 12,
@@ -100,8 +114,14 @@ const option = reactive<Record<string, unknown>>({
     },
     {
       label: t('组件路径'), prop: 'componentPath', minWidth: 250, span: 12,
-      type: 'select', dicData: componentPathOptions, search: true, searchSpan: 6,
-      rules: [{ required: true, message: t('请选择组件文件路径'), trigger: 'change' }],
+      type: 'select',
+      // {{subCode}} / {{pathType}} 从表单快照取值，两个 cascader 父列变化时都会重载。
+      dicUrl: '/api/system/components/view-paths?subCode={{subCode}}&pathType={{pathType}}',
+      dicFormatter: formatViewPathDic,
+      filterable: true, allowCreate: true,
+      placeholder: t('选择或手动填写组件路径'),
+      search: true, searchSpan: 6,
+      rules: [{ required: true, message: t('请选择或填写组件路径'), trigger: 'blur' }],
     },
     { label: t('显示名称'), prop: 'label', minWidth: 160, span: 12,
       rules: [{ required: true, message: t('请输入显示名称'), trigger: 'blur' }] },
@@ -135,11 +155,12 @@ const onLoad = async (
       subCode: subCode || 'all',
       keyword,
       componentPath,
+      pathType: queryValue(params, 'pathType'),
     })
     data.value = res.items
     page.total = res.total
     subsystemChoices.value = res.subsystems
-    const col = (option.column as Array<Record<string, unknown>>).find(c => c.prop === 'subCode')
+    const col = columnOf('subCode')
     if (col) col.dicData = res.subsystems.map(s => ({ label: s.name, value: s.code }))
   } finally {
     refreshing.value = false
@@ -156,6 +177,7 @@ const onSave = async (row: Record<string, unknown>, done: () => void, loading?: 
       subCode: row.subCode || '',
       componentKey: String(row.componentKey || '').trim(),
       componentPath: String(row.componentPath || '').trim(),
+      pathType: (row.pathType || 'MENU') as 'DIR' | 'MENU',
       label: String(row.label || '').trim(),
       sortNo: Number(row.sortNo) || 0,
       enabled: row.enabled !== false,
@@ -175,6 +197,7 @@ const onUpdate = async (row: Record<string, unknown>, _i: number, done: () => vo
       subCode: row.subCode || '',
       componentKey: String(row.componentKey || '').trim(),
       componentPath: String(row.componentPath || '').trim(),
+      pathType: (row.pathType || 'MENU') as 'DIR' | 'MENU',
       label: String(row.label || '').trim(),
       sortNo: Number(row.sortNo) || 0,
       enabled: row.enabled !== false,

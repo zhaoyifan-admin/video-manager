@@ -127,23 +127,33 @@
           </div>
         </div>
 
-        <!-- 第二级：客户自有角色 -->
+        <!-- 第二级：已添加到本客户的角色（主系统模板 + 本客户自建） -->
         <div class="w-[168px] shrink-0 border-l border-[var(--el-border-color-lighter)] pl-4">
-          <div class="mb-2 px-1 text-xs font-medium text-[var(--el-text-color-secondary)]">
-            {{ t('角色') }} · {{ authRoles.length }}
+          <div class="mb-2 flex items-center justify-between gap-1 px-1">
+            <span class="text-xs font-medium text-[var(--el-text-color-secondary)]">
+              {{ t('角色') }} · {{ authRoles.length }}
+            </span>
+            <el-button v-if="can('system:customer:auth:save')" link type="primary" size="small"
+              class="!h-5 !p-0" :icon="Plus" :title="t('添加角色')" @click="openRoleDialog" />
           </div>
           <div class="space-y-1">
-            <button v-for="role in authRoles" :key="role.id" type="button"
-              class="flex w-full items-center justify-between gap-1 rounded-lg px-3 py-2 text-left text-sm transition-colors"
+            <div v-for="role in authRoles" :key="role.id" role="button" tabindex="0"
+              class="flex w-full cursor-pointer items-center justify-between gap-1 rounded-lg px-3 py-2 text-left text-sm transition-colors"
               :class="role.id === activeRoleId
                 ? 'bg-[var(--el-color-primary-light-9)] text-[var(--el-color-primary)]'
                 : 'hover:bg-[var(--el-fill-color-light)]'"
-              @click="selectRole(role)">
+              @click="selectRole(role)" @keydown.enter="selectRole(role)">
               <span class="truncate">{{ role.name }}</span>
-              <el-tag :type="role.roleKind === 'own' ? 'success' : 'info'" size="small">
-                {{ role.roleKind === 'own' ? t('自建') : t('模板') }}
-              </el-tag>
-            </button>
+              <span class="flex shrink-0 items-center gap-1">
+                <el-tag :type="role.roleKind === 'own' ? 'success' : 'info'" size="small">
+                  {{ role.roleKind === 'own' ? t('自建') : t('模板') }}
+                </el-tag>
+                <el-button v-if="can('system:customer:auth:save')" link size="small"
+                  class="!ml-0 !h-5 !p-0" :title="t('移除角色')" @click.stop="confirmRemoveRole(role)">
+                  <el-icon><Delete /></el-icon>
+                </el-button>
+              </span>
+            </div>
             <el-empty v-if="!authRoles.length && !authLoading" :description="t('暂无角色')" :image-size="56" />
           </div>
         </div>
@@ -258,33 +268,54 @@
         </el-button>
       </template>
     </el-dialog>
+
+    <!-- 角色添加：从主系统模板 + 本客户自建角色中选取，不在此新建角色 -->
+    <el-dialog v-model="roleDialogVisible" :title="t('添加角色')" width="460px" append-to-body destroy-on-close>
+      <el-select v-model="roleForm.roleId" filterable class="w-full" :placeholder="t('请选择角色')">
+        <el-option v-for="item in availableRoles" :key="item.id"
+          :label="`${item.name}（${item.code} · ${item.roleKind === 'own' ? t('自建') : t('模板')}）`"
+          :value="item.id" />
+      </el-select>
+      <div class="mt-2 text-xs text-[var(--el-text-color-secondary)]">
+        {{ t('添加后该客户即可在各子系统内使用此角色，角色本身不会被修改') }}
+      </div>
+      <el-empty v-if="!availableRoles.length" :description="t('可选角色已全部添加')" :image-size="48" />
+      <template #footer>
+        <el-button @click="roleDialogVisible = false">{{ t('取消') }}</el-button>
+        <el-button type="primary" :loading="roleSubmitting" @click="submitRole">{{ t('确定') }}</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  DataAnalysis, Lock, OfficeBuilding, User, UserFilled,
+  DataAnalysis, Delete, Lock, OfficeBuilding, Plus, User, UserFilled,
 } from '@element-plus/icons-vue'
 import { t } from '@/locales'
 import {can, crudPermission} from '@/utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
 import {
+  addCustomerRole,
   assignCustomerSubscriptions,
   createCustomer,
   deleteCustomer,
   getCustomerPermissions,
   getCustomerRoleScope,
+  listAvailableCustomerRoles,
   listCustomerRoles,
   listCustomerSubscriptions,
   listCustomers,
   listDepartments,
   listRoles,
   previewCustomerAuth,
+  removeCustomerRole,
   saveCustomerPermissions,
   saveCustomerRoleScope,
   updateCustomer,
+  type AvailableCustomerRole,
   type CustomerAuditPreview,
   type CustomerItem,
   type CustomerPermissionNode,
@@ -518,6 +549,12 @@ const permissionNodes = ref<CustomerPermissionNode[]>([])
 const preview = ref<CustomerAuditPreview | null>(null)
 const authTreeRef = ref<TreeHandle | null>(null)
 
+// 角色手动管理：只从主系统角色中选择启用给该客户，不在此新建角色。
+const roleDialogVisible = ref(false)
+const roleSubmitting = ref(false)
+const availableRoles = ref<AvailableCustomerRole[]>([])
+const roleForm = reactive<{ roleId: number | null }>({ roleId: null })
+
 // 只展示客户已订阅、启用且全局可用的子系统；已过期的订阅不参与配置。
 const configurableSubsystems = computed(() => authSubscriptions.value.filter(
   (item) => item.subscribed && item.enabled && item.globalEnabled && !item.expired,
@@ -680,6 +717,79 @@ const openAuth = async (row: CustomerItem): Promise<void> => {
     ElMessage.error((error as Error).message)
   } finally {
     authLoading.value = false
+  }
+}
+
+/** 增删角色后重建角色列表：优先保留当前选择，失效时落到指定角色或第一项。 */
+const reloadRoles = async (preferredId?: number): Promise<void> => {
+  if (!target.value) return
+  try {
+    const result = await listCustomerRoles(target.value.id)
+    authRoles.value = result.items || []
+    const stillExists = authRoles.value.some((item) => item.id === activeRoleId.value)
+    const preferredExists = preferredId && authRoles.value.some((item) => item.id === preferredId)
+    const nextId = preferredExists ? preferredId : (stillExists ? activeRoleId.value : (authRoles.value[0]?.id ?? null))
+    if (nextId !== activeRoleId.value) {
+      activeRoleId.value = nextId
+      if (nextId) await loadRoleScope(nextId)
+    }
+    await loadPermissionSlice()
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  }
+}
+
+const openRoleDialog = async (): Promise<void> => {
+  if (!target.value) return
+  roleForm.roleId = null
+  roleDialogVisible.value = true
+  try {
+    const result = await listAvailableCustomerRoles(target.value.id)
+    availableRoles.value = result.items || []
+    if (availableRoles.value.length) roleForm.roleId = availableRoles.value[0].id
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+    availableRoles.value = []
+  }
+}
+
+const submitRole = async (): Promise<void> => {
+  if (!target.value) return
+  if (!roleForm.roleId) {
+    ElMessage.warning(t('请选择角色'))
+    return
+  }
+  roleSubmitting.value = true
+  try {
+    const result = await addCustomerRole(target.value.id, roleForm.roleId)
+    ElMessage.success(t('角色已添加'))
+    roleDialogVisible.value = false
+    await reloadRoles(result.id)
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  } finally {
+    roleSubmitting.value = false
+  }
+}
+
+const confirmRemoveRole = async (role: CustomerRole): Promise<void> => {
+  if (!target.value) return
+  try {
+    await ElMessageBox.confirm(
+      t('确认从本客户移除角色「{name}」？仅取消本客户的使用，角色本身会保留。', { name: role.name }),
+      t('移除角色'),
+      { type: 'warning', confirmButtonText: t('确定'), cancelButtonText: t('取消') },
+    )
+  } catch {
+    return
+  }
+  try {
+    await removeCustomerRole(target.value.id, role.id)
+    ElMessage.success(t('角色已移除'))
+    if (activeRoleId.value === role.id) activeRoleId.value = null
+    await reloadRoles()
+  } catch (error) {
+    ElMessage.error((error as Error).message)
   }
 }
 

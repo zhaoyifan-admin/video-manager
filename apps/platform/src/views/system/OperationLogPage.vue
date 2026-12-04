@@ -63,7 +63,7 @@ const page = reactive({ currentPage: 1, pageSize: 10, total: 0 })
 
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 60, index: true, searchSpan: 6,
-  addBtn: false, editBtn: false, delBtn: false, menu: false, searchMenuSpan: 12, height: 'auto',
+  addBtn: false, editBtn: false, delBtn: false, menu: false, searchMenuSpan: 12,
   column: [
     { label: t("客户ID"), prop: 'customerId', search: true, width: 100 },
     { label: t("子系统"), prop: 'subCode', search: true, width: 120 },

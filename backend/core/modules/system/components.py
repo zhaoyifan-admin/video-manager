@@ -3,10 +3,14 @@
 sub_code 约定与 sys_menu 一致：main=主系统，其余为 sys_subsystem.sub_code。
 严格隔离：options 只返回指定系统的启用项；菜单保存时按该菜单 sub_code 校验。
 
-component_path 是「标识 -> 前端 views 下 .vue 文件」的登记关系：平台动态路由
-构建期用 import.meta.glob 发现文件，运行期按菜单节点下发的 component_path 解析，
+component_path 是「标识 -> 前端 views 下相对路径」的登记关系，按 path_type 分类：
+DIR 为目录（如 system/），MENU 为页面文件（如 system/UserManagePage.vue）。
+菜单管理页按菜单类型过滤候选：目录只能选目录标识，菜单只能选页面标识。
+平台动态路由构建期用 import.meta.glob 发现文件，运行期按 component_path 解析，
 因此新增页面只需在本页登记一次，不再手改 dynamic.ts。
 """
+from pathlib import Path
+
 from flask import Blueprint, request
 
 import db
@@ -18,6 +22,17 @@ from .support import (
 )
 
 bp = Blueprint("system_components", __name__)
+
+# 归属系统 → 前端应用目录；view-paths 接口据此扫描实际 views 结构。
+APP_DIRS = {
+    "main": "platform",
+    # 视频运营管理页面位于主系统 /main/video-mgmt，video 子系统自身无 views 目录。
+    "video": "platform",
+    "property": "property",
+    "school": "school",
+}
+REPO_ROOT = Path(__file__).resolve().parents[4]
+PATH_TYPES = ("DIR", "MENU")
 
 
 def _normalize_sub(value) -> str:
@@ -31,6 +46,7 @@ def _item(row):
         "subCode": normalize_sub_code(row["sub_code"]),
         "componentKey": row["component_key"],
         "componentPath": row.get("component_path") or "",
+        "pathType": row.get("path_type") or "MENU",
         "label": row["label"] or row["component_key"],
         "sortNo": row["sort_no"],
         "enabled": bool(row["status"]),
@@ -51,11 +67,15 @@ def list_components():
     has_sub = "all" not in (request.args.get("subCode") or "").lower()
     kw = like(request.args.get("keyword"))
     path_kw = like(request.args.get("componentPath"))
+    path_type = (request.args.get("pathType") or "").strip().upper()
 
     where, args = ["1=1"], []
     if has_sub:
         where.append("sub_code = %s")
         args.append(sub_code)
+    if path_type in PATH_TYPES:
+        where.append("path_type = %s")
+        args.append(path_type)
     if path_kw:
         where.append("component_path LIKE %s")
         args.append(path_kw)
@@ -84,24 +104,73 @@ def list_components():
 @bp.get("/options")
 @require_login
 def component_options():
-    """按 subCode 返回启用的组件标识，供菜单表单联动；不要求管理权限（菜单编辑者需可见候选）。"""
+    """按 subCode 返回启用的组件标识，供菜单表单联动；不要求管理权限（菜单编辑者需可见候选）。
+
+    pathType 可选：传 DIR 只返回目录标识，传 MENU 只返回页面标识，不传则返回全部。
+    菜单管理页按菜单类型传入，避免目录菜单误选页面组件。
+    """
     sub_code = _normalize_sub(request.args.get("subCode"))
-    rows = db.query(
-        "SELECT component_key, label, component_path FROM sys_menu_component "
-        "WHERE sub_code = %s AND status = 1 ORDER BY sort_no, id",
-        (sub_code,),
-    ) or []
+    path_type = (request.args.get("pathType") or "").strip().upper()
+    params = [sub_code]
+    sql = ("SELECT component_key, label, component_path, path_type FROM sys_menu_component "
+           "WHERE sub_code = %s AND status = 1")
+    if path_type in PATH_TYPES:
+        sql += " AND path_type = %s"
+        params.append(path_type)
+    sql += " ORDER BY sort_no, id"
+    rows = db.query(sql, tuple(params)) or []
     return ok({
         "items": [
             {
                 "value": row["component_key"],
                 "label": row["label"] or row["component_key"],
                 "path": row.get("component_path") or "",
+                "pathType": row.get("path_type") or "MENU",
             }
             for row in rows
         ],
         "subCode": sub_code,
+        "pathType": path_type,
     })
+
+
+@bp.get("/view-paths")
+@require_login
+@require_perm("system:component:list")
+def component_view_paths():
+    """扫描所属系统前端 views 下的真实目录与 .vue 文件，供组件标识管理页按目录树选择。
+
+    pathType=DIR 返回目录（相对路径以 / 结尾），pathType=MENU 返回 .vue 文件。
+    仅登记用途；动态路由仍用 import.meta.glob 在构建期发现文件，本接口不参与运行期 import。
+    """
+    sub_code = _normalize_sub(request.args.get("subCode"))
+    path_type = (request.args.get("pathType") or "").strip().upper()
+    if path_type not in PATH_TYPES:
+        return fail("路径类型须为 DIR 或 MENU")
+    app = APP_DIRS.get(sub_code)
+    if not app:
+        return fail("未知归属系统")
+    views = REPO_ROOT / "apps" / app / "src" / "views"
+    if not views.is_dir():
+        return fail("未找到该系统的 views 目录", 404)
+
+    dirs = set()
+    files = []
+    for path in views.rglob("*.vue"):
+        rel = path.relative_to(views).as_posix()
+        # 错误页与占位页不参与业务菜单登记，与构建期 import.meta.glob 的排除口径一致。
+        if rel.startswith("error/") or rel.endswith("SystemPlaceholder.vue"):
+            continue
+        files.append(rel)
+        for parent in path.relative_to(views).parents:
+            if str(parent) != ".":
+                dirs.add(f"{parent.as_posix()}/")
+
+    if path_type == "DIR":
+        items = [{"value": value, "label": value} for value in sorted(dirs)]
+    else:
+        items = [{"value": value, "label": value} for value in sorted(files)]
+    return ok({"items": items, "subCode": sub_code, "pathType": path_type})
 
 
 def _payload(data, existing=None):
@@ -117,15 +186,23 @@ def _payload(data, existing=None):
         return None, "组件标识只能包含字母、数字、下划线和短横线（≤64 字符）"
     if not label:
         label = key
+    path_type = str(data.get("pathType") or old.get("path_type") or "MENU").strip().upper()
+    if path_type not in PATH_TYPES:
+        return None, "路径类型须为目录或页面"
     path = str(data.get("componentPath") or old.get("component_path") or "").strip()
     path = path.replace("\\", "/").lstrip("/")
     if path.startswith("src/views/"):
         path = path[len("src/views/"):]
-    if len(path) > 255 or (path and (
-        not path.endswith(".vue") or ".." in path
-        or not all((c.isalnum() or c in "_-/.") for c in path)
-    )):
-        return None, "组件路径须为 views 下的 .vue 相对路径，例如 system/UserManagePage.vue"
+    if len(path) > 255 or (path and ".." in path
+                           or not all((c.isalnum() or c in "_-/.") for c in path)):
+        return None, "组件路径只能包含字母、数字、下划线、短横线、斜杠和点号（≤255 字符）"
+    if path_type == "MENU":
+        if not path.endswith(".vue"):
+            return None, "页面类型的组件路径须为 views 下的 .vue 文件，例如 system/UserManagePage.vue"
+    elif path.endswith(".vue"):
+        return None, "目录类型的组件路径不能是 .vue 文件，例如 system/"
+    elif path and not path.endswith("/"):
+        path += "/"
     try:
         sort_no = int(data.get("sortNo", old.get("sort_no", 0)) or 0)
     except (TypeError, ValueError):
@@ -134,6 +211,7 @@ def _payload(data, existing=None):
         "sub_code": sub_code,
         "component_key": key,
         "component_path": path,
+        "path_type": path_type,
         "label": label[:100],
         "sort_no": sort_no,
         "status": 1 if data.get("enabled", old.get("status", 1)) else 0,

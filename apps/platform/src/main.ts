@@ -37,7 +37,7 @@ app.use(i18n)
 app.use(router)
 // tvue-crud 内部依赖表格、弹窗、树等控件，管理端使用 Element Plus 全量注册。
 app.use(ElementPlus)
-app.use(Tvue, { size: 'default',crudOption:{overHidden: true}, locale: useLocaleStore().locale === 'en-US' ? 'en' : 'zh-cn' })
+app.use(Tvue, { size: 'default',crudOption:{height: 'auto', overHidden: true}, locale: useLocaleStore().locale === 'en-US' ? 'en' : 'zh-cn' })
 for (const [name, component] of Object.entries(ElementPlusIconsVue)) {
   app.component(name, component)
 }

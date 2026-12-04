@@ -103,6 +103,7 @@
 <script setup lang="ts">
 import { localizedMenu, t } from '@/locales'
 import { queryValue, useCrudSearch } from '@/utils/crud'
+import { asCustomerChoices, type CustomerChoice } from '@/utils/customer'
 import { computed, nextTick, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -116,7 +117,7 @@ import { invalidateConsoleRoutes, syncConsoleRoutes } from '../../router/dynamic
 import {
   assignRoleDepts, assignRoleMenus, createRole, deleteRole, getRoleDepts, getRoleMenus,
   listCustomers, listDepartments, listMenus, listRoles, updateRole,
-  type CustomerItem, type DeptItem, type MenuItem, type SystemRole,
+  type DeptItem, type MenuItem, type SystemRole,
 } from '../../api'
 
 const data = ref<SystemRole[]>([])
@@ -175,10 +176,8 @@ const buildGrantTree = (items: MenuItem[]): GrantTreeNode[] =>
     ],
   }))
 
-/** 客户归属选项：0=平台内置模板，其余来自客户表；非超管下游接口只会返回本客户。 */
-const customerOptions = ref<Array<{ id: number; name: string }>>([
-  { id: 0, name: t('平台内置') },
-])
+/** 归属客户选项：平台模板(0)与客户表共用统一展示名，避免同义异名。 */
+const customerOptions = ref<CustomerChoice[]>([])
 
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, index: true,searchSpan: 6,
@@ -191,29 +190,32 @@ const option = reactive<Record<string, unknown>>({
       props: { label: 'label', value: 'value' }, span: 12, display: false,
     },
     { label: t("排序"), prop: 'sortNo', type: 'number', span: 12, hide: true },
-    { label: t("用户数"), prop: 'userCount', editDisabled: true, width: 90 },
+    { label: t("用户数"), prop: 'userCount', display: false, width: 90 },
     { label: t("状态"), prop: 'enabled', type: 'switch', span: 12, value: true },
     { label: t("内置"), prop: 'builtIn', editDisabled: true, width: 80 },
     { label: t("备注"), prop: 'remark', type:'textarea', span: 24 },
   ],
 })
 
+/** 客户选项统一回填表格字典；客户列表接口不可用时仍保留平台归属选项。 */
+const applyCustomerChoices = (customers: Array<{ id: number; name: string }>): void => {
+  // 客户方管理员不能管理模板角色（后端 _resolve_customer_id 会拒绝 0），故不暴露该选项。
+  customerOptions.value = asCustomerChoices(
+    customers, t, auth.user?.customerId === 1,
+  )
+  const column = (option.column as Array<Record<string, unknown>>)
+    .find((item) => item.prop === 'customerId')
+  if (column) column.dicData = customerOptions.value
+}
+
 const loadCustomers = async (): Promise<void> => {
   try {
     await auth.ensureLoaded()
     const result = await listCustomers({ pageNum: 1, pageSize: 200, status: 1 })
-    // 客户方管理员不能创建/管理内置角色（后端 _resolve_customer_id 会拒绝 0），故不暴露该选项。
-    const builtin: Array<{ id: number; name: string }> =
-      auth.user?.customerId === 1 ? [{ id: 0, name: t('平台内置') }] : []
-    customerOptions.value = [
-      ...builtin,
-      ...result.items.map((item: CustomerItem) => ({ id: item.id, name: item.name })),
-    ]
-    const column = (option.column as Array<Record<string, unknown>>)
-      .find((item) => item.prop === 'customerId')
-    if (column) column.dicData = customerOptions.value
+    applyCustomerChoices(result.items)
   } catch {
-    // 无 system:customer:list 权限时仅保留平台内置选项，后端按操作者归属兜底。
+    // 无 system:customer:list 权限时仅保留平台归属选项，后端按操作者归属兜底。
+    applyCustomerChoices([])
   }
 }
 void loadCustomers()

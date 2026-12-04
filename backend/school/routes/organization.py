@@ -219,7 +219,7 @@ def user_options():
     cid = current_customer_id()
     keyword = (request.args.get("keyword") or "").strip()
     rows = fetchall(
-        "SELECT id, username FROM users WHERE customer_id=%s AND status=1 "
+        "SELECT id, username FROM users WHERE customer_id=%s "
         + ("AND username LIKE %s " if keyword else "") + "ORDER BY id LIMIT 200",
         [cid] + ([f"%{keyword}%"] if keyword else []),
     )

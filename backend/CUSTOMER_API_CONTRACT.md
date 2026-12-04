@@ -5,6 +5,7 @@
 > **主系统模型修正（2026-12-03）**：`sys_subsystem` 现在只登记真实子系统（video / property），`console` 占位记录与其订阅行已删除（迁移 `schema_remove_console_subsystem.sql`）。主系统验证码题型改存 `sys_config.captcha_type`（`GET/PUT /api/system/configs/captcha-type`），切换器主系统卡片由前端内置。本文下文出现的「平台客户仅订阅 console」为历史状态描述，实现上平台客户已豁免订阅约束。
 > **主系统标识统一为 `main`（2026-12-03）**：单一真源为 `core/subsystem_code.py`。主系统在 `sys_menu` / `sys_menu_component` 的 `sub_code`、API 的 `subCode`/`subsystem` 参数、审计上下文与权限切片分组键中一律为 `main`；空参数表示调用方未指定，由 `normalize()` 归一到主系统。**后端已移除全部 `console` 别名兼容分支**（白名单、归一、日志过滤、挂载防御均只认 `main`）；迁移 `schema_main_subsystem_code.sql`（回滚 `rollback_main_subsystem_code.sql`）已执行：72 条菜单、18 个组件由空串改为 `main`，表默认值同步更新。**下文出现的 `console` 字面量均为历史描述，实现中已不存在。**
 > 决策：角色按客户隔离（共用模型下授权按客户+角色隔离）；保持单一 Flask 入口 + 路径前缀挂载（不独立部署）；视频纳入统一 RBAC 并保留 `users.role` 兼容层。配套 DDL 见 `backend/schema_customer.sql`，物业菜单修见 `backend/schema_property_menu.sql`。
+> **登录约束（2026-12-04）**：`/api/auth/login` 在密码校验通过后检查 `sys_user_role` 是否至少绑定一个启用角色，无角色账号拒绝登录（失败原因落登录日志）；`/api/auth/register` 同事务绑定主系统 `user` 角色，避免注册即产生不可登录账号。
 > 全库统一响应：`ok(data)` → `{code:0, data, msg:''}`；`fail(msg, status)` → `{code:1, data:null, msg}`。分页统一 `pageNum/pageSize`，返回 `{items,total,pageNum,pageSize}`。
 
 ## 通用约定（所有新增/扩展接口）
@@ -42,7 +43,10 @@
 
 | 方法 | 路径 | 权限码 | 请求要点 | 响应与约束 |
 |---|---|---|---|---|
-| GET | `/roles` | `system:customer:auth:view` | — | 客户可配置角色 = 已启用的模板角色 + 客户自建角色；含 `dataScope`（客户维度）、`builtIn`、`roleKind`(template/own) |
+| GET | `/roles` | `system:customer:auth:view` | — | **已添加**到本客户的角色：`sys_customer_role.enabled_flag=1`，角色本身为主系统模板（`customer_id=0`）或本客户自建（`customer_id=本客户`），`sub_code=main`；含 `dataScope`（客户维度）、`builtIn`、`roleKind`(template/own) |
+| GET | `/roles/available` | `system:customer:auth:view` | — | 可添加角色：主系统模板 + 本客户自建（`status=1, sub_code=main`），排除已登记到本客户的；`[{id,code,name,roleKind}]` |
+| POST | `/roles` | `system:customer:auth:save` | `roleId` | 从已有角色（主系统模板或本客户自建）中登记一个给该客户：只写 `sys_customer_role`（不改角色定义）；重复添加 400；写入后递增 `permission_version`。**不新建角色** |
+| DELETE | `/roles/<roleId>` | `system:customer:auth:save` | — | 从本客户已添加的角色中移除：仅接受本客户已登记的主系统模板或自建角色（其他情况 404）；有本客户账号占用则 400 拒绝；只删客户维度登记与授权（`sys_customer_role`/`sys_role_menu`/`sys_role_dept`），**绝不删除 `sys_role` 全局定义**；刷新权限缓存 |
 | GET | `/subsystems/<subCode>/permissions` | `system:customer:auth:view` | `roleId` | 返回 `{items:[{id,code,type,title,parentId,permission,granted}],subCode,customerId}`；JOIN `sys_role_menu` 带 `rm.customer_id = <id>` 隔离，SQL 强制 `m.sub_code = %s`，杜绝跨客户/跨系统菜单混入 |
 | PUT | `/subsystems/<subCode>/permissions` | `system:customer:auth:save` | `roleId`, `menuIds:[int]` | 单事务替换 `sys_role_menu` 的 `(customer_id=<id>, role_id, 当前 sub_code)` 切片；逐条校验 `menu.sub_code = subCode`；写入审计三元组；调用 `bump_permission_version()` |
 | GET | `/audit-preview` | `system:customer:auth:view` | `roleId`, `menuIds` | **只读预览**：返回将写入的审计三元组与菜单 diff，不写库；当前授权按客户维度读取 |

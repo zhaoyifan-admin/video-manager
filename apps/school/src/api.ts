@@ -5,6 +5,7 @@ import type {
   PageResult, PeriodItem, RegulationItem, RegulationVersion, ScheduleDay,
   ScheduleItem, SchoolProfile, TermItem,
 } from './types'
+import type { RecordItem } from './types/extended'
 
 export { SCHOOL_API_BASE }
 
@@ -73,6 +74,7 @@ export interface SchoolMenuNode {
   i18n?: Record<string, string>
   path: string
   componentPath?: string
+  componentProps?: Record<string, unknown>
   icon?: string
   permission?: string
   sort?: number
@@ -189,3 +191,69 @@ export const viewClassSchedule = (params: Record<string, unknown>): Promise<Sche
 export const viewTeacherSchedule = (params: Record<string, unknown>): Promise<ScheduleDay[]> => get('/schedules/view/teacher', params)
 export const viewStudentSchedule = (params: Record<string, unknown>): Promise<ScheduleDay[]> => get('/schedules/view/student', params)
 export const viewParentSchedule = (params: Record<string, unknown>): Promise<ScheduleDay[]> => get('/schedules/view/parent', params)
+
+// ---------------- 通用台账（catalog） ----------------
+export const listCatalog = (resource: string, params: Record<string, unknown>): Promise<PageResult<Record<string, unknown> & { id: number }>> =>
+  get(`/catalog/${resource}`, params)
+export const createCatalog = (resource: string, data: Record<string, unknown>): Promise<{ id: number }> =>
+  send('POST', `/catalog/${resource}`, data)
+export const updateCatalog = (resource: string, id: number, data: Record<string, unknown>): Promise<{ id: number }> =>
+  send('PUT', `/catalog/${resource}/${id}`, data)
+export const deleteCatalog = (resource: string, id: number): Promise<{ id: number }> =>
+  send('DELETE', `/catalog/${resource}/${id}`)
+
+// ---------------- 教务：选课与成绩 ----------------
+export const listAcademicCourses = (termId?: number): Promise<{ items: Record<string, unknown>[] }> =>
+  get('/academic/courses', { termId })
+export const createAcademicCourse = (data: Record<string, unknown>): Promise<{ id: number }> =>
+  send('POST', '/academic/courses', data)
+export const selectCourse = (data: Record<string, unknown>): Promise<{ id: number }> =>
+  send('POST', '/academic/select', data)
+export const dropCourse = (id: number): Promise<{ id: number }> =>
+  send('POST', `/academic/select/${id}/drop`)
+export const listMySelections = (termId?: number): Promise<{ items: Record<string, unknown>[] }> =>
+  get('/academic/my-selections', { termId })
+export const listAllSelections = (params: Record<string, unknown>): Promise<PageResult<RecordItem>> =>
+  get('/academic/selections', params)
+export const listScores = (params: Record<string, unknown>): Promise<PageResult<RecordItem>> =>
+  get('/academic/scores', params)
+export const createScore = (data: Record<string, unknown>): Promise<{ id: number }> =>
+  send('POST', '/academic/scores', data)
+export const updateScore = (id: number, data: Record<string, unknown>): Promise<{ id: number }> =>
+  send('PUT', `/academic/scores/${id}`, data)
+export const transitionScore = (id: number, action: string): Promise<{ id: number; streamStatus: string }> =>
+  send('PUT', `/academic/scores/${id}/${action}`)
+
+// ---------------- 行政审批流 ----------------
+export const listWorkflow = (kind: string, params: Record<string, unknown>): Promise<PageResult<RecordItem>> =>
+  get(`/workflow/${kind}`, params)
+export const createWorkflow = (kind: string, data: Record<string, unknown>): Promise<{ id: number; streamStatus: string }> =>
+  send('POST', `/workflow/${kind}`, data)
+export const updateWorkflow = (kind: string, id: number, data: Record<string, unknown>): Promise<{ id: number }> =>
+  send('PUT', `/workflow/${kind}/${id}`, data)
+export const transitionWorkflow = (kind: string, id: number, action: string): Promise<{ id: number; streamStatus: string }> =>
+  send('POST', `/workflow/${kind}/${id}/${action}`)
+
+// ---------------- 导师与数据决策 ----------------
+export const listMentorGroups = (params: Record<string, unknown>): Promise<PageResult<RecordItem>> =>
+  get('/mentorship/groups', params)
+export const assignMentorGroups = (data: Record<string, unknown>): Promise<{ created: number }> =>
+  send('POST', '/mentorship/groups', data)
+export const toggleMentorGroup = (id: number): Promise<{ id: number; status: boolean }> =>
+  send('POST', `/mentorship/groups/${id}/toggle`)
+export const listMentorStudents = (): Promise<{ items: Record<string, unknown>[] }> =>
+  get('/mentorship/my-students')
+export interface AnalyticsOverview {
+  schoolType: string
+  students: number
+  teachers: number
+  openAlerts: number
+  pendingApprovals: number
+  unreadNotices: number
+  focusMetric: string
+  focusLabel: string
+  focusValue: number
+}
+export const getAnalyticsOverview = (): Promise<AnalyticsOverview> => get('/analytics/overview')
+export const getScoreTrend = (): Promise<{ items: Record<string, unknown>[] }> => get('/analytics/score-trend')
+export const getAlertBoard = (): Promise<{ items: Record<string, unknown>[] }> => get('/analytics/alerts')

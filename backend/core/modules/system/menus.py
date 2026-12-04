@@ -19,15 +19,6 @@ bp = Blueprint("system_menus", __name__)
 MENU_TYPES = ("DIR", "MENU", "BUTTON")
 
 
-def _component_choices(sub_code):
-    """某系统下启用的组件标识集合（严格隔离，按 sub_code 过滤）。"""
-    rows = db.query(
-        "SELECT component_key FROM sys_menu_component WHERE sub_code = %s AND status = 1",
-        (sub_code or "",),
-    ) or []
-    return {row["component_key"] for row in rows}
-
-
 def home_code_for(sub_code):
     """某系统当前主页菜单编码；未配置或旧库无列时返回空串（前端回退内置编码）。"""
     try:
@@ -129,8 +120,8 @@ def list_menus():
 
     # 按系统分组下发组件标识选项，供菜单表单「归属系统」联动；保留 componentWhitelist 兼容旧调用。
     comps = db.query(
-        "SELECT sub_code, component_key, label, component_path, sort_no FROM sys_menu_component "
-        "WHERE status = 1 ORDER BY sub_code, sort_no, id"
+        "SELECT sub_code, component_key, label, component_path, path_type, sort_no "
+        "FROM sys_menu_component WHERE status = 1 ORDER BY sub_code, sort_no, id"
     ) or []
     grouped = {}
     for row in comps:
@@ -138,6 +129,7 @@ def list_menus():
         grouped.setdefault(sub, []).append({
             "value": row["component_key"], "label": row["label"] or row["component_key"],
             "path": row.get("component_path") or "",
+            "pathType": row.get("path_type") or "MENU",
         })
     keep = None if not sub_code else (lambda r: normalize_sub_code(r.get("sub_code")) == sub_code)
     return ok({
@@ -159,9 +151,21 @@ def _validate(data, existing=None):
         data.get("subCode") if data.get("subCode") is not None
         else (existing or {}).get("sub_code") or ""
     )
-    if component and component not in _component_choices(sub_code):
-        sys_name = "主系统" if sub_code == MAIN_SUBSYSTEM_CODE else sub_code
-        return None, f"组件标识「{component}」不在「{sys_name}」的可用标识中，请先在「组件标识管理」中登记"
+    if component:
+        comp = db.query(
+            "SELECT path_type FROM sys_menu_component WHERE sub_code = %s AND component_key = %s AND status = 1",
+            (sub_code, component), one=True,
+        )
+        if not comp:
+            sys_name = "主系统" if sub_code == MAIN_SUBSYSTEM_CODE else sub_code
+            return None, f"组件标识「{component}」不在「{sys_name}」的可用标识中，请先在「组件标识管理」中登记"
+        # 目录菜单选目录标识，页面菜单选页面标识；后端强校验，避免绕过前端下拉混选。
+        expected = "DIR" if menu_type == "DIR" else "MENU"
+        actual = comp.get("path_type") or "MENU"
+        if actual != expected:
+            actual_text = "目录" if actual == "DIR" else "页面"
+            menu_text = "目录" if menu_type == "DIR" else "菜单"
+            return None, f"组件标识「{component}」是{actual_text}类型，{menu_text}类型不能引用"
     code = str(data.get("code") or (existing or {}).get("menu_code") or "").strip()
     if not code:
         return None, "菜单编码不能为空"

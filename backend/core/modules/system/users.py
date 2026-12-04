@@ -23,7 +23,7 @@ from .support import  (
 bp = Blueprint("system_users", __name__)
 
 LIST_SQL = (
-    "SELECT u.id, u.customer_id, u.username, u.role, u.created_at, "
+    "SELECT u.id, u.customer_id, u.sub_code, u.is_subsystem_admin, u.username, u.role, u.created_at, "
     "p.display_name, p.phone, p.email, p.dept_id, p.enabled_flag, "
     "p.pwd_updated_at, p.force_pwd_flag, p.locked_until, p.failed_attempts, "
     "d.dept_name, "
@@ -42,6 +42,8 @@ def _row(item):
     return {
         "id": item["id"],
         "customerId": int(item.get("customer_id") or 0),
+        "subCode": item.get("sub_code") or "main",
+        "isSubsystemAdmin": bool(item.get("is_subsystem_admin")),
         "username": item["username"],
         "displayName": item.get("display_name") or "",
         "phone": item.get("phone") or "",
@@ -62,6 +64,66 @@ def _row(item):
 def _own_customer_id():
     """当前账号归属；历史数据缺失时按平台客户处理。"""
     return customer_id_of(g.user) or 1
+
+
+def _role_sources(codes, customer_id):
+    """按客户确定每个角色编码的唯一来源：本客户自建优先，其次平台模板。
+
+    同一编码可能同时存在平台模板（如 school-admin/sub_code=school）和某客户的
+    自建副本（sub_code=main）；不按客户去重会把同一编码分到两个归属组。
+    """
+    codes = list(dict.fromkeys(codes or []))
+    if not codes:
+        return {}
+    marks = ",".join(["%s"] * len(codes))
+    rows = db.query(
+        f"SELECT role_code, sub_code, customer_id FROM sys_role "
+        f"WHERE role_code IN ({marks}) AND status = 1 "
+        f"AND (customer_id = 0 OR customer_id = %s) "
+        f"ORDER BY (customer_id <> 0) DESC, id",
+        codes + [customer_id],
+    ) or []
+    sources = {}
+    for row in rows:
+        code = row["role_code"]
+        if code not in sources:
+            sources[code] = row.get("sub_code") or "main"
+    return sources
+
+
+def _account_subsystem(codes, customer_id):
+    """按角色编码推断账号归属：选中子系统模板角色则为该系统管理账号，否则 main。"""
+    subs = _role_sources(codes, customer_id)
+    for code in dict.fromkeys(codes or []):
+        if subs.get(code, "main") != "main":
+            return subs[code], 1
+    return "main", 0
+
+
+def _sync_account_roles(conn, user_id, codes, customer_id, old_sub_code=None):
+    """按角色归属分组同步：main 角色与子系统角色互不干扰。
+
+    主系统用户表单可能同时勾选 main 角色与子系统管理角色，分别落到各自 sub_code；
+    sync_user_roles 只重建指定归属的角色，因此旧归属需显式清理。
+    """
+    codes = list(dict.fromkeys(codes or []))
+    subs = _role_sources(codes, customer_id)
+    groups = {}
+    for code in codes:
+        groups.setdefault(subs.get(code, "main"), []).append(code)
+    if "main" not in groups:
+        groups["main"] = []
+    old_subs = {old_sub_code or "main", "main"}
+    old_subs.update(groups)
+    for sub in old_subs:
+        if sub not in groups:
+            conn.execute(
+                "DELETE FROM sys_user_role WHERE user_id = %s AND role_id IN "
+                "(SELECT id FROM sys_role WHERE sub_code = %s)",
+                (user_id, sub),
+            )
+    for sub, group_codes in groups.items():
+        sync_user_roles(conn, user_id, group_codes, customer_id, sub_code=sub)
 
 
 def _customer_filter(where, args):
@@ -158,9 +220,11 @@ def create_user():
         return fail(error)
     conn = get_conn()
     try:
+        sub_code, is_admin = _account_subsystem(roles, customer_id)
         conn.execute(
-            "INSERT INTO users (username, password_hash, customer_id) VALUES (%s, %s, %s)",
-            (username, hash_password(password), customer_id),
+            "INSERT INTO users (username, password_hash, customer_id, sub_code, is_subsystem_admin) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            (username, hash_password(password), customer_id, sub_code, is_admin),
         )
         user_id = conn.lastrowid
         conn.execute(
@@ -170,7 +234,7 @@ def create_user():
              str(data.get("email") or ""), int(data.get("deptId") or 0),
              1 if data.get("enabled", True) else 0, 1 if data.get("forcePwd") else 0),
         )
-        sync_user_roles(conn, user_id, roles, customer_id)
+        _sync_account_roles(conn, user_id, roles, customer_id)
         sync_user_posts(conn, user_id, data.get("postIds") or [])
         write_password_history(conn, user_id, password)
         conn.commit()
@@ -193,7 +257,8 @@ def create_user():
 @require_perm("system:user:update")
 def update_user(user_id):
     data = request.get_json(silent=True) or {}
-    row = db.query("SELECT id, username, role, customer_id FROM users WHERE id = %s", (user_id,), one=True)
+    row = db.query("SELECT id, username, role, customer_id, sub_code, is_subsystem_admin "
+                   "FROM users WHERE id = %s", (user_id,), one=True)
     if not row:
         return fail("用户不存在", 404)
     if not can_access_user(g.user, user_id):
@@ -222,7 +287,13 @@ def update_user(user_id):
         if "roleCodes" in data:
             if user_id == g.user["id"] and "admin" not in (data.get("roleCodes") or []):
                 return fail("不能移除自己的超级管理员角色")
-            sync_user_roles(conn, user_id, data["roleCodes"], customer_id)
+            sub_code, is_admin = _account_subsystem(data["roleCodes"], customer_id)
+            _sync_account_roles(conn, user_id, data["roleCodes"], customer_id,
+                                old_sub_code=row.get("sub_code") or "main")
+            conn.execute(
+                "UPDATE users SET sub_code = %s, is_subsystem_admin = %s WHERE id = %s",
+                (sub_code, is_admin, user_id),
+            )
         if "postIds" in data:
             sync_user_posts(conn, user_id, data["postIds"])
         conn.commit()

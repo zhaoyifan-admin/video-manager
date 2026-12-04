@@ -181,29 +181,38 @@ def bump_permission_version(conn=None):
     cache.invalidate_prefix("menus:")
 
 
-def ensure_role_codes(conn, codes, customer_id=None):
+def ensure_role_codes(conn, codes, customer_id=None, sub_code=None):
     """校验角色编码都存在且启用；返回 sys_role 行列表。
 
     共用角色模型：允许平台模板(customer_id=0)与本客户自建角色(customer_id=客户id)；
-    若目标客户在 sys_customer_role 中显式停用了某个模板角色，则该模板不可再分配。
+    main 模板须在 sys_customer_role 中登记启用才可分配，子系统模板（school/property 等）
+    不受此限，由所属子系统的订阅与权限管理约束。
     传入 customer_id 时杜绝跨客户复用其他客户的自建角色。
+    sub_code 指定时只选该归属角色（主系统编辑账号传 main，隔离子系统自建角色）。
     """
     codes = list(dict.fromkeys(codes or []))
     if not codes:
         return []
     marks = ",".join(["%s"] * len(codes))
     sql = (
-        f"SELECT id, role_code, built_in, customer_id FROM sys_role "
-        f"WHERE status = 1 AND role_code IN ({marks})"
+        f"SELECT id, role_code, built_in, customer_id, "
+        f"COALESCE(NULLIF(sub_code, ''), 'main') AS role_sub_code "
+        f"FROM sys_role WHERE status = 1 AND role_code IN ({marks})"
     )
     args = list(codes)
     if customer_id is not None:
         # 平台模板 0 或本客户自建角色；排除其他客户自建角色。
         sql += " AND (customer_id = 0 OR customer_id = %s)"
         args.append(customer_id)
+    if sub_code:
+        # COALESCE 兼容迁移前无 sub_code 列的旧库（存量角色语义等同 main）。
+        sql += " AND COALESCE(NULLIF(sub_code, ''), 'main') = %s"
+        args.append(sub_code)
     rows = conn.execute(sql, args).fetchall()
 
-    # 客户维：对模板角色校验该客户是否启用（sys_customer_role.enabled_flag=1）。
+    # 客户维：仅 main 模板需 sys_customer_role 登记启用；子系统模板
+    # （school-admin/property-admin 等）由所属子系统的订阅与权限管理约束，
+    # 不走客户授权台的角色启用登记。
     if customer_id is not None and customer_id > 0:
         try:
             enabled_ids = {
@@ -215,6 +224,7 @@ def ensure_role_codes(conn, codes, customer_id=None):
             }
             rows = [r for r in rows
                     if int(r["customer_id"] or 0) == int(customer_id)
+                    or normalize_sub_code(r["role_sub_code"]) != MAIN_SUBSYSTEM_CODE
                     or int(r["id"]) in enabled_ids]
         except Exception:  # noqa: BLE001 - 旧库无 sys_customer_role 时不额外过滤
             pass
@@ -244,10 +254,19 @@ def ensure_dept(conn, dept_id):
     return row
 
 
-def sync_user_roles(conn, user_id, codes, customer_id=None):
-    """重建用户-角色关联并同步 users.role 主角色快照。"""
-    roles = ensure_role_codes(conn, codes, customer_id)
-    conn.execute("DELETE FROM sys_user_role WHERE user_id = %s", (user_id,))
+def sync_user_roles(conn, user_id, codes, customer_id=None, sub_code="main"):
+    """重建用户-角色关联并同步 users.role 主角色快照。
+
+    仅重建指定 sub_code 归属的角色（默认 main），子系统分配的角色由各自系统维护，
+    避免主系统编辑账号时误清物业/校务的角色授权。ensure_role_codes 同时按 sub_code
+    过滤，防止子系统同编码角色被误绑到主系统账号。
+    """
+    roles = ensure_role_codes(conn, codes, customer_id, sub_code=sub_code)
+    conn.execute(
+        "DELETE FROM sys_user_role WHERE user_id = %s AND role_id IN "
+        "(SELECT id FROM sys_role WHERE sub_code = %s)",
+        (user_id, sub_code),
+    )
     for role in roles:
         conn.execute(
             "INSERT INTO sys_user_role (user_id, role_id) VALUES (%s, %s)",
