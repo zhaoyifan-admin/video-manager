@@ -45,15 +45,16 @@ def is_super_admin(user):
     return bool(user) and video_role_level(user) == "admin"
 
 
-# 角色层级：admin 超级管理员(3) > manager 管理员(2) / reviewer 审核员(2) > user 普通用户(1)
-ROLE_LEVELS = {"admin": 3, "manager": 2, "reviewer": 2, "user": 1}
+# 角色层级：admin 超级管理员(3) > manager 管理员(2) > user 普通用户(1)
+# （reviewer 审核员已并入 manager：审核能力统一由 manager 承担）
+ROLE_LEVELS = {"admin": 3, "manager": 2, "user": 1}
 
-# 「平级及以下」的角色集合：管理员可见/可审这些用户上传的视频（reviewer 归入平级）
-LOWER_ROLES = ("manager", "reviewer", "user")
-LOWER_ROLES_SQL = "('manager', 'reviewer', 'user')"
+# 「平级及以下」的角色集合：管理员可见/可审这些用户上传的视频
+LOWER_ROLES = ("manager", "user")
+LOWER_ROLES_SQL = "('manager', 'user')"
 
 # 视频子系统权限码 → 角色的推导规则（中控按 sub_code 切片授权）
-# admin 专属：站点/存储管理；audit/taxonomy 为审核与分类管理，推导 reviewer。
+# admin 专属：站点/存储管理；audit/taxonomy 为审核与分类管理，推导 manager。
 ADMIN_PERMISSION_CODES = ("video:admin:view", "video:admin:manage", "video:admin:log")
 AUDIT_PERMISSION_CODES = (
     "video:audit:list", "video:audit:review",
@@ -77,12 +78,11 @@ def video_role_level(user):
 
     优先按用户在 video 子系统下的权限码推导：
     - 含 video:admin:* → admin（超管）；
-    - 含 video:audit:* / video:taxonomy:* → reviewer（审核/分类管理）；
+    - 含 video:audit:* / video:taxonomy:* → manager（审核/分类管理）；
     - 无任何 video 权限码 → 回退 users.role 快照，保证现网账号行为不变。
 
-    现网 manager/reviewer 分配的权限码完全一致（audit + taxonomy），无法仅凭权限码
-    区分；两者审核权相同。保留 manager 快照时按 manager 返回以维持其「平级及以下」
-    可见范围，其余快照按 reviewer（全量可见）推导。
+    reviewer 审核员角色已并入 manager：凡持有审核类权限码的用户一律按
+    manager 推导，可见范围统一走「平级及以下」规则。
     """
     if not user:
         return "user"
@@ -90,9 +90,7 @@ def video_role_level(user):
     if any(code in codes for code in ADMIN_PERMISSION_CODES):
         return "admin"
     if any(code in codes for code in AUDIT_PERMISSION_CODES):
-        # 快照为 manager 时保留 manager 的受限可见范围，其余按 reviewer。
-        snapshot = user.get("role")
-        return "manager" if snapshot == "manager" else "reviewer"
+        return "manager"
     return user.get("role") or "user"
 
 
@@ -102,8 +100,8 @@ def role_level(user):
 
 
 def can_audit(user):
-    """是否有审核权：超管 admin、管理员 manager（限平级及以下）与独立审核员 reviewer"""
-    return bool(user) and video_role_level(user) in ("admin", "reviewer", "manager")
+    """是否有审核权：超管 admin 或管理员 manager（reviewer 已并入 manager）"""
+    return bool(user) and video_role_level(user) in ("admin", "manager")
 
 
 def visible_sql(user):
@@ -112,15 +110,15 @@ def visible_sql(user):
     （videos 与 tags 现都含 audit_status 列，多表 JOIN 查询中必须加表前缀，否则列歧义；
     为保持所有调用点一致，单表查询也已统一写成 `FROM videos v`。）
 
-    - 超管 / 审核员：全部视频可见；
-    - 管理员（manager）：平级及以下用户（manager / reviewer / user）的全部视频可见（含待审核），
+    - 超管：全部视频可见；
+    - 管理员（manager）：平级及以下用户（manager / user）的全部视频可见（含待审核），
       超管上传的视频不可见；
     - 普通用户：本人视频 OR 已通过审核的公开视频。
 
     角色判定走 video_role_level 兼容层：中控按 video 子系统授予的权限码优先，
     无权限码时回退 users.role 快照。"""
     role = video_role_level(user)
-    if role in ("admin", "reviewer"):
+    if role == "admin":
         return "TRUE", []
     if role == "manager":
         return (
@@ -138,7 +136,7 @@ def manageable_sql(user):
 
 
 def require_admin(fn):
-    """视图装饰器：仅超级管理员可访问（普通用户/审核员返回 403），需在 require_login 之后使用"""
+    """视图装饰器：仅超级管理员可访问（普通用户/管理员返回 403），需在 require_login 之后使用"""
 
     @wraps(fn)
     def wrapper(*args, **kwargs):
@@ -150,7 +148,7 @@ def require_admin(fn):
 
 
 def require_auditor(fn):
-    """视图装饰器：超管或独立审核员可执行审核动作，需在 require_login 之后使用"""
+    """视图装饰器：超管或管理员可执行审核动作，需在 require_login 之后使用"""
 
     @wraps(fn)
     def wrapper(*args, **kwargs):

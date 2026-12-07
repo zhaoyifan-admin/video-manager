@@ -64,11 +64,14 @@ const doLogin = async (verification: string): Promise<void> => {
     goTarget()
   } catch (err) {
     const msg = err instanceof Error ? err.message : t('登录失败')
-    if (captchaVisible.value) {
+    if (captchaVisible.value && msg.includes('验证码')) {
+      // 验证码类失败（凭证一次性消费后失效等）：弹窗内换新图重试。
       // refresh() 会 emit('error') → onCaptchaFail 清空 captchaError，故先刷新再写文案。
       captchaRef.value?.refresh()
       captchaError.value = msg
     } else {
+      // 业务类失败（用户名或密码错误、账号未分配角色等）：关闭弹窗回到登录表单展示。
+      captchaVisible.value = false
       error.value = msg
     }
   } finally {

@@ -22,9 +22,10 @@ from .support import  (
 
 bp = Blueprint("system_users", __name__)
 
-# 主系统可见范围：主系统自有账号 + 主系统派发的子系统管理账号（is_subsystem_admin=1）。
-# 子系统内部自建的账号（is_subsystem_admin=0 且归属子系统）由该子系统的超级管理员维护，
-# 主系统列表/导出不再返回。
+# 主系统可见范围：主系统自有账号（sub_code=main，含勾选子系统角色的普通用户）
+# + 主系统派发的子系统管理账号（is_subsystem_admin=1）。
+# 子系统内部自建的账号（sub_code=子系统 且 is_subsystem_admin=0）由该子系统的
+# 超级管理员维护，主系统列表/导出不再返回。
 MAIN_SUB_SCOPE = (
     "(COALESCE(NULLIF(u.sub_code, ''), 'main') = 'main' OR u.is_subsystem_admin = 1)"
 )
@@ -74,10 +75,10 @@ def _own_customer_id():
 
 
 def _role_sources(codes, customer_id):
-    """按客户确定每个角色编码的唯一来源：本客户自建优先，其次平台模板。
+    """按客户确定每个角色编码的唯一来源：本客户自建优先，其次登记启用的角色。
 
-    同一编码可能同时存在平台模板（如 school-admin/sub_code=school）和某客户的
-    自建副本（sub_code=main）；不按客户去重会把同一编码分到两个归属组。
+    已取消平台模板(customer_id=0)归属；同一编码可由 sys_customer_role 登记
+    引入到多个客户，这里按「本客户自建 > 登记引入」取唯一来源。
     """
     codes = list(dict.fromkeys(codes or []))
     if not codes:
@@ -86,9 +87,10 @@ def _role_sources(codes, customer_id):
     rows = db.query(
         f"SELECT role_code, sub_code, customer_id FROM sys_role "
         f"WHERE role_code IN ({marks}) AND status = 1 "
-        f"AND (customer_id = 0 OR customer_id = %s) "
-        f"ORDER BY (customer_id <> 0) DESC, id",
-        codes + [customer_id],
+        f"AND (customer_id = %s OR EXISTS (SELECT 1 FROM sys_customer_role cr "
+        f"WHERE cr.customer_id = %s AND cr.role_id = sys_role.id AND cr.enabled_flag = 1)) "
+        f"ORDER BY (customer_id <> %s) DESC, id",
+        codes + [customer_id, customer_id, customer_id],
     ) or []
     sources = {}
     for row in rows:
@@ -96,15 +98,6 @@ def _role_sources(codes, customer_id):
         if code not in sources:
             sources[code] = row.get("sub_code") or "main"
     return sources
-
-
-def _account_subsystem(codes, customer_id):
-    """按角色编码推断账号归属：选中子系统模板角色则为该系统管理账号，否则 main。"""
-    subs = _role_sources(codes, customer_id)
-    for code in dict.fromkeys(codes or []):
-        if subs.get(code, "main") != "main":
-            return subs[code], 1
-    return "main", 0
 
 
 def _sync_account_roles(conn, user_id, codes, customer_id, old_sub_code=None):
@@ -227,11 +220,13 @@ def create_user():
         return fail(error)
     conn = get_conn()
     try:
-        sub_code, is_admin = _account_subsystem(roles, customer_id)
+        # 主系统创建的账号归属面固定 main；勾选子系统角色仅授予该系统菜单权限。
+        # 「子系统管理账号」由表单显式开关指定，不随角色自动打标。
         conn.execute(
             "INSERT INTO users (username, password_hash, customer_id, sub_code, is_subsystem_admin) "
-            "VALUES (%s, %s, %s, %s, %s)",
-            (username, hash_password(password), customer_id, sub_code, is_admin),
+            "VALUES (%s, %s, %s, 'main', %s)",
+            (username, hash_password(password), customer_id,
+             1 if data.get("isSubsystemAdmin") else 0),
         )
         user_id = conn.lastrowid
         conn.execute(
@@ -294,13 +289,14 @@ def update_user(user_id):
         if "roleCodes" in data:
             if user_id == g.user["id"] and "admin" not in (data.get("roleCodes") or []):
                 return fail("不能移除自己的超级管理员角色")
-            sub_code, is_admin = _account_subsystem(data["roleCodes"], customer_id)
             _sync_account_roles(conn, user_id, data["roleCodes"], customer_id,
                                 old_sub_code=row.get("sub_code") or "main")
-            conn.execute(
-                "UPDATE users SET sub_code = %s, is_subsystem_admin = %s WHERE id = %s",
-                (sub_code, is_admin, user_id),
-            )
+            # 归属面（sub_code）不随角色变化；管理账号标记仅跟显式开关走。
+            if "isSubsystemAdmin" in data:
+                conn.execute(
+                    "UPDATE users SET is_subsystem_admin = %s WHERE id = %s",
+                    (1 if data.get("isSubsystemAdmin") else 0, user_id),
+                )
         if "postIds" in data:
             sync_user_posts(conn, user_id, data["postIds"])
         conn.commit()

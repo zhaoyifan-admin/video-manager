@@ -27,8 +27,14 @@
     >
       <el-tabs v-model="authTab" @tab-change="syncTreeChecks">
         <el-tab-pane :label="t('菜单与按钮')" name="menus">
-          <div class="mb-2 text-xs text-[var(--el-text-color-secondary)]">
-            {{ t('勾选菜单会同时勾选其下按钮，按钮也可单独调整') }}
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <div class="text-xs text-[var(--el-text-color-secondary)]">
+              {{ t('按订阅系统分组显示；勾选菜单会同时勾选其下按钮，按钮也可单独调整') }}
+            </div>
+            <el-button
+              v-permission="'system:role:assign'" size="small" class="!ml-0"
+              @click="selectAllMenus"
+            >{{ t('全部') }}</el-button>
           </div>
           <el-tree
             ref="menuTreeRef"
@@ -116,7 +122,7 @@ import { useAuthStore } from '../../stores/auth'
 import { invalidateConsoleRoutes, syncConsoleRoutes } from '../../router/dynamic'
 import {
   assignRoleDepts, assignRoleMenus, createRole, deleteRole, getRoleDepts, getRoleMenus,
-  listCustomers, listDepartments, listMenus, listRoles, listSubsystems, updateRole,
+  listCustomerSubscriptions, listCustomers, listDepartments, listMenus, listRoles, listSubsystems, updateRole,
   type DeptItem, type MenuItem, type SystemRole,
 } from '../../api'
 
@@ -176,14 +182,46 @@ const buildGrantTree = (items: MenuItem[]): GrantTreeNode[] =>
     ],
   }))
 
-/** 归属客户选项：平台模板(0)与客户表共用统一展示名，避免同义异名。 */
+/** 归属客户选项：仅真实客户（含平台运营方），每条角色数据有迹可查。 */
 const customerOptions = ref<CustomerChoice[]>([])
 
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, index: true,searchSpan: 6,
+  card: true, border: false, stripe: true, index: true, searchSpan: 6, searchMenuSpan: 24,
   column: [
-    { label: t("归属客户"), prop: 'customerId', type: 'select', dicData: [], props: { label: 'name', value: 'id' }, search: true, span: 12, minWidth: 120, editDisabled: true, rules: [{ required: true, message: t('请选择归属客户'), trigger: 'change' }] },
-    { label: t("归属系统"), prop: 'subCode', type: 'select', dicData: [], props: { label: 'name', value: 'code' }, span: 12, minWidth: 120, editDisabled: true, rules: [{ required: true, message: t('请选择归属系统'), trigger: 'change' }] },
+    {
+      // 归属系统随归属客户联动（tvue form 内置 cascader 机制）：
+      // 客户变化时按该客户订阅刷新归属系统字典，子字段值自动清空重选。
+      label: t("归属客户"), prop: 'customerId', type: 'select', cascader: ['subCode'],
+      dicData: [], props: { label: 'name', value: 'id' }, span: 12, minWidth: 120,
+      rules: [{ required: true, message: t('请选择归属客户'), trigger: 'change' }],
+    },
+    {
+      // 字典走客户订阅接口：{{customerId}} 由 tvue 从表单取值替换；
+      // 搜索区组件不支持 cascader 联动，搜索用独立列 sSubCode（静态字典）。
+      label: t("归属系统"), prop: 'subCode', type: 'select',
+      dicUrl: '/api/system/customers/{{customerId}}/subsystems',
+      dicFormatter: (res: { data?: { items?: Array<{ subCode: string; subName: string; enabled: boolean }> } }) => {
+        const items = res?.data?.items || []
+        const list = [{ code: 'main', name: t('主系统') }]
+        items.filter((item) => item.enabled)
+          .forEach((item) => list.push({ code: item.subCode, name: item.subName }))
+        return list
+      },
+      dicData: [], props: { label: 'name', value: 'code' }, span: 12, minWidth: 120,
+      placeholder: t('请先选择归属客户'),
+      rules: [{ required: true, message: t('请选择归属系统'), trigger: 'change' }],
+    },
+    // 搜索专用列：tvue-search 未实现 cascader 联动，静态字典替代（非重复功能）。
+    {
+      label: t("归属客户"), prop: 'sCustomerId', type: 'select',
+      dicData: [], props: { label: 'name', value: 'id' },
+      search: true, hide: true, display: false, searchSpan: 6,
+    },
+    {
+      label: t("归属系统"), prop: 'sSubCode', type: 'select',
+      dicData: [], props: { label: 'name', value: 'code' },
+      search: true, hide: true, display: false, searchSpan: 6,
+    },
     { label: t("角色编码"), prop: 'roleCode', search: true, editDisabled: true, width: 130 },
     { label: t("角色名称"), prop: 'roleName', search: true, span: 12 },
     {
@@ -193,20 +231,19 @@ const option = reactive<Record<string, unknown>>({
     { label: t("排序"), prop: 'sortNo', type: 'number', span: 12, hide: true },
     { label: t("用户数"), prop: 'userCount', display: false, width: 90 },
     { label: t("状态"), prop: 'enabled', type: 'switch', span: 12, value: true },
-    { label: t("内置"), prop: 'builtIn', editDisabled: true, width: 80 },
+    { label: t("内置"), prop: 'builtIn', width: 80 },
     { label: t("备注"), prop: 'remark', type:'textarea', span: 24 },
   ],
 })
 
-/** 客户选项统一回填表格字典；客户列表接口不可用时仍保留平台归属选项。 */
+/** 客户选项统一回填表单与搜索字典；客户列表接口不可用时下拉为空，由后端按操作者归属兜底。 */
 const applyCustomerChoices = (customers: Array<{ id: number; name: string }>): void => {
-  // 客户方管理员不能管理模板角色（后端 _resolve_customer_id 会拒绝 0），故不暴露该选项。
-  customerOptions.value = asCustomerChoices(
-    customers, t, auth.user?.customerId === 1,
-  )
+  customerOptions.value = asCustomerChoices(customers, t)
   const column = (option.column as Array<Record<string, unknown>>)
-    .find((item) => item.prop === 'customerId')
-  if (column) column.dicData = customerOptions.value
+  ;['customerId', 'sCustomerId'].forEach((prop) => {
+    const item = column.find((col) => col.prop === prop)
+    if (item) item.dicData = customerOptions.value
+  })
 }
 
 const loadCustomers = async (): Promise<void> => {
@@ -222,9 +259,8 @@ const loadCustomers = async (): Promise<void> => {
 void loadCustomers()
 
 /**
- * 归属系统选项：主系统 + 各已启用子系统。
- * 客户自建角色挂到子系统（如「天津大学管理员」归属智慧校园平台）后，
- * 由该子系统的超级管理员在子系统内维护，主系统列表不再展示。
+ * 归属系统搜索选项：主系统 + 各已启用子系统（静态字典）。
+ * 表单内的归属系统由 cascader 联动按客户订阅加载，不使用本字典。
  */
 const loadSubsystemOptions = async (): Promise<void> => {
   const items = [{ code: 'main', name: t('主系统') }]
@@ -237,7 +273,7 @@ const loadSubsystemOptions = async (): Promise<void> => {
     // 无 system:subsystem:list 权限时仅保留主系统，归属校验由后端兜底。
   }
   const column = (option.column as Array<Record<string, unknown>>)
-    .find((item) => item.prop === 'subCode')
+    .find((item) => item.prop === 'sSubCode')
   if (column) column.dicData = items
 }
 void loadSubsystemOptions()
@@ -248,7 +284,8 @@ const fetchRows = async (paged: { currentPage: number; pageSize: number }, param
     const result = await listRoles({
       page: page.currentPage, pageSize: page.pageSize,
       keyword: queryValue(params, 'keyword', 'roleCode', 'roleName'),
-      customerId: params?.customerId,
+      customerId: queryValue(params, 'sCustomerId', 'customerId'),
+      subCode: queryValue(params, 'sSubCode', 'subCode'),
     })
     data.value = result.items
     page.total = result.total
@@ -303,14 +340,27 @@ const authTarget = ref<SystemRole | null>(null)
 const authTab = ref('menus')
 const saving = ref(false)
 
-const menuTree = ref<MenuItem[]>([])
 const checkedMenus = ref<number[]>([])
 const menuTreeRef = ref<{
   getCheckedKeys: () => number[]
   getHalfCheckedKeys: () => number[]
   setCheckedKeys: (keys: number[], leafOnly?: boolean) => void
 } | null>(null)
-const grantMenuTree = computed(() => buildGrantTree(menuTree.value))
+
+/** 授权菜单按系统分组：主系统 + 该客户订阅启用的子系统。 */
+interface MenuGroup { code: string; name: string; menus: MenuItem[] }
+const menuGroups = ref<MenuGroup[]>([])
+
+/**
+ * 分组授权树：顶层为订阅系统分组节点（虚拟节点用负数 id，保存时过滤），
+ * 组内挂该系统菜单树，与后端「主系统 + 订阅系统」授权白名单同口径。
+ */
+const grantMenuTree = computed(() => menuGroups.value.map((group, index) => ({
+  id: -(index + 1),
+  label: group.name,
+  type: 'DIR' as const,
+  children: buildGrantTree(group.menus),
+})))
 
 const scopeForm = reactive<{ dataScope: ScopeValue; deptIds: number[] }>({
   dataScope: 'ALL', deptIds: [],
@@ -330,6 +380,15 @@ const descendantIds = (node: GrantTreeNode): number[] =>
 
 // setCheckedKeys 也会触发 check-change，手动级联期间需屏蔽，避免递归。
 let suppressCascade = false
+
+/** 全选：树内全部真实菜单 id + 分组节点 id（分组节点由级联逻辑同步后代）。 */
+const selectAllMenus = (): void => {
+  suppressCascade = true
+  menuTreeRef.value?.setCheckedKeys(
+    grantMenuTree.value.flatMap((group) => [group.id, ...descendantIds(group)]), false,
+  )
+  void nextTick().then(() => { suppressCascade = false })
+}
 
 /**
  * check-strictly 下元素树不会自动联动，这里对非按钮节点显式级联：
@@ -358,12 +417,23 @@ const syncTreeChecks = async (): Promise<void> => {
 const openAuth = async (row: SystemRole): Promise<void> => {
   authTarget.value = row
   authTab.value = 'menus'
-  // 菜单树按角色归属系统切片：子系统角色只能授权本系统菜单。
-  const subCode = row.subCode || 'main'
-  const [menus, depts, grantedMenus, grantedDepts] = await Promise.all([
-    listMenus(subCode), listDepartments(), getRoleMenus(row.id), getRoleDepts(row.id),
+  // 分组授权树：主系统 + 该客户订阅启用的子系统，按系统分组拉取菜单；
+  // 订阅接口不可用时仅主系统，保存仍由后端按订阅白名单校验。
+  const groups: MenuGroup[] = [{ code: 'main', name: t('主系统'), menus: [] }]
+  try {
+    const subsResult = await listCustomerSubscriptions(row.customerId)
+    subsResult.items
+      .filter((item) => item.enabled && item.globalEnabled)
+      .forEach((item) => groups.push({ code: item.subCode, name: item.subName, menus: [] }))
+  } catch { /* 仅保留主系统 */ }
+  const [, depts, grantedMenus, grantedDepts] = await Promise.all([
+    Promise.all(groups.map(async (group) => {
+      const result = await listMenus(group.code)
+      group.menus = result.items
+    })),
+    listDepartments(), getRoleMenus(row.id), getRoleDepts(row.id),
   ])
-  menuTree.value = menus.items
+  menuGroups.value = groups
   deptOptions.value = flattenDepts(depts.items)
   checkedMenus.value = grantedMenus.items.filter((item) => item.granted).map((item) => item.id)
   scopeForm.dataScope = row.dataScope
@@ -380,10 +450,11 @@ const submitAuth = async (): Promise<void> => {
   }
   saving.value = true
   try {
+    // 虚拟分组节点用负数 id，仅用于树展示与级联，提交前过滤。
     const menuIds = [
       ...(menuTreeRef.value?.getCheckedKeys() || []),
       ...(menuTreeRef.value?.getHalfCheckedKeys() || []),
-    ]
+    ].filter((id) => id > 0)
     await assignRoleMenus(authTarget.value.id, menuIds)
     await updateRole(authTarget.value.id, { dataScope: scopeForm.dataScope })
     await assignRoleDepts(

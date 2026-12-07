@@ -4,7 +4,7 @@ export interface ApiResult<T> {
   data: T
 }
 
-export type UserRole = 'admin' | 'manager' | 'reviewer' | 'user'
+export type UserRole = 'admin' | 'manager' | 'user'
 
 export interface CurrentUser {
   id: number

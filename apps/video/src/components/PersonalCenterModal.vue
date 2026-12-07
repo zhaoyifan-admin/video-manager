@@ -16,7 +16,7 @@ const close = () => emit('update:modelValue', false)
 const { user, patchUser } = useAuth()
 
 // ===== 角色中文映射 =====
-const ROLE_LABEL = { admin: t("超级管理员"), manager: t("管理员"), reviewer: t("审核员"), user: t("普通用户") }
+const ROLE_LABEL = { admin: t("超级管理员"), manager: t("管理员"), user: t("普通用户") }
 const roleLabel = computed(() => ROLE_LABEL[user.value?.role] || t("普通用户"))
 
 const initial = computed(() => (user.value?.username || '?').slice(0, 1).toUpperCase())

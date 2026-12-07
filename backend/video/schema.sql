@@ -214,12 +214,12 @@ CREATE TABLE IF NOT EXISTS type_audit_logs (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='影视类型审核留痕表：只追加、不修改，记录一条类型从提交到每次审核的完整轨迹';
 
 -- 用户表：登录账号，密码存哈希（pbkdf2）
--- role 层级：user 普通用户(1) / reviewer 审核员(2) / manager 管理员(2) / admin 超级管理员(3)
+-- role 层级：user 普通用户(1) / manager 管理员(2) / admin 超级管理员(3)
 CREATE TABLE IF NOT EXISTS users (
   id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY COMMENT '主键 ID',
   username      VARCHAR(50) NOT NULL UNIQUE COMMENT '登录用户名',
   password_hash VARCHAR(255) NOT NULL COMMENT '密码哈希（pbkdf2）',
-  role          VARCHAR(20) NOT NULL DEFAULT 'user' COMMENT '角色：user 普通用户 / reviewer 审核员 / manager 管理员 / admin 超级管理员',
+  role          VARCHAR(20) NOT NULL DEFAULT 'user' COMMENT '角色：user 普通用户 / manager 管理员 / admin 超级管理员',
   avatar        VARCHAR(255) NOT NULL DEFAULT '' COMMENT '头像相对路径（uploads/avatars/...），空串表示未设置，前端回退为首字母',
   created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '注册时间'
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='用户表：登录账号，密码存哈希（pbkdf2）';
@@ -479,7 +479,7 @@ CREATE TABLE IF NOT EXISTS video_watchlist (
 
 CREATE TABLE IF NOT EXISTS sys_role (
   id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY COMMENT '角色 ID',
-  role_code   VARCHAR(64) NOT NULL UNIQUE COMMENT '角色编码：admin / manager / reviewer / user',
+  role_code   VARCHAR(64) NOT NULL UNIQUE COMMENT '角色编码：admin / manager / user',
   role_name   VARCHAR(64) NOT NULL COMMENT '角色名称',
   data_scope  VARCHAR(20) NOT NULL DEFAULT 'SELF' COMMENT '数据范围：ALL/DEPT/DEPT_TREE/SELF/CUSTOM（P3 生效）',
   sort_no     INT NOT NULL DEFAULT 0 COMMENT '排序号',
@@ -663,16 +663,13 @@ CREATE TABLE IF NOT EXISTS sys_config (
   updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='系统参数表：P0 仅用于权限缓存版本号，P2 开放完整配置管理';
 
--- 内置角色 seed：保留原有四个角色的编码，视频子系统继续按 users.role 判断无需改动。
+-- 内置角色 seed：保留原有三个角色的编码（reviewer 审核员已并入 manager），视频子系统继续按 users.role 判断无需改动。
 INSERT INTO sys_role (role_code, role_name, data_scope, sort_no, status, built_in)
 SELECT 'admin', '超级管理员', 'ALL', 10, 1, 1
 WHERE NOT EXISTS (SELECT 1 FROM sys_role WHERE role_code = 'admin');
 INSERT INTO sys_role (role_code, role_name, data_scope, sort_no, status, built_in)
 SELECT 'manager', '管理员', 'DEPT_TREE', 20, 1, 1
 WHERE NOT EXISTS (SELECT 1 FROM sys_role WHERE role_code = 'manager');
-INSERT INTO sys_role (role_code, role_name, data_scope, sort_no, status, built_in)
-SELECT 'reviewer', '审核员', 'ALL', 30, 1, 1
-WHERE NOT EXISTS (SELECT 1 FROM sys_role WHERE role_code = 'reviewer');
 INSERT INTO sys_role (role_code, role_name, data_scope, sort_no, status, built_in)
 SELECT 'user', '普通用户', 'SELF', 40, 1, 1
 WHERE NOT EXISTS (SELECT 1 FROM sys_role WHERE role_code = 'user');
@@ -1105,7 +1102,7 @@ WHERE r.role_code = 'admin';
 INSERT IGNORE INTO sys_role_menu (role_id, menu_id)
 SELECT r.id, m.id FROM sys_role r
 JOIN sys_menu m ON m.status = 1 AND m.menu_code IN ('notice-center', 'system-notice-read')
-WHERE r.role_code IN ('manager', 'reviewer', 'user');
+WHERE r.role_code IN ('manager', 'user');
 
 -- manager 是系统管理员角色：可查看 P2 三类管理页并管理公告（含删除与撤回，与存量库一致）。
 INSERT IGNORE INTO sys_role_menu (role_id, menu_id)
@@ -1181,7 +1178,7 @@ INSERT IGNORE INTO sys_role_menu (role_id, menu_id)
 SELECT r.id, m.id FROM sys_role r
 JOIN sys_menu m ON m.status = 1
   AND m.menu_code IN ('log-root', 'log-operation', 'log-login', 'log-exception')
-WHERE r.role_code IN ('admin', 'manager', 'reviewer');
+WHERE r.role_code IN ('admin', 'manager');
 
 UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
 WHERE config_key = 'permission_version';
@@ -1228,7 +1225,7 @@ WHERE menu_code IN (
 -- 存量库：账号管理已统一到平台用户管理，按钮只保留存储路径职责（幂等）
 UPDATE sys_menu SET title = '维护存储路径' WHERE menu_code = 'video-admin-manage' AND title <> '维护存储路径';
 
--- 授权：超管全部；管理员/审核员可审核视频与分类，站点看板仅管理员及以上。
+-- 授权：超管全部；管理员可审核视频与分类（reviewer 已并入 manager），站点看板仅管理员及以上。
 INSERT IGNORE INTO sys_role_menu (role_id, menu_id)
 SELECT r.id, m.id FROM sys_role r
 JOIN sys_menu m ON m.status = 1 AND m.menu_type IN ('DIR','MENU','BUTTON')
@@ -1240,7 +1237,17 @@ JOIN sys_menu m ON m.status = 1 AND m.menu_code IN (
   'video-mgmt-root', 'video-audit', 'video-taxonomy',
   'video-audit-review', 'video-taxonomy-manage', 'video-taxonomy-review'
 )
-WHERE r.role_code IN ('manager', 'reviewer');
+WHERE r.role_code = 'manager';
+
+-- 平台运营方分片（customer_id=1）同步复制：seed 默认落在 0 分片（模板），
+-- 而平台方用户的权限读取按其 customer_id=1 过滤，缺失会导致 manager 审核接口 403。
+INSERT IGNORE INTO sys_role_menu (customer_id, role_id, menu_id)
+SELECT 1, r.id, m.id FROM sys_role r
+JOIN sys_menu m ON m.status = 1 AND m.menu_code IN (
+  'video-mgmt-root', 'video-audit', 'video-taxonomy',
+  'video-audit-review', 'video-taxonomy-manage', 'video-taxonomy-review'
+)
+WHERE r.role_code = 'manager';
 
 UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
 WHERE config_key = 'permission_version';

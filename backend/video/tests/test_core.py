@@ -71,7 +71,7 @@ class CoreTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.ids = {}
-        for key, role in (("admin", "admin"), ("manager", "manager"), ("user", "user"), ("reviewer", "reviewer")):
+        for key, role in (("admin", "admin"), ("manager", "manager"), ("user", "user")):
             name = PREFIX + key
             db.execute("DELETE FROM users WHERE username = %s", (name,))
             result = db.execute(
@@ -220,7 +220,7 @@ class CoreTest(unittest.TestCase):
         second = self.ok(self.call("post", f"/api/videos/{vid}/view", "user"))
         self.assertTrue(first["counted"])
         self.assertFalse(second["counted"], "同一用户同一天重复刷新不应加热度")
-        self.ok(self.call("post", f"/api/videos/{vid}/view", "reviewer"))
+        self.ok(self.call("post", f"/api/videos/{vid}/view", "manager"))
         after = db.query("SELECT view_count FROM videos WHERE id = %s", (vid,), one=True)["view_count"]
         self.assertEqual(after, before + 2)
 
@@ -250,14 +250,15 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(self.ok(self.call("get", "/api/notifications/unread-count", "user"))["count"], 0)
 
     # ---------- 权限 ----------
-    def test_09_reviewer_can_audit_but_not_manage(self):
+    def test_09_manager_can_audit_but_not_manage(self):
         vid = self.make_video("user", "审核员测试")
-        self.ok(self.audit(vid, 1, key="reviewer"))
-        body = self.call("delete", f"/api/videos/{vid}", "reviewer", expect=404)
-        self.assertNotEqual(body["code"], 0, "审核员不应能删除他人视频")
+        # reviewer 已并入 manager：审核能力统一由 manager 承担
+        self.ok(self.audit(vid, 1, key="manager"))
+        body = self.call("delete", f"/api/videos/{vid}", "manager", expect=404)
+        self.assertNotEqual(body["code"], 0, "管理员不应能删除他人视频")
         scope = self.call("get", "/api/videos?scope=audit", "user", expect=403)
         self.assertNotEqual(scope["code"], 0, "普通用户不应访问审核范围")
-        self.assertEqual(self.ok(self.call("get", "/api/videos?scope=audit&pageSize=1", "reviewer"))["page"], 1)
+        self.assertEqual(self.ok(self.call("get", "/api/videos?scope=audit&pageSize=1", "manager"))["page"], 1)
 
     def test_10_admin_overview_is_admin_only(self):
         self.assertEqual(self.call("get", "/api/admin/overview", "user", expect=403)["code"], 1)
@@ -299,7 +300,7 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(body["success"], 1)
         self.assertEqual(len(body["failed"]), 1)
 
-    # ---------- 标签：普通用户可提交待审，审核员审核发布，权限边界 ----------
+    # ---------- 标签：普通用户可提交待审，审核角色（manager）审核发布，权限边界 ----------
     def test_14_tag_review_and_visibility(self):
         # 普通用户可提交新标签（进入待审核，不再 403）
         name = PREFIX + "标签A"
@@ -391,7 +392,7 @@ class CoreTest(unittest.TestCase):
             self.assertNotIn("auditReason", admin_rows[hidden])
             self.assertNotIn("createdByName", admin_rows[hidden])
             # 其他等级：严格只有已发布，连自己提交的待审 / 驳回标签也不返回
-            for key in ("manager", "reviewer", "user"):
+            for key in ("manager", "user"):
                 rows = self.ok(self.call("get", "/api/tags/visible", key))
                 names = [t["name"] for t in rows]
                 self.assertIn(published, names)
@@ -399,8 +400,8 @@ class CoreTest(unittest.TestCase):
                     self.assertNotIn(private, names)
                 self.assertTrue(all(t["isPublished"] is True and t["badge"] == ""
                                     for t in rows if t["name"].startswith(stem)))
-            # 管理视图不受影响：审核角色仍看待审，普通用户仍看自己提交项
-            self.assertIn(pending, [t["name"] for t in self.ok(self.call("get", "/api/tags", "reviewer"))])
+            # 管理视图不受影响：审核角色（manager）仍看待审，普通用户仍看自己提交项
+            self.assertIn(pending, [t["name"] for t in self.ok(self.call("get", "/api/tags", "manager"))])
             self.assertIn(pending, [t["name"] for t in self.ok(self.call("get", "/api/tags", "user"))])
         finally:
             for tid in (p["id"], h["id"], pend["id"], rj["id"]):
@@ -433,12 +434,11 @@ class CoreTest(unittest.TestCase):
         # 普通用户：看不到管理员上传的待审片
         body = self.call("get", f"/api/videos/{vid_mgr}", "user", expect=404)
         self.assertNotEqual(body["code"], 0)
-        # 审核员保持现状：全部可见
-        self.assertEqual(self.call("get", f"/api/videos/{vid_admin}", "reviewer")["code"], 0)
+        # reviewer 已并入 manager：超管之外全部走「平级及以下」可见范围
         # 超管：全部可见
         self.assertEqual(self.call("get", f"/api/videos/{vid_mgr}", "admin")["code"], 0)
 
-    # ---------- 影视类型：普通用户可提交待审，审核员审核发布，权限边界 ----------
+    # ---------- 影视类型：普通用户可提交待审，审核角色（manager）审核发布，权限边界 ----------
     def test_16_type_review_and_visibility(self):
         # 清理历史残留，避免名称被占用导致重复提交被拦
         db.execute("DELETE FROM types WHERE name LIKE %s", (PREFIX + "%",))
@@ -573,12 +573,12 @@ class CoreTest(unittest.TestCase):
         self.assertTrue(created["isMine"])
         # 待审合集：创建者（管理员）与审核角色可见，普通用户不可见
         self.assertIn(cid, [c["id"] for c in self.ok(self.call("get", "/api/collections", "admin"))["items"]])
-        self.assertIn(cid, [c["id"] for c in self.ok(self.call("get", "/api/collections", "reviewer"))["items"]])
+        self.assertIn(cid, [c["id"] for c in self.ok(self.call("get", "/api/collections", "manager"))["items"]])
         # 普通用户无审核权
         self.assertEqual(self.call("post", f"/api/collections/{cid}/review", "user",
                                    json={"action": "approve"}, expect=403)["code"], 1)
-        # 审核员通过 → 已发布
-        approved = self.ok(self.call("post", f"/api/collections/{cid}/review", "reviewer",
+        # 审核角色（manager）通过 → 已发布
+        approved = self.ok(self.call("post", f"/api/collections/{cid}/review", "manager",
                                      json={"action": "approve"}))["item"]
         self.assertEqual(approved["auditStatus"], 1)
         self.assertTrue(approved["isPublished"])
@@ -588,17 +588,18 @@ class CoreTest(unittest.TestCase):
         # 驳回必填理由 + 创建者重新提交 + 审核轨迹
         name_b = PREFIX + "合集B"
         c2 = self.ok(self.call("post", "/api/collections", "admin", json={"name": name_b}))["id"]
-        self.assertEqual(self.call("post", f"/api/collections/{c2}/review", "reviewer",
+        self.assertEqual(self.call("post", f"/api/collections/{c2}/review", "manager",
                                    json={"action": "reject"}, expect=400)["code"], 1)
-        rejected = self.ok(self.call("post", f"/api/collections/{c2}/review", "reviewer",
+        rejected = self.ok(self.call("post", f"/api/collections/{c2}/review", "manager",
                                      json={"action": "reject", "reason": "名称不规范"}))["item"]
         self.assertEqual(rejected["auditStatus"], 2)
         self.assertEqual(rejected["auditReason"], "名称不规范")
         self.assertEqual(self.ok(self.call("post", f"/api/collections/{c2}/resubmit", "admin"))["auditStatus"], 0)
         logs = self.ok(self.call("get", f"/api/collections/{c2}/logs", "admin"))["items"]
         self.assertEqual([l["action"] for l in logs], ["submit", "reject", "resubmit"])
-        # 无分类管理权限不能删除合集
-        self.assertEqual(self.call("delete", f"/api/collections/{c2}", "reviewer", expect=403)["code"], 1)
+        # 合集删除有行级规则：仅超管可删已发布条目，或创建者删自己的待审/驳回条目；
+        # manager 即便持有 taxonomy:manage，也不能删除他人提交的待审合集
+        self.assertEqual(self.call("delete", f"/api/collections/{c2}", "manager", expect=403)["code"], 1)
 
         for x in (cid, c2):
             self.ok(self.call("delete", f"/api/collections/{x}", "admin"))
@@ -615,7 +616,7 @@ class CoreTest(unittest.TestCase):
         self.assertIn("delete_video", actions)
         self.assertTrue(data["actionOptions"])
         # 仅超管可查
-        for key in ("user", "reviewer", "manager"):
+        for key in ("user", "manager"):
             self.assertEqual(self.call("get", "/api/admin-logs", key, expect=403)["code"], 1)
         # 关键词 / 动作筛选
         kw = self.ok(self.call("get", "/api/admin-logs?keyword=" + PREFIX + "auditvid", "admin"))
@@ -624,8 +625,8 @@ class CoreTest(unittest.TestCase):
         self.assertTrue(all(i["action"] == "delete_video" for i in act["items"]))
 
         db.execute(
-            "DELETE FROM admin_audit_logs WHERE operator_name IN (%s,%s,%s,%s)",
-            tuple(PREFIX + k for k in ("admin", "manager", "user", "reviewer")),
+            "DELETE FROM admin_audit_logs WHERE operator_name IN (%s,%s,%s)",
+            tuple(PREFIX + k for k in ("admin", "manager", "user")),
         )
 
     # ---------- 运营管理：数据看板增强 ----------
@@ -644,13 +645,14 @@ class CoreTest(unittest.TestCase):
 
     # ---------- 第四档：评分 / 想看清单 / 相关推荐 ----------
     def test_22_engagement_rating_watchlist_recommendation(self):
-        admin_id = self.ids["admin"]
+        # 影片属主用 manager：合并后 manager 看不到超管的视频，无法参与评分/互动
+        manager_id = self.ids["manager"]
 
         def add_video(title, public=True):
             return db.execute(
                 "INSERT INTO videos (user_id, title, file_path, audit_status, is_public) "
                 "VALUES (%s, %s, %s, 1, %s)",
-                (admin_id, PREFIX + title, "uploads/__test_engagement.mp4", 1 if public else 0),
+                (manager_id, PREFIX + title, "uploads/__test_engagement.mp4", 1 if public else 0),
             )["lastrowid"]
 
         a, b, hidden = add_video("engage_a"), add_video("engage_b"), add_video("engage_hidden", False)
@@ -666,8 +668,8 @@ class CoreTest(unittest.TestCase):
             self.assertEqual(self.call("put", f"/api/videos/{a}/rating", "user", expect=400, json={"score": "5"})["code"], 1)
             d = self.ok(self.call("put", f"/api/videos/{a}/rating", "user", json={"score": 5}))
             self.assertEqual((d["myScore"], d["avgScore"], d["ratingCount"]), (5, 5.0, 1))
-            # 多用户评分聚合；reviewer 可见全部影片，适合做第二位评价人
-            d = self.ok(self.call("put", f"/api/videos/{a}/rating", "reviewer", json={"score": 3}))
+            # 多用户评分聚合；manager 可见平级及以下（含本人）影片，适合做第二位评价人
+            d = self.ok(self.call("put", f"/api/videos/{a}/rating", "manager", json={"score": 3}))
             self.assertEqual((d["avgScore"], d["ratingCount"]), (4.0, 2))
             d = self.ok(self.call("get", f"/api/videos/{a}/engagement", "user"))
             self.assertEqual(d["myScore"], 5)
@@ -682,7 +684,7 @@ class CoreTest(unittest.TestCase):
             lst = self.ok(self.call("get", "/api/videos?wantlist=1", "user"))
             self.assertIn(a, [x["id"] for x in lst["items"]])
             self.assertTrue(all({"avgScore", "myScore", "isWantToWatch"} <= set(x) for x in lst["items"]))
-            other = self.ok(self.call("get", "/api/videos?wantlist=1", "reviewer"))
+            other = self.ok(self.call("get", "/api/videos?wantlist=1", "manager"))
             self.assertNotIn(a, [x["id"] for x in other["items"]])
 
             # 推荐：排除自身与不可见影片，同标签影片优先，附带推荐理由

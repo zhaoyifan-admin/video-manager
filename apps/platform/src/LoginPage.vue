@@ -282,12 +282,15 @@ const doLogin = async (captchaVerification: string): Promise<void> => {
     goAfterLogin(String(route.query.redirect || '/main'))
   } catch (err) {
     const message = err.message || t('登录失败')
-    if (captchaDialogVisible.value) {
-      // 验证码凭证一次性消费：登录失败后原地换新图重试。
+    if (captchaDialogVisible.value && message.includes('验证码')) {
+      // 验证码类失败（凭证一次性消费后失效等）：弹窗内换新图重试。
       // refresh() 会 emit('error') → onCaptchaFail 清空 captchaError，故必须先刷新再写文案。
       captchaRef.value?.refresh()
       captchaError.value = message
     } else {
+      // 业务类失败（用户名或密码错误、账号未分配角色等）：关闭弹窗回到登录表单，
+      // 错误在表单下方展示；弹窗 destroy-on-close 自动复位，下次点登录重新弹出。
+      captchaDialogVisible.value = false
       error.value = message
     }
   } finally {

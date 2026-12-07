@@ -36,11 +36,11 @@ def _resolve_sub_code(raw, customer_id):
     """归一化角色归属系统：缺省 main；指定子系统时该客户必须已订阅。
 
     客户自建角色可归属某个已订阅子系统（如「天津大学管理员」归属智慧校园平台），
-    归属后由该子系统的超级管理员在子系统内做日常维护，主系统列表不再展示。
-    平台模板角色(customer_id=0)只归属主系统，避免出现无人认领的模板。
+    归属后仍可在主系统统一 CRUD（归属系统支持修改并迁移授权）。
     """
     code = str(raw or "main").strip() or "main"
     if customer_id <= 0:
+        # 兜底：归属客户必须是真实客户（正常流程已被 _resolve_customer_id 拦截）。
         return "main", None
     if code == "main":
         return "main", None
@@ -59,22 +59,24 @@ def _own_customer_id():
 
 
 def _resolve_customer_id(raw, current=None):
-    """归一化角色归属：0 为平台模板（仅平台超管可建），>0 为本客户自建。"""
+    """归一化角色归属：必须是真实客户（sys_customer 中存在的启用客户）。
+
+    已取消平台模板(customer_id=0)归属——每条角色数据都必须有迹可查；
+    平台自用角色归属「平台运营方」(customer_id=1)，平台超管可代任意客户建角色。
+    """
     if raw in (None, ""):
-        return (current if current is not None else 0), None
-    if not str(raw).isdigit():
-        return None, "customerId 必须是非负整数"
+        return (current if current is not None else _own_customer_id()), None
+    if not str(raw).isdigit() or int(raw) <= 0:
+        return None, "归属客户必须是真实客户"
     customer_id = int(raw)
     if is_platform_admin(g.user):
-        # 平台超管可建模板(0)，或代客户建自建角色。
-        if customer_id > 0:
-            row = db.query("SELECT status FROM sys_customer WHERE id = %s", (customer_id,), one=True)
-            if not row:
-                return None, "客户不存在"
-            if not row["status"]:
-                return None, "客户已停用"
+        row = db.query("SELECT status FROM sys_customer WHERE id = %s", (customer_id,), one=True)
+        if not row:
+            return None, "客户不存在"
+        if not row["status"]:
+            return None, "客户已停用"
         return customer_id, None
-    # 客户方只能建本客户自建角色，不能建平台模板(0)或跨客户角色。
+    # 客户方只能建本客户自建角色，不能跨客户。
     own = _own_customer_id()
     if customer_id != own:
         return None, "无权跨客户分配角色"
@@ -85,7 +87,7 @@ def _resolve_customer_id(raw, current=None):
 
 
 def _can_manage(row):
-    """平台超管可管理全部；客户方只能管理本客户自建角色，模板角色定义只读。"""
+    """平台超管可管理全部；客户方只能管理本客户角色（登记引入的外部角色只读）。"""
     if is_platform_admin(g.user):
         return True
     return (int(row.get("customer_id") or 0) == _own_customer_id()
@@ -103,44 +105,38 @@ def list_roles():
     args = []
     raw_customer = request.args.get("customerId")
     if is_platform_admin(g.user):
-        # 平台方按归属精确筛选；不传则看模板 + 全部客户自建角色。
+        # 平台方按归属精确筛选；不传则看全部角色（每条数据真实客户归属，有迹可查）。
         if raw_customer not in (None, ""):
-            if not str(raw_customer).isdigit():
-                return fail("customerId 必须是非负整数")
+            if not str(raw_customer).isdigit() or int(raw_customer) <= 0:
+                return fail("归属客户必须是真实客户")
             conditions = [
-                "((r.customer_id = %s AND COALESCE(NULLIF(r.sub_code, ''), 'main') = 'main') "
+                "(r.customer_id = %s "
                 "OR EXISTS (SELECT 1 FROM sys_customer_role cr "
                 "  WHERE cr.role_id = r.id AND cr.customer_id = %s))",
             ]
             args.extend([int(raw_customer), int(raw_customer)])
         else:
-            conditions = [
-                "(r.customer_id = 0 "
-                "OR COALESCE(NULLIF(r.sub_code, ''), 'main') = 'main' "
-                "OR EXISTS (SELECT 1 FROM sys_customer_role cr WHERE cr.role_id = r.id))",
-            ]
+            conditions = []
     else:
-        # 客户方只看主系统模板 + 本客户主系统角色 + 登记给本客户的角色。
+        # 客户方只看本客户角色 + 登记给本客户的角色。
         own = _own_customer_id()
         conditions = [
-            "((r.customer_id = %s AND COALESCE(NULLIF(r.sub_code, ''), 'main') = 'main') "
-            "OR (r.customer_id = 0 AND COALESCE(NULLIF(r.sub_code, ''), 'main') = 'main') "
+            "(r.customer_id = %s "
             "OR EXISTS (SELECT 1 FROM sys_customer_role cr "
             "  WHERE cr.role_id = r.id AND cr.customer_id = %s))",
         ]
         args.extend([own, own])
         if raw_customer not in (None, ""):
-            if not str(raw_customer).isdigit() or int(raw_customer) not in (own, 0):
+            if not str(raw_customer).isdigit() or int(raw_customer) != own:
                 return fail("无权查看其他客户角色", 403)
-            if int(raw_customer) == 0:
-                conditions.append("r.customer_id = 0")
-            else:
-                conditions.append("r.customer_id = %s")
-                args.append(own)
     keyword = (request.args.get("keyword") or "").strip()
     if keyword:
         conditions.append("(r.role_code LIKE %s OR r.role_name LIKE %s)")
         args.extend([f"%{keyword}%", f"%{keyword}%"])
+    raw_sub = (request.args.get("subCode") or "").strip()
+    if raw_sub:
+        conditions.append("COALESCE(NULLIF(r.sub_code, ''), 'main') = %s")
+        args.append(raw_sub)
     where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
     total = db.query(f"SELECT COUNT(*) c FROM sys_role r {where}", args, one=True)["c"]
     rows = db.query(
@@ -155,27 +151,24 @@ def list_roles():
 @require_login
 @require_perm("system:role:list")
 def role_options():
-    """用户管理页角色下拉：目标客户启用的模板角色 + 该客户自建角色。
+    """用户管理页角色下拉：目标客户自建角色 + 登记启用给该客户的角色。
 
-    共用角色模型下模板不再按客户克隆；只有 sys_customer_role 中登记且启用的模板
-    才对目标客户可选，避免给未订阅/未授权客户分配角色。
+    已取消平台模板(customer_id=0)归属；跨客户复用一律走 sys_customer_role
+    登记启用，每条角色数据都有真实客户归属可查。
     """
     raw = request.args.get("customerId")
-    customer_id = int(raw) if str(raw or "").isdigit() else 0
+    customer_id = int(raw) if str(raw or "").isdigit() and int(raw) > 0 else 0
     if not is_platform_admin(g.user) and customer_id not in (0, _own_customer_id()):
         return fail("无权查看其他客户角色", 403)
-    # 可选范围与主系统角色列表同口径：平台模板 + 本客户主系统角色 + 登记给本客户的角色。
-    # 子系统内部自建的角色（未登记到 sys_customer_role）不在主系统出现。
     rows = db.query(
         "SELECT r.role_code, r.role_name, r.customer_id, "
         "COALESCE(NULLIF(r.sub_code, ''), 'main') AS sub_code FROM sys_role r "
         "WHERE r.status = 1 AND ("
-        "  (r.customer_id = %s AND COALESCE(NULLIF(r.sub_code, ''), 'main') = 'main') "
-        "  OR (r.customer_id = 0 AND COALESCE(NULLIF(r.sub_code, ''), 'main') = 'main') "
+        "  r.customer_id = %s "
         "  OR EXISTS (SELECT 1 FROM sys_customer_role cr0 "
         "    WHERE cr0.customer_id = %s AND cr0.role_id = r.id AND cr0.enabled_flag = 1)"
-        ") ORDER BY (r.customer_id <> 0) DESC, r.sort_no, r.id",
-        (customer_id, customer_id),
+        ") ORDER BY (r.customer_id <> %s) DESC, r.sort_no, r.id",
+        (customer_id, customer_id, customer_id),
     )
     options = {}
     system_names = {"main": "主系统", "property": "物业", "school": "校务"}
@@ -233,7 +226,7 @@ def create_role():
         )
     menu_ids = data.get("menuIds") or []
     if menu_ids:
-        _replace_role_menus(customer_id, role_id, menu_ids, sub_code)
+        _replace_role_menus(customer_id, role_id, menu_ids, _subscribed_sub_codes(customer_id))
     bump_permission_version()
     return ok({"id": role_id, "customerId": customer_id, "subCode": sub_code})
 
@@ -250,21 +243,43 @@ def update_role(role_id):
         return fail("无权修改该角色", 403)
     if row["built_in"] and data.get("enabled") is False:
         return fail("内置角色不可停用")
-    # 归属系统一经创建不可更改：既有授权行按 sub_code 落库，改归属会让历史授权失效或越权。
+    # 归属系统允许修改（模板角色除外）：改归属后同事务迁移授权行，跨系统菜单授权丢弃。
     current_sub = row.get("sub_code") or "main"
-    if data.get("subCode") is not None and str(data.get("subCode")).strip() not in ("", current_sub):
-        return fail("角色归属系统不可更改")
+    cust_id = int(row.get("customer_id") or 0)
+    new_sub = current_sub
+    raw_sub = data.get("subCode")
+    if raw_sub is not None and str(raw_sub).strip() and str(raw_sub).strip() != current_sub:
+        if cust_id <= 0:
+            return fail("平台模板角色仅可归属主系统")
+        new_sub, error = _resolve_sub_code(raw_sub, cust_id)
+        if error:
+            return fail(error, 400)
     name = str(data.get("roleName") or row["role_name"]).strip()
     scope = str(data.get("dataScope") or row["data_scope"])
     if scope not in ("ALL", "DEPT", "DEPT_TREE", "SELF", "CUSTOM"):
         return fail("数据范围无效")
     enabled = 1 if data.get("enabled", True) else 0
     sort_no = int(data.get("sortNo") or row["sort_no"])
-    db.execute(
-        "UPDATE sys_role SET role_name = %s, data_scope = %s, sort_no = %s, status = %s, remark = %s "
-        "WHERE id = %s",
-        (name, scope, sort_no, enabled, str(data.get("remark") or ""), role_id),
-    )
+    conn = get_conn()
+    try:
+        conn.execute(
+            "UPDATE sys_role SET role_name = %s, data_scope = %s, sort_no = %s, status = %s, "
+            "remark = %s, sub_code = %s WHERE id = %s",
+            (name, scope, sort_no, enabled, str(data.get("remark") or ""), new_sub, role_id),
+        )
+        if new_sub != current_sub:
+            # 归属系统变更后，原系统菜单授权全部失效，统一清除；新系统授权由随后的 menuIds 重建。
+            conn.execute(
+                "DELETE rm FROM sys_role_menu rm JOIN sys_menu m ON m.id = rm.menu_id "
+                "WHERE rm.role_id = %s AND COALESCE(NULLIF(m.sub_code, ''), 'main') <> %s",
+                (role_id, new_sub),
+            )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
     # 客户维度登记项（自建或模板）同步数据范围/排序/启停，供鉴权与下拉使用。
     cust_id = int(row.get("customer_id") or 0)
     if cust_id > 0:
@@ -274,9 +289,10 @@ def update_role(role_id):
             (scope, sort_no, enabled, cust_id, role_id),
         )
     if "menuIds" in data:
-        _replace_role_menus(cust_id, role_id, data["menuIds"], current_sub)
+        # 归属系统迁移场景：授权随新归属系统重建（单系统切片）。
+        _replace_role_menus(cust_id, role_id, data["menuIds"], [new_sub])
     bump_permission_version()
-    return ok({"id": role_id, "subCode": current_sub})
+    return ok({"id": role_id, "subCode": new_sub})
 
 
 @bp.delete("/<int:role_id>")
@@ -295,13 +311,29 @@ def delete_role(role_id):
     return ok({"id": role_id})
 
 
-def _replace_role_menus(customer_id, role_id, menu_ids, sub_code="main"):
+def _subscribed_sub_codes(customer_id):
+    """角色授权范围：主系统 + 该客户订阅启用的子系统（分配权限分组树同口径）。"""
+    codes = ["main"]
+    if customer_id > 0:
+        rows = db.query(
+            "SELECT c.sub_code FROM sys_customer_subsystem c "
+            "JOIN sys_subsystem s ON s.sub_code = c.sub_code "
+            "WHERE c.customer_id = %s AND c.enabled_flag = 1 AND s.enabled_flag = 1 "
+            "ORDER BY s.sort_no, s.id", (customer_id,),
+        ) or []
+        codes.extend(row["sub_code"] for row in rows if row["sub_code"] != "main")
+    return codes
+
+
+def _replace_role_menus(customer_id, role_id, menu_ids, allowed_subs=("main",)):
     """重建角色-菜单授权（指定客户维度）；menu_ids 为空表示清空。
 
-    菜单按角色归属系统过滤：归属子系统的角色只能勾本系统菜单，
-    跨系统 menu_id 一律丢弃，避免通过授权完成跨系统提权。
+    菜单按 allowed_subs 白名单过滤：角色授权分配传「主系统 + 客户订阅系统」
+    （分组授权范围），归属迁移传 [new_sub]（单系统迁移）；范围外 menu_id
+    一律丢弃，避免通过授权完成跨范围提权。
     """
     ids = [int(value) for value in menu_ids if str(value).isdigit()]
+    subs = list(dict.fromkeys(allowed_subs or ("main",)))
     conn = get_conn()
     try:
         conn.execute(
@@ -310,9 +342,11 @@ def _replace_role_menus(customer_id, role_id, menu_ids, sub_code="main"):
         )
         if ids:
             marks = ",".join(["%s"] * len(ids))
+            sub_marks = ",".join(["%s"] * len(subs))
             valid = [row["id"] for row in conn.execute(
                 f"SELECT id FROM sys_menu WHERE id IN ({marks}) "
-                "AND COALESCE(NULLIF(sub_code, ''), 'main') = %s", ids + [sub_code]
+                f"AND COALESCE(NULLIF(sub_code, ''), 'main') IN ({sub_marks})",
+                ids + subs
             ).fetchall()]
             for menu_id in valid:
                 conn.execute(
@@ -339,13 +373,17 @@ def role_menus(role_id):
     raw_customer = request.args.get("customerId")
     customer_id = int(raw_customer) if str(raw_customer or "").isdigit() else int(role["customer_id"] or 0)
     sub_code = role.get("sub_code") or "main"
+    # 回显范围与保存白名单一致：主系统 + 客户订阅启用的子系统（分组授权）。
+    allowed = _subscribed_sub_codes(customer_id)
+    sub_marks = ",".join(["%s"] * len(allowed))
     rows = db.query(
         "SELECT m.id, m.menu_code, m.menu_type, m.title, m.parent_id, m.permission_code, "
+        "COALESCE(NULLIF(m.sub_code, ''), 'main') AS sub_code, "
         "CASE WHEN rm.role_id IS NULL THEN 0 ELSE 1 END AS granted "
-        "FROM sys_menu m LEFT JOIN sys_role_menu rm "
+        f"FROM sys_menu m LEFT JOIN sys_role_menu rm "
         "ON rm.menu_id = m.id AND rm.role_id = %s AND rm.customer_id = %s "
-        "WHERE COALESCE(NULLIF(m.sub_code, ''), 'main') = %s "
-        "ORDER BY m.sort_no, m.id", (role_id, customer_id, sub_code),
+        f"WHERE COALESCE(NULLIF(m.sub_code, ''), 'main') IN ({sub_marks}) "
+        "ORDER BY m.sort_no, m.id", (role_id, customer_id) + tuple(allowed),
     )
     return ok({"items": [{
         "id": row["id"], "code": row["menu_code"], "type": row["menu_type"],
@@ -367,7 +405,9 @@ def assign_menus(role_id):
     raw_customer = body.get("customerId", request.args.get("customerId"))
     customer_id = int(raw_customer) if str(raw_customer or "").isdigit() else int(role["customer_id"] or 0)
     sub_code = role.get("sub_code") or "main"
-    _replace_role_menus(customer_id, role_id, body.get("menuIds") or [], sub_code)
+    # 分组授权范围：主系统 + 该客户订阅启用的子系统（与分配权限树分组一致）。
+    _replace_role_menus(customer_id, role_id, body.get("menuIds") or [],
+                        _subscribed_sub_codes(customer_id))
     bump_permission_version()
     return ok({"roleId": role_id, "customerId": customer_id, "subCode": sub_code})
 

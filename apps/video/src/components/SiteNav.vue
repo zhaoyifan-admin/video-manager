@@ -27,7 +27,7 @@ const props = defineProps({
   username: { type: String, default: '' },
   // 当前登录用户头像相对路径（空串表示未设置，回退首字母）
   avatar: { type: String, default: '' },
-  // 审核中心入口：role=admin 或 reviewer
+  // 审核中心入口：role=admin 或 manager（reviewer 已并入 manager）
   isAdmin: { type: Boolean, default: false },
   canAudit: { type: Boolean, default: false },
   pendingCount: { type: Number, default: 0 },

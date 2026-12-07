@@ -74,12 +74,13 @@ def system_options():
 
 
 # 主角色优先级：与 auth.py 的 ROLE_LEVELS 保持一致，写多角色时同步 users.role 快照。
-ROLE_PRIORITY = {"admin": 3, "manager": 2, "reviewer": 2, "user": 1}
+# reviewer 审核员已并入 manager，不再作为独立角色参与优先级。
+ROLE_PRIORITY = {"admin": 3, "manager": 2, "user": 1}
 VALID_ROLES = tuple(ROLE_PRIORITY)
 
 
 def primary_role(codes):
-    """从多角色集合中取主角色快照：admin > manager/reviewer > user。"""
+    """从多角色集合中取主角色快照：admin > manager > user。"""
     codes = [code for code in (codes or []) if code in ROLE_PRIORITY]
     if not codes:
         return "user"
@@ -184,9 +185,9 @@ def bump_permission_version(conn=None):
 def ensure_role_codes(conn, codes, customer_id=None, sub_code=None):
     """校验角色编码都存在且启用；返回 sys_role 行列表。
 
-    共用角色模型：允许平台模板(customer_id=0)与本客户自建角色(customer_id=客户id)；
-    main 模板须在 sys_customer_role 中登记启用才可分配，子系统模板（school/property 等）
-    不受此限，由所属子系统的订阅与权限管理约束。
+    角色必须真实客户归属（customer_id>0，平台自用角色归平台运营方 id=1）：
+    本客户自建角色可直接用；跨客户复用须在 sys_customer_role 登记启用；
+    子系统归属角色（school/property 等）由所属子系统的订阅与权限管理约束。
     传入 customer_id 时杜绝跨客户复用其他客户的自建角色。
     sub_code 指定时只选该归属角色（主系统编辑账号传 main，隔离子系统自建角色）。
     """
@@ -201,9 +202,11 @@ def ensure_role_codes(conn, codes, customer_id=None, sub_code=None):
     )
     args = list(codes)
     if customer_id is not None:
-        # 平台模板 0 或本客户自建角色；排除其他客户自建角色。
-        sql += " AND (customer_id = 0 OR customer_id = %s)"
-        args.append(customer_id)
+        # 本客户自建角色，或登记启用给本客户的角色；排除无关客户角色。
+        sql += (" AND (customer_id = %s OR EXISTS (SELECT 1 FROM sys_customer_role cr0 "
+                "WHERE cr0.customer_id = %s AND cr0.role_id = sys_role.id "
+                "AND cr0.enabled_flag = 1))")
+        args.extend([customer_id, customer_id])
     if sub_code:
         # COALESCE 兼容迁移前无 sub_code 列的旧库（存量角色语义等同 main）。
         sql += " AND COALESCE(NULLIF(sub_code, ''), 'main') = %s"

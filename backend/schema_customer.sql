@@ -207,3 +207,22 @@ ON DUPLICATE KEY UPDATE value = VALUES(value);
 UPDATE sys_config
 SET config_value = CAST(config_value AS UNSIGNED) + 1
 WHERE config_key = 'permission_version';
+
+-- ==================== 7. 取消平台模板归属（2026-12-07，幂等） ====================
+-- 「平台角色模板」虚拟归属(customer_id=0)取消：内置角色统一归属平台运营方(id=1)，
+-- 每条角色数据都有真实客户归属可查；跨客户复用走 sys_customer_role 登记记录。
+UPDATE sys_role SET customer_id = 1 WHERE customer_id = 0;
+INSERT IGNORE INTO sys_role_menu (customer_id, role_id, menu_id)
+SELECT 1, role_id, menu_id FROM sys_role_menu WHERE customer_id = 0;
+DELETE FROM sys_role_menu WHERE customer_id = 0;
+INSERT IGNORE INTO sys_role_dept (customer_id, role_id, dept_id)
+SELECT 1, role_id, dept_id FROM sys_role_dept WHERE customer_id = 0;
+DELETE FROM sys_role_dept WHERE customer_id = 0;
+-- 内置角色登记给已存在客户（不含平台运营方自身，其已有登记），客户可按需在授权台移除。
+INSERT IGNORE INTO sys_customer_role (customer_id, role_id, role_kind, data_scope, sort_no, enabled_flag)
+SELECT c.id, r.id, 'template', r.data_scope, r.sort_no, 1
+FROM sys_customer c
+JOIN sys_role r ON r.customer_id = 1 AND r.built_in = 1
+WHERE c.id <> 1;
+UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
+WHERE config_key = 'permission_version';

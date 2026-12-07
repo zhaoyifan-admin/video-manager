@@ -1,8 +1,8 @@
 """客户管理：客户主体 CRUD 与账号归属视图。
 
-权限边界：拥有 customer_id=0 的 admin 角色视为平台超管，可跨客户操作；
-其余账号只能查看/修改自身所属客户（含客户自身的 admin 角色）。
-新建客户时在同事务内克隆四个内置角色模板（只复制角色定义，不复制菜单授权），
+权限边界：归属「平台运营方」(customer_id=1) 且持有 admin 角色的账号视为
+平台超管，可跨客户操作；其余账号只能查看/修改自身所属客户。
+新建客户时按传入 roleIds 登记启用角色（落 sys_customer_role，有迹可查），
 后续由中控配置台按子系统分配权限。
 """
 import re
@@ -20,7 +20,8 @@ from .support import bump_permission_version, get_conn, like
 
 bp = Blueprint("system_customers", __name__)
 
-BUILTIN_ROLE_CODES = ("admin", "manager", "reviewer", "user")
+# 新建客户可登记引入的初始化角色：仅平台超级管理员（归属平台运营方，全局通行）。
+BUILTIN_ROLE_CODES = ("admin",)
 CODE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{2,64}$")
 
 
@@ -143,8 +144,9 @@ def create_customer():
              values["contact_name"], values["contact_phone"], values["status"], values["remark"]),
         )
         customer_id = result.lastrowid
-        # 共用角色模型：不再克隆模板角色，改为登记客户"启用"的模板角色。
-        # roleIds 为空则新建客户没有任何角色，后续可在授权台按客户勾选启用。
+        # 角色登记模型：新建客户可携带 roleIds 登记启用角色，登记记录落
+        # sys_customer_role（有迹可查）。登记引入仅限平台超级管理员——其余角色
+        # 必须归属本客户自建（角色管理页创建），避免虚拟模板归属回流。
         role_ids = data.get("roleIds") or []
         if not isinstance(role_ids, list):
             role_ids = []
@@ -153,8 +155,9 @@ def create_customer():
                 continue
             tpl = conn.execute(
                 "SELECT data_scope, sort_no, status FROM sys_role "
-                "WHERE id = %s AND customer_id = 0 AND status = 1",
-                (int(role_id),),
+                "WHERE id = %s AND status = 1 "
+                "AND customer_id = 1 AND role_code IN (%s) AND built_in = 1",
+                (int(role_id), ",".join(BUILTIN_ROLE_CODES)),
             ).fetchone()
             if tpl:
                 conn.execute(

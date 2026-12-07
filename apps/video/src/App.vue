@@ -43,8 +43,8 @@ const { user, resetAuth, effectiveRole } = useAuth()
 const currentRole = computed(() => effectiveRole.value || user.value?.role)
 // 超级管理员：可查看并管理所有用户的视频
 const isSuperAdmin = computed(() => currentRole.value === 'admin')
-// 有审核权：超管、管理员（限平级及以下）或独立审核员（可进审核中心）
-const canAudit = computed(() => ['admin', 'reviewer', 'manager'].includes(currentRole.value))
+// 有审核权：超管或管理员（限平级及以下，reviewer 已并入 manager）
+const canAudit = computed(() => ['admin', 'manager'].includes(currentRole.value))
 
 // 编辑/删除/公开设置权限：本人视频或超级管理员
 const canManage = (row) => isSuperAdmin.value || row.ownerId === user.value?.id

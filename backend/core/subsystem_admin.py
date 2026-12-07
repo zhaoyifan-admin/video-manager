@@ -36,12 +36,14 @@ def role_row(row):
 
 
 def list_roles(sub_code, customer_id, keyword=""):
-    """本子系统可见角色：平台模板(customer_id=0) + 本客户自建，且 sub_code 匹配。"""
+    """本子系统可见角色：本客户自建 + 登记启用给本客户的角色，且 sub_code 匹配。"""
     sql = (
         "SELECT r.*, (SELECT COUNT(*) FROM sys_user_role ur WHERE ur.role_id = r.id) AS user_count "
-        "FROM sys_role r WHERE r.sub_code = %s AND (r.customer_id = 0 OR r.customer_id = %s)"
+        "FROM sys_role r WHERE r.sub_code = %s AND (r.customer_id = %s "
+        "OR EXISTS (SELECT 1 FROM sys_customer_role cr WHERE cr.customer_id = %s "
+        "AND cr.role_id = r.id AND cr.enabled_flag = 1))"
     )
-    args = [sub_code, customer_id]
+    args = [sub_code, customer_id, customer_id]
     if keyword:
         sql += " AND (r.role_code LIKE %s OR r.role_name LIKE %s)"
         args.extend([f"%{keyword}%", f"%{keyword}%"])
@@ -106,24 +108,20 @@ def create_role(sub_code, customer_id, body):
 def _role_guard(sub_code, customer_id, role_id, action):
     """取可写角色并给出准确拒绝原因。
 
-    平台模板角色（customer_id=0）被子系统侧看到但不可编辑，这里补一次精确查询，
-    避免把「内置角色不可编辑」误报成「角色不存在或无权编辑」。
+    本客户自建角色可写（内置角色除外）；登记引入的外部角色（归属平台运营方
+    或其他客户）只读，需在主系统调整。
     """
     current = db.query(
-        "SELECT * FROM sys_role WHERE id = %s AND sub_code = %s AND customer_id = %s",
-        (role_id, sub_code, customer_id), one=True,
-    )
-    if current:
-        if current.get("built_in"):
-            return None, "内置角色不可编辑，请在主系统调整"
-        return current, None
-    template = db.query(
-        "SELECT * FROM sys_role WHERE id = %s AND sub_code = %s AND customer_id = 0",
+        "SELECT * FROM sys_role WHERE id = %s AND sub_code = %s",
         (role_id, sub_code), one=True,
     )
-    if template:
+    if not current:
+        return None, "角色不存在或无权操作"
+    if int(current.get("customer_id") or 0) != int(customer_id):
+        return None, f"登记引入的角色不可在子系统{action}，请在主系统调整"
+    if current.get("built_in"):
         return None, f"内置角色不可{action}，请在主系统调整"
-    return None, "角色不存在或无权操作"
+    return current, None
 
 
 def update_role(sub_code, customer_id, role_id, body):
@@ -481,9 +479,11 @@ def user_roles(sub_code, customer_id, user_id):
         "SELECT r.id, r.role_code, r.role_name, "
         "CASE WHEN ur.user_id IS NULL THEN 0 ELSE 1 END AS granted "
         "FROM sys_role r LEFT JOIN sys_user_role ur ON ur.role_id = r.id AND ur.user_id = %s "
-        "WHERE r.sub_code = %s AND (r.customer_id = 0 OR r.customer_id = %s) "
+        "WHERE r.sub_code = %s AND (r.customer_id = %s "
+        "OR EXISTS (SELECT 1 FROM sys_customer_role cr2 WHERE cr2.customer_id = %s "
+        "AND cr2.role_id = r.id AND cr2.enabled_flag = 1)) "
         "ORDER BY r.built_in DESC, r.sort_no, r.id",
-        (user_id, sub_code, customer_id),
+        (user_id, sub_code, customer_id, customer_id),
     ) or []
     return [{
         "id": row["id"], "roleCode": row["role_code"], "roleName": row["role_name"],
@@ -503,13 +503,15 @@ def assign_user_roles(sub_code, customer_id, user_id, role_ids, assigner):
         marks = ",".join(["%s"] * len(ids))
         valid = [row["id"] for row in db.query(
             f"SELECT id FROM sys_role WHERE id IN ({marks}) AND sub_code = %s "
-            "AND customer_id IN (0, %s) AND status = 1",
-            ids + [sub_code, customer_id],
+            "AND (customer_id = %s OR EXISTS (SELECT 1 FROM sys_customer_role cr3 "
+            "WHERE cr3.customer_id = %s AND cr3.role_id = sys_role.id AND cr3.enabled_flag = 1)) "
+            "AND status = 1",
+            ids + [sub_code, customer_id, customer_id],
         ) or []]
     conn = db.get_conn()
     try:
         with conn.cursor() as cur:
-            # 删除当前用户持有的所有本子系统角色（模板角色 customer_id=0 也可能被分配）。
+            # 删除当前用户持有的所有本子系统角色（登记引入的外部角色也可能被分配）。
             cur.execute("SELECT id FROM sys_role WHERE sub_code = %s", (sub_code,))
             sub_role_ids = [row["id"] for row in (cur.fetchall() or [])]
             if sub_role_ids:

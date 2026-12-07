@@ -82,7 +82,7 @@
 
     <!-- 权限配置：客户 → 子系统 → 角色 → 菜单树，三级钻取 -->
     <el-dialog v-model="authVisible" :title="`${t('权限配置 · ')}${target?.name || ''}`" width="1000px" top="4vh">
-      <!-- 常驻上下文条：明确当前配置属于哪个客户的哪个子系统的哪个角色 -->
+      <!-- 常驻上下文条：明确当前配置属于哪个客户的哪个角色 -->
       <div class="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-[var(--el-fill-color-lighter)] px-4 py-3 text-sm">
         <span class="text-[var(--el-text-color-secondary)]">{{ t('当前位置') }}</span>
         <span class="text-[var(--el-text-color-placeholder)]">/</span>
@@ -91,10 +91,6 @@
         <span>{{ target?.name }}</span>
         <span class="text-[var(--el-text-color-placeholder)]">/</span>
         <span>{{ t('权限配置') }}</span>
-        <template v-if="activeSubCode">
-          <span class="text-[var(--el-text-color-placeholder)]">/</span>
-          <span class="font-medium text-[var(--el-color-primary)]">{{ activeSubName }}</span>
-        </template>
         <template v-if="activeRole">
           <span class="text-[var(--el-text-color-placeholder)]">/</span>
           <span class="font-medium text-[var(--el-color-primary)]">{{ activeRole.name }}</span>
@@ -104,31 +100,8 @@
       <el-tabs v-model="authTab" @tab-change="onAuthTabChange">
         <el-tab-pane :label="t('菜单与按钮')" name="menus">
           <div v-loading="authLoading" class="flex min-h-[420px] gap-4">
-        <!-- 第一级：已订阅子系统 -->
+        <!-- 第一级：已添加到本客户的角色（平台超级管理员 + 本客户自建） -->
         <div class="w-[168px] shrink-0">
-          <div class="mb-2 px-1 text-xs font-medium text-[var(--el-text-color-secondary)]">
-            {{ t('子系统') }} · {{ configurableSubsystems.length }}
-          </div>
-          <div class="space-y-1">
-            <button v-for="sub in configurableSubsystems" :key="sub.subCode" type="button"
-              class="flex w-full items-center justify-between gap-1 rounded-lg px-3 py-2 text-left text-sm transition-colors"
-              :class="sub.subCode === activeSubCode
-                ? 'bg-[var(--el-color-primary-light-9)] text-[var(--el-color-primary)]'
-                : 'hover:bg-[var(--el-fill-color-light)]'"
-              @click="selectSubsystem(sub)">
-              <span class="truncate">{{ sub.subName }}</span>
-              <el-tag v-if="sub.expired" size="small" type="warning">{{ t('过期') }}</el-tag>
-            </button>
-            <el-empty
-              v-if="!configurableSubsystems.length && !authLoading"
-              :description="t('请先配置订阅')"
-              :image-size="56"
-            />
-          </div>
-        </div>
-
-        <!-- 第二级：已添加到本客户的角色（主系统模板 + 本客户自建） -->
-        <div class="w-[168px] shrink-0 border-l border-[var(--el-border-color-lighter)] pl-4">
           <div class="mb-2 flex items-center justify-between gap-1 px-1">
             <span class="text-xs font-medium text-[var(--el-text-color-secondary)]">
               {{ t('角色') }} · {{ authRoles.length }}
@@ -158,12 +131,16 @@
           </div>
         </div>
 
-        <!-- 第三级：该子系统切片下的菜单与按钮 -->
+        <!-- 第二级：菜单与按钮按「主系统 + 订阅系统」分组显示，与角色管理页分组授权树同口径 -->
         <div class="min-w-0 flex-1 border-l border-[var(--el-border-color-lighter)] pl-4">
           <div class="mb-2 flex items-center justify-between gap-2">
             <span class="text-xs font-medium text-[var(--el-text-color-secondary)]">{{ t('菜单与按钮') }}</span>
-            <span v-if="activeSubCode && activeRole" class="text-xs text-[var(--el-text-color-placeholder)]">
-              {{ activeSubCode }} · {{ activeRole.code }}
+            <span class="flex items-center gap-2">
+              <span v-if="activeRole" class="text-xs text-[var(--el-text-color-placeholder)]">
+                {{ activeRole.code }}
+              </span>
+              <el-button v-if="permissionTree.length && can('system:customer:auth:save')" link type="primary"
+                size="small" @click="selectAllMenus">{{ t('全部') }}</el-button>
             </span>
           </div>
           <el-tree v-if="permissionTree.length" ref="authTreeRef" :data="permissionTree" show-checkbox check-strictly node-key="id" :props="{ label: 'label', children: 'children' }" class="max-h-[360px] overflow-auto" @check-change="handleAuthCheckChange">
@@ -269,7 +246,7 @@
       </template>
     </el-dialog>
 
-    <!-- 角色添加：从主系统模板 + 本客户自建角色中选取，不在此新建角色 -->
+    <!-- 角色添加：从平台超级管理员 + 本客户自建角色中选取，不在此新建角色 -->
     <el-dialog v-model="roleDialogVisible" :title="t('添加角色')" width="460px" append-to-body destroy-on-close>
       <el-select v-model="roleForm.roleId" filterable class="w-full" :placeholder="t('请选择角色')">
         <el-option v-for="item in availableRoles" :key="item.id"
@@ -338,13 +315,14 @@ const statusOptions = [
   { label: t('停用'), value: 0 },
 ]
 
-// 新增客户时可选的"初始化角色"来源：平台内置模板（customerId=0）。
+// 新增客户时可选的"初始化角色"：仅平台超级管理员（登记引入唯一允许的内置角色，
+// 其余角色须客户建成后归属本客户自建）。
 const templateRoleOptions = ref<Array<{ id: number; name: string }>>([])
 const loadTemplateRoles = async (): Promise<void> => {
   try {
-    const result = await listRoles({ customerId: 0, pageSize: 200 })
+    const result = await listRoles({ pageSize: 200 })
     templateRoleOptions.value = result.items
-      .filter((item) => item.enabled)
+      .filter((item) => item.enabled && item.roleCode === 'admin')
       .map((item) => ({ id: item.id, name: `${item.roleName}（${item.roleCode}）` }))
     const column = (option.column as Array<Record<string, unknown>>)
       .find((item) => item.prop === 'roleIds')
@@ -543,9 +521,15 @@ const scopeForm = reactive<{ dataScope: ScopeValue; deptIds: number[] }>({
 const deptOptions = ref<Array<{ id: number; label: string }>>([])
 const authRoles = ref<CustomerRole[]>([])
 const authSubscriptions = ref<CustomerSubscription[]>([])
-const activeSubCode = ref('')
 const activeRoleId = ref<number | null>(null)
-const permissionNodes = ref<CustomerPermissionNode[]>([])
+
+/** 分组授权树：每组 = 主系统或一个订阅启用的子系统，nodes 为该系统扁平菜单（带 granted）。 */
+interface MenuGroup {
+  code: string
+  name: string
+  nodes: CustomerPermissionNode[]
+}
+const menuGroups = ref<MenuGroup[]>([])
 const preview = ref<CustomerAuditPreview | null>(null)
 const authTreeRef = ref<TreeHandle | null>(null)
 
@@ -559,17 +543,14 @@ const roleForm = reactive<{ roleId: number | null }>({ roleId: null })
 const configurableSubsystems = computed(() => authSubscriptions.value.filter(
   (item) => item.subscribed && item.enabled && item.globalEnabled && !item.expired,
 ))
-const activeSubName = computed(() =>
-  configurableSubsystems.value.find((item) => item.subCode === activeSubCode.value)?.subName || activeSubCode.value,
-)
 const activeRole = computed(() => authRoles.value.find((item) => item.id === activeRoleId.value) || null)
-const canSave = computed(() => Boolean(activeSubCode.value && activeRoleId.value))
+const canSave = computed(() => Boolean(target.value && activeRoleId.value))
 const authTreeEmptyText = computed(() => {
   if (authLoading.value) return t('加载中')
   if (!configurableSubsystems.value.length) return t('请先配置子系统订阅')
   if (!authRoles.value.length) return t('暂无角色')
   if (!activeRole.value) return t('请选择角色')
-  return t('该子系统暂无菜单')
+  return t('暂无菜单')
 })
 
 /** 部门下拉选项：按层级缩进展示，下拉里可看出父子关系。 */
@@ -599,7 +580,14 @@ const buildAuthTree = (items: CustomerPermissionNode[]): AuthTreeNode[] => {
   return roots
 }
 
-const permissionTree = computed(() => buildAuthTree(permissionNodes.value))
+/** 顶层虚拟分组节点（负数 id，仅展示与级联，提交时过滤），组内挂该系统菜单树。 */
+const permissionTree = computed(() => menuGroups.value.map((group, index) => ({
+  id: -(index + 1),
+  label: group.name,
+  type: 'DIR' as const,
+  permission: '',
+  children: buildAuthTree(group.nodes),
+})))
 
 const descendantIds = (node: AuthTreeNode): number[] =>
   node.children.flatMap((child) => [child.id, ...descendantIds(child)])
@@ -628,30 +616,47 @@ const syncAuthChecks = async (keys: number[]): Promise<void> => {
   suppressCascade = false
 }
 
+/** 全选：全部分组节点 + 组内全部菜单/按钮（分组节点由级联逻辑同步后代）。 */
+const selectAllMenus = (): void => {
+  suppressCascade = true
+  authTreeRef.value?.setCheckedKeys(
+    permissionTree.value.flatMap((group) => [group.id, ...descendantIds(group)]), false,
+  )
+  void nextTick().then(() => { suppressCascade = false })
+}
+
+/** 加载分组授权树：主系统 + 订阅启用的子系统并行拉取（切片接口自带 granted 状态）。 */
 const loadPermissionSlice = async (): Promise<void> => {
-  if (!target.value || !activeSubCode.value || !activeRoleId.value) {
-    permissionNodes.value = []
+  if (!target.value || !activeRoleId.value) {
+    menuGroups.value = []
     preview.value = null
     return
   }
   authLoading.value = true
   preview.value = null
   try {
-    const result = await getCustomerPermissions(target.value.id, activeSubCode.value, activeRoleId.value)
-    permissionNodes.value = result.items || []
-    await syncAuthChecks(result.items.filter((item) => item.granted).map((item) => item.id))
+    const customerId = target.value.id
+    const roleId = activeRoleId.value
+    const groups: MenuGroup[] = [
+      { code: 'main', name: t('主系统'), nodes: [] },
+      ...configurableSubsystems.value.map((item) => ({
+        code: item.subCode, name: item.subName, nodes: [],
+      })),
+    ]
+    await Promise.all(groups.map(async (group) => {
+      const result = await getCustomerPermissions(customerId, group.code, roleId)
+      group.nodes = result.items || []
+    }))
+    menuGroups.value = groups
+    const granted = groups.flatMap((group) =>
+      group.nodes.filter((item) => item.granted).map((item) => item.id))
+    await syncAuthChecks(granted)
   } catch (error) {
     ElMessage.error((error as Error).message)
-    permissionNodes.value = []
+    menuGroups.value = []
   } finally {
     authLoading.value = false
   }
-}
-
-const selectSubsystem = (sub: CustomerSubscription): void => {
-  if (sub.subCode === activeSubCode.value) return
-  activeSubCode.value = sub.subCode
-  void loadPermissionSlice()
 }
 
 /** 数据范围按客户维度读取（模板角色不污染全局定义），切换角色时重新读取。 */
@@ -691,11 +696,10 @@ const openAuth = async (row: CustomerItem): Promise<void> => {
   authTab.value = 'menus'
   authLoading.value = true
   preview.value = null
-  permissionNodes.value = []
+  menuGroups.value = []
   scopeForm.dataScope = 'ALL'
   scopeForm.deptIds = []
   deptOptions.value = []
-  activeSubCode.value = ''
   activeRoleId.value = null
   try {
     const [subs, roles] = await Promise.all([
@@ -704,15 +708,13 @@ const openAuth = async (row: CustomerItem): Promise<void> => {
     ])
     authSubscriptions.value = subs.items || []
     authRoles.value = roles.items || []
-    // 默认落到第一个已订阅子系统与第一个角色，减少一次手动点击。
-    const firstSub = configurableSubsystems.value[0]
+    // 默认落到第一个角色，减少一次手动点击；菜单树已按系统分组，无需再选子系统。
     const firstRole = authRoles.value[0]
-    if (firstSub) activeSubCode.value = firstSub.subCode
     if (firstRole) {
       activeRoleId.value = firstRole.id
       await loadRoleScope(firstRole.id)
     }
-    if (firstSub && firstRole) await loadPermissionSlice()
+    if (firstRole) await loadPermissionSlice()
   } catch (error) {
     ElMessage.error((error as Error).message)
   } finally {
@@ -793,21 +795,39 @@ const confirmRemoveRole = async (role: CustomerRole): Promise<void> => {
   }
 }
 
-/** check-strictly 下半选节点也需提交，避免父目录被漏授权。 */
+/** check-strictly 下半选节点也需提交，避免父目录被漏授权；负数分组节点不提交。 */
 const currentMenuIds = (): number[] => [
   ...new Set([
     ...(authTreeRef.value?.getCheckedKeys() || []),
     ...(authTreeRef.value?.getHalfCheckedKeys() || []),
   ]),
-]
+].filter((id) => id > 0)
+
+/** 某分组下当前勾选的真实菜单 id（保存/预览按切片调用，需先按组切分）。 */
+const checkedIdsInGroup = (group: MenuGroup): number[] => {
+  const groupIds = new Set(group.nodes.map((item) => item.id))
+  return currentMenuIds().filter((id) => groupIds.has(id))
+}
 
 const runPreview = async (): Promise<void> => {
-  if (!target.value || !activeSubCode.value || !activeRoleId.value) return
+  if (!target.value || !activeRoleId.value || !menuGroups.value.length) return
   previewing.value = true
   try {
-    preview.value = await previewCustomerAuth(
-      target.value.id, activeSubCode.value, activeRoleId.value, currentMenuIds(),
-    )
+    // 分组授权：逐切片预览后在前端合并展示（保存也按同样切片逐个替换）。
+    const customerId = target.value.id
+    const roleId = activeRoleId.value
+    const results = await Promise.all(menuGroups.value.map((group) =>
+      previewCustomerAuth(customerId, group.code, roleId, checkedIdsInGroup(group))))
+    preview.value = {
+      customerId,
+      subCode: menuGroups.value.map((group) => group.code).join('、'),
+      roleId,
+      audit: results[0].audit,
+      added: results.flatMap((result) => result.added),
+      removed: results.flatMap((result) => result.removed),
+      unchangedCount: results.reduce((sum, result) => sum + result.unchangedCount, 0),
+      warnings: [...new Set(results.flatMap((result) => result.warnings))],
+    }
   } catch (error) {
     ElMessage.error((error as Error).message)
   } finally {
@@ -816,7 +836,7 @@ const runPreview = async (): Promise<void> => {
 }
 
 const saveAuth = async (): Promise<void> => {
-  if (!target.value || !activeSubCode.value || !activeRoleId.value) return
+  if (!target.value || !activeRoleId.value) return
   if (scopeForm.dataScope === 'CUSTOM' && !scopeForm.deptIds.length) {
     authTab.value = 'scope'
     ElMessage.warning(t('请选择指定部门'))
@@ -824,18 +844,20 @@ const saveAuth = async (): Promise<void> => {
   }
   authSaving.value = true
   try {
-    // 菜单授权只替换当前子系统切片；数据范围按客户维度保存，模板角色不污染全局定义。
-    await saveCustomerPermissions(
-      target.value.id, activeSubCode.value, activeRoleId.value, currentMenuIds(),
-    )
+    // 菜单授权按系统分组逐切片替换（与后端切片保存契约一致）；数据范围按客户维度保存。
+    const customerId = target.value.id
+    const roleId = activeRoleId.value
+    for (const group of menuGroups.value) {
+      await saveCustomerPermissions(customerId, group.code, roleId, checkedIdsInGroup(group))
+    }
     await saveCustomerRoleScope(
-      target.value.id, activeRoleId.value, scopeForm.dataScope,
+      customerId, roleId, scopeForm.dataScope,
       scopeForm.dataScope === 'CUSTOM' ? scopeForm.deptIds : [],
     )
     ElMessage.success(t('授权已保存'))
-    // 保存只替换当前子系统切片，重新加载可让勾选状态与后端一致。
+    // 保存替换了全部分组切片，重新加载可让勾选状态与后端一致。
     await loadPermissionSlice()
-    await loadRoleScope(activeRoleId.value)
+    await loadRoleScope(roleId)
   } catch (error) {
     ElMessage.error((error as Error).message)
   } finally {

@@ -1,7 +1,7 @@
 """跨系统权限配置：按「客户 + 子系统」隔离的角色授权树与保存。
 
 核心约束：
-1. 可配置角色源 = 主系统模板（customer_id=0）+ 本客户自建角色（customer_id=本客户）；
+1. 可添加角色源 = 本客户自建角色 + 平台超级管理员（内置 admin，全局通行）；
    添加/移除只写 sys_customer_role 登记，绝不触碰 sys_role 全局定义与其他客户授权；
 2. 菜单树 SQL 强制按 sub_code 过滤，杜绝跨系统菜单混入；
 3. 保存只替换当前 (customer_id, role_id) 在该 sub_code 下的 sys_role_menu 行，
@@ -25,16 +25,20 @@ AUDIT_PERMISSION = "system:customer:auth:save"
 SUB_CODE_SQL = "COALESCE(NULLIF(%s, ''), 'main')"
 
 
+# 平台超级管理员：唯一可跨客户登记引入的内置角色（归属平台运营方 customer_id=1）。
+PLATFORM_ADMIN_SQL = "(r.customer_id = 1 AND r.role_code = 'admin' AND r.built_in = 1)"
+
+
 def _customer_role(customer_id, role_id):
-    """目标客户可配置的角色：本客户自建角色，或客户已启用(sys_customer_role)的平台模板。"""
+    """目标客户可配置的角色：本客户自建角色，或登记启用给本客户的外部角色。"""
     return db.query(
         "SELECT r.id, r.role_code, r.role_name, r.built_in, r.status, "
-        "CASE WHEN r.customer_id = 0 THEN 'template' ELSE 'own' END AS role_kind "
+        "CASE WHEN r.customer_id = %s THEN 'own' ELSE 'template' END AS role_kind "
         "FROM sys_role r WHERE r.id = %s AND r.status = 1 "
-        "AND (r.customer_id = %s OR (r.customer_id = 0 AND EXISTS "
+        "AND (r.customer_id = %s OR EXISTS "
         "  (SELECT 1 FROM sys_customer_role cr WHERE cr.customer_id = %s "
-        "   AND cr.role_id = r.id AND cr.enabled_flag = 1)))",
-        (role_id, customer_id, customer_id), one=True,
+        "   AND cr.role_id = r.id AND cr.enabled_flag = 1))",
+        (customer_id, role_id, customer_id, customer_id), one=True,
     )
 
 
@@ -89,19 +93,19 @@ def _menu_brief(row):
 @require_login
 @require_perm("system:customer:auth:view")
 def customer_roles(customer_id):
-    """已添加的角色：客户维度登记的主系统模板 + 本客户自建角色。"""
+    """已添加的角色：登记启用给本客户的角色 + 本客户自建角色。"""
     if _guard(customer_id) is None:
         return fail("无权访问其他客户", 403)
     rows = db.query(
         "SELECT r.id, r.role_code, r.role_name, r.built_in, r.status, r.sort_no, "
-        "CASE WHEN r.customer_id = 0 THEN 'template' ELSE 'own' END AS role_kind, "
+        "CASE WHEN r.customer_id = %s THEN 'own' ELSE 'template' END AS role_kind, "
         "COALESCE(cr.data_scope, r.data_scope) AS data_scope "
         "FROM sys_role r "
         "JOIN sys_customer_role cr ON cr.role_id = r.id AND cr.customer_id = %s "
         "AND cr.enabled_flag = 1 "
-        "WHERE r.status = 1 AND (r.customer_id = 0 OR r.customer_id = %s) "
-        "ORDER BY (r.customer_id <> 0) DESC, r.sort_no, r.id",
-        (customer_id, customer_id),
+        "WHERE r.status = 1 "
+        "ORDER BY (r.customer_id <> %s) DESC, r.sort_no, r.id",
+        (customer_id, customer_id, customer_id),
     )
     return ok({"customerId": customer_id, "items": [{
         "id": row["id"],
@@ -118,19 +122,18 @@ def customer_roles(customer_id):
 @require_login
 @require_perm("system:customer:auth:view")
 def available_customer_roles(customer_id):
-    """可添加的角色：主系统模板 + 本客户自建角色，排除已登记到本客户的。"""
+    """可添加的角色：本客户自建角色 + 平台超级管理员，排除已登记到本客户的。"""
     if _guard(customer_id) is None:
         return fail("无权访问其他客户", 403)
     rows = db.query(
-        "SELECT r.id, r.role_code, r.role_name, "
-        "CASE WHEN r.customer_id = 0 THEN 'template' ELSE 'own' END AS role_kind "
-        "FROM sys_role r "
-        "WHERE r.status = 1 AND (r.customer_id = 0 OR r.customer_id = %s) "
-        "AND (r.customer_id = 0 OR COALESCE(NULLIF(r.sub_code, ''), 'main') = 'main') "
-        "AND NOT EXISTS (SELECT 1 FROM sys_customer_role cr "
-        "  WHERE cr.customer_id = %s AND cr.role_id = r.id) "
-        "ORDER BY (r.customer_id <> 0) DESC, r.sort_no, r.id",
-        (customer_id, customer_id),
+        f"SELECT r.id, r.role_code, r.role_name, r.customer_id, "
+        f"CASE WHEN r.customer_id = %s THEN 'own' ELSE 'template' END AS role_kind "
+        f"FROM sys_role r "
+        f"WHERE r.status = 1 AND (r.customer_id = %s OR {PLATFORM_ADMIN_SQL}) "
+        f"AND NOT EXISTS (SELECT 1 FROM sys_customer_role cr "
+        f"  WHERE cr.customer_id = %s AND cr.role_id = r.id) "
+        f"ORDER BY (r.customer_id <> %s) DESC, r.sort_no, r.id",
+        (customer_id, customer_id, customer_id, customer_id),
     )
     return ok({"customerId": customer_id, "items": [{
         "id": row["id"], "code": row["role_code"], "name": row["role_name"],
@@ -151,14 +154,13 @@ def add_customer_role(customer_id):
         return fail("请选择要添加的角色")
     role_id = int(role_id)
     role = db.query(
-        "SELECT data_scope, sort_no, customer_id FROM sys_role WHERE id = %s "
-        "AND status = 1 AND (customer_id = 0 OR customer_id = %s) "
-        "AND (customer_id = 0 OR COALESCE(NULLIF(sub_code, ''), 'main') = 'main')",
+        f"SELECT r.data_scope, r.sort_no, r.customer_id FROM sys_role r WHERE r.id = %s "
+        f"AND r.status = 1 AND (r.customer_id = %s OR {PLATFORM_ADMIN_SQL})",
         (role_id, customer_id), one=True,
     )
     if not role:
         return fail("角色不存在、已停用或不属于本客户", 404)
-    role_kind = "template" if int(role["customer_id"] or 0) == 0 else "own"
+    role_kind = "own" if int(role["customer_id"]) == int(customer_id) else "template"
     if db.query(
         "SELECT id FROM sys_customer_role WHERE customer_id = %s AND role_id = %s",
         (customer_id, role_id), one=True,
@@ -196,8 +198,8 @@ def remove_customer_role(customer_id, role_id):
         "SELECT r.id FROM sys_role r "
         "JOIN sys_customer_role cr ON cr.role_id = r.id AND cr.customer_id = %s "
         "AND cr.enabled_flag = 1 "
-        "WHERE r.id = %s AND r.status = 1 AND (r.customer_id = 0 OR r.customer_id = %s)",
-        (customer_id, role_id, customer_id), one=True,
+        "WHERE r.id = %s AND r.status = 1",
+        (customer_id, role_id), one=True,
     )
     if not role:
         return fail("该角色不在本客户已添加的角色中", 404)
@@ -275,10 +277,12 @@ def save_customer_permissions(customer_id, sub_code):
     """单事务替换该角色在目标子系统下的授权，其他子系统保持原样。"""
     if _guard(customer_id) is None:
         return fail("无权配置其他客户", 403)
-    if not _subsystem_enabled(sub_code):
-        return fail("子系统不存在或已停用", 400)
-    if not _subscribed(customer_id, sub_code):
-        return fail("客户未订阅该子系统，无法配置权限", 400)
+    # 主系统不是订阅项（sys_subsystem 无 main 占位行），与分组授权树口径一致：始终可保存。
+    if sub_code != "main":
+        if not _subsystem_enabled(sub_code):
+            return fail("子系统不存在或已停用", 400)
+        if not _subscribed(customer_id, sub_code):
+            return fail("客户未订阅该子系统，无法配置权限", 400)
     data = request.get_json(silent=True) or {}
     role_id = data.get("roleId")
     if not str(role_id or "").isdigit():
@@ -384,7 +388,7 @@ def auth_audit_preview(customer_id):
         "added": [_menu_brief(menus[i]) for i in ids if i in menus and i not in current],
         "removed": [_menu_brief(menus[i]) for i in sorted(current) if i in menus and i not in wanted],
         "unchangedCount": len(wanted & current),
-        "warnings": ([] if _subscribed(customer_id, sub_code)
+        "warnings": ([] if sub_code == "main" or _subscribed(customer_id, sub_code)
                      else [f"客户尚未订阅 {sub_code}，保存前需先开通订阅"]),
     })
 

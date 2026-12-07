@@ -35,7 +35,7 @@ _STATUS_TEXT = {0: "待审核", 1: "已通过", 2: "已驳回"}
 @require_login
 @require_perm("video:audit:list")
 def list_audit_videos():
-    """审核列表：超管/审核员看全部；管理员只看平级及以下用户。"""
+    """审核列表：超管看全部；管理员只看平级及以下用户。"""
     keyword = (request.args.get("keyword") or "").strip()
     audit_status = request.args.get("auditStatus", type=int)
     page = max(request.args.get("page", 1, type=int) or 1, 1)
@@ -43,7 +43,7 @@ def list_audit_videos():
 
     conditions, args = [], []
     if g.user["role"] == "manager":
-        conditions.append("v.user_id IN (SELECT id FROM users WHERE role IN ('manager','reviewer','user'))")
+        conditions.append("v.user_id IN (SELECT id FROM users WHERE role IN ('manager','user'))")
     if keyword:
         like = f"%{keyword}%"
         conditions.append("(v.title LIKE %s OR v.description LIKE %s OR u.username LIKE %s)")
