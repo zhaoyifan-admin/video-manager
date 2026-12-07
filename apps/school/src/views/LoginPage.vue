@@ -30,7 +30,7 @@ const captchaRef = ref<CaptchaInstance | null>(null)
 
 const isLight = computed(() => theme.isLight)
 
-/** 只接受校务子系统内部路径，避免 redirect 成为开放重定向。 */
+/** 只接受校园子系统内部路径，避免 redirect 成为开放重定向。 */
 const target = computed(() => {
   const raw = String(route.query.redirect || '')
   return raw.startsWith('/school/') && !raw.startsWith('//') ? raw : '/school/'
@@ -65,8 +65,9 @@ const doLogin = async (verification: string): Promise<void> => {
   } catch (err) {
     const msg = err instanceof Error ? err.message : t('登录失败')
     if (captchaVisible.value) {
-      captchaError.value = msg
+      // refresh() 会 emit('error') → onCaptchaFail 清空 captchaError，故先刷新再写文案。
       captchaRef.value?.refresh()
+      captchaError.value = msg
     } else {
       error.value = msg
     }
@@ -178,19 +179,19 @@ onMounted(async () => {
           <div class="relative flex items-center gap-3">
             <SchoolLogo :mark-size="48" class="drop-shadow-lg" />
             <div>
-              <div class="text-lg font-semibold tracking-wide" :class="isLight ? 'text-nf-text' : 'text-white'">{{ t('校务平台') }}</div>
-              <div class="mt-0.5 text-[10px] font-medium tracking-[0.28em]" :class="isLight ? 'text-nf-muted' : 'text-white/45'">SCHOOL PLATFORM</div>
+              <div class="text-lg font-semibold tracking-wide" :class="isLight ? 'text-nf-text' : 'text-white'">{{ t('智慧校园系统') }}</div>
+              <div class="mt-0.5 text-[10px] font-medium tracking-[0.28em]" :class="isLight ? 'text-nf-muted' : 'text-white/45'">PROPERTY OPERATIONS</div>
             </div>
           </div>
           <div class="relative mt-16">
-            <h2 class="text-3xl font-semibold leading-snug" :class="isLight ? 'text-nf-text' : 'text-white'">{{ t('一所学校，一个统一入口') }}</h2>
+            <h2 class="text-3xl font-semibold leading-snug" :class="isLight ? 'text-nf-text' : 'text-white'">{{ t('一次登录，管理整个社区') }}</h2>
             <p class="mt-4 max-w-md text-sm leading-6" :class="isLight ? 'text-nf-muted' : 'text-white/60'">
-              {{ t('与主系统共享账号和会话，按权限访问校园通知、章程与课表') }}
+              {{ t('与主系统共享账号和会话，按权限访问智慧校园业务模块') }}
             </p>
             <ul class="mt-8 space-y-3 text-sm" :class="isLight ? 'text-nf-text' : 'text-white/70'">
-              <li class="flex items-center gap-3"><span class="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500" />{{ t('校园通知按学院、年级、班级精准触达') }}</li>
-              <li class="flex items-center gap-3"><span class="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500" />{{ t('章程制度版本化发布，历史可追溯') }}</li>
-              <li class="flex items-center gap-3"><span class="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500" />{{ t('班级与个人课表，大学中学一套模型') }}</li>
+              <li class="flex items-center gap-3"><span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />{{ t('小区、楼栋、房屋档案统一管理') }}</li>
+              <li class="flex items-center gap-3"><span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />{{ t('收费、报修、巡检业务闭环') }}</li>
+              <li class="flex items-center gap-3"><span class="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />{{ t('租户切换无需重复登录') }}</li>
             </ul>
           </div>
           <div class="relative mt-12 text-xs" :class="isLight ? 'text-nf-muted' : 'text-white/40'">{{ t('统一认证入口 · 子系统独立体验') }}</div>
@@ -199,7 +200,7 @@ onMounted(async () => {
         <section class="flex flex-col justify-center px-8 py-12 sm:px-12">
           <div class="mb-8 flex items-center gap-3 lg:hidden">
             <SchoolLogo :mark-size="40" />
-            <span class="text-base font-medium text-nf-text">{{ t('校务管理系统') }}</span>
+            <span class="text-base font-medium text-nf-text">{{ t('智慧校园系统') }}</span>
           </div>
           <div class="mb-7">
             <h1 class="text-2xl font-semibold text-nf-text">{{ t('欢迎回来') }}</h1>

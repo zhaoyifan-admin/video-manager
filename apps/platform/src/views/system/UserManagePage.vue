@@ -154,7 +154,7 @@ const loadOptions = async (): Promise<void> => {
   }
 }
 
-const onLoad = async (paged: {
+const fetchRows = async (paged: {
   currentPage: number;
   pageSize: number
 }, params: Record<string, unknown>, done?: () => void): Promise<void> => {
@@ -177,7 +177,7 @@ const onLoad = async (paged: {
   }
 }
 
-const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(fetchRows, page, search)
 
 const onSave = async (form: UserPayload, done: () => void, loading?: () => void): Promise<void> => {
   try {

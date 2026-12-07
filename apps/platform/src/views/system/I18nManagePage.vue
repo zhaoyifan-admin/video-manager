@@ -4,6 +4,7 @@
       ref="crudRef"
       :option="option"
       :data="data"
+      v-model:search="search"
       :permission="permission"
       :before-open="onBeforeOpen"
       @on-load="onLoad"
@@ -68,6 +69,7 @@ type FormRow = Record<string, unknown>
 
 const locale = useLocaleStore()
 const data = ref<LanguageItem[]>([])
+const search = reactive<Record<string, unknown>>({})
 const importing = ref(false)
 const crudRef = ref<{ tableForm?: FormRow }>()
 
@@ -104,7 +106,7 @@ const option = reactive<Record<string, unknown>>({
 const columns = option.column as Array<Record<string, unknown>>
 const columnOf = (prop: string): Record<string, unknown> | undefined => columns.find((item) => item.prop === prop)
 
-const onLoad = async (_paged: unknown, params: Record<string, unknown>, done?: () => void): Promise<void> => {
+const fetchRows = async (_paged: unknown, params: Record<string, unknown>, done?: () => void): Promise<void> => {
   try {
     const result = await listLanguages()
     const kw = (queryValue(params, 'keyword', 'name', 'code') || '').toLowerCase()
@@ -117,7 +119,7 @@ const onLoad = async (_paged: unknown, params: Record<string, unknown>, done?: (
 }
 
 const reload = (): void => { void onLoad(null, {}) }
-const { onSearchChange, onSearchReset } = useCrudSearch(onLoad)
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(fetchRows, undefined, search)
 
 const onBeforeOpen = (callback: () => void, boxType: string): void => {
   const form = crudRef.value?.tableForm || {}

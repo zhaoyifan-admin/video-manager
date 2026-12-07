@@ -65,8 +65,9 @@ const doLogin = async (verification: string): Promise<void> => {
   } catch (err) {
     const msg = err instanceof Error ? err.message : t('登录失败')
     if (captchaVisible.value) {
-      captchaError.value = msg
+      // refresh() 会 emit('error') → onCaptchaFail 清空 captchaError，故先刷新再写文案。
       captchaRef.value?.refresh()
+      captchaError.value = msg
     } else {
       error.value = msg
     }

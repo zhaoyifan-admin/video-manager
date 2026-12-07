@@ -22,6 +22,13 @@ from .support import  (
 
 bp = Blueprint("system_users", __name__)
 
+# 主系统可见范围：主系统自有账号 + 主系统派发的子系统管理账号（is_subsystem_admin=1）。
+# 子系统内部自建的账号（is_subsystem_admin=0 且归属子系统）由该子系统的超级管理员维护，
+# 主系统列表/导出不再返回。
+MAIN_SUB_SCOPE = (
+    "(COALESCE(NULLIF(u.sub_code, ''), 'main') = 'main' OR u.is_subsystem_admin = 1)"
+)
+
 LIST_SQL = (
     "SELECT u.id, u.customer_id, u.sub_code, u.is_subsystem_admin, u.username, u.role, u.created_at, "
     "p.display_name, p.phone, p.email, p.dept_id, p.enabled_flag, "
@@ -166,7 +173,7 @@ def _resolve_customer_id(raw, current=None):
 @data_scope(owner_field="u.id")
 def list_users():
     page, size = page_args()
-    where, args = ["1 = 1", g.scope_sql], list(g.scope_params)
+    where, args = ["1 = 1", g.scope_sql, MAIN_SUB_SCOPE], list(g.scope_params)
     error = _customer_filter(where, args)
     if error:
         return fail(error, 403)
@@ -491,7 +498,7 @@ def import_users():
 def export_users():
     """按当前筛选条件导出，不偷跑全表，并叠加数据范围。"""
     from openpyxl import Workbook
-    where, args = ["1 = 1", g.scope_sql], list(g.scope_params)
+    where, args = ["1 = 1", g.scope_sql, MAIN_SUB_SCOPE], list(g.scope_params)
     error = _customer_filter(where, args)
     if error:
         return fail(error, 403)

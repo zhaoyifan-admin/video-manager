@@ -6,6 +6,8 @@
 3. 所有查询均参数化；菜单下发的 componentPath 仅用于前端在构建期已发现的组件中解析，
    不接受任意路径动态 import，后端也不执行该路径。
 """
+import json
+
 import db
 
 from . import cache, i18n_store
@@ -39,6 +41,19 @@ def _safe_query(sql, args=None):
         if "unknown column" in message:
             return None
         raise
+
+
+def _safe_json(value):
+    """解析菜单的 JSON 附加参数；脏数据一律退化为空对象。"""
+    if not value:
+        return {}
+    if isinstance(value, dict):
+        return value
+    try:
+        parsed = json.loads(value)
+    except (TypeError, ValueError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
 
 
 def _permission_version():
@@ -170,6 +185,9 @@ def _build_tree(rows, component_paths=None):
             "linkUrl": row["link_url"],
             "cache": bool(row["cache_flag"]),
             "sort": row["sort_no"],
+            # 子系统菜单通过这两个字段下发布局控制：附加参数与「只注册路由、不进侧栏」。
+            "componentProps": _safe_json(row.get("component_props")),
+            "hidden": bool(row.get("route_hidden")),
         })
     by_parent = {}
     for item in items:
@@ -205,6 +223,60 @@ def _is_main_menu(row):
     """
     path = (row.get("route_path") or "").strip()
     return not path or path.startswith("/main")
+
+
+def load_subtree_menus(user, sub_code):
+    """返回某个子系统自己的菜单树（按 sub_code 精确切分）。
+
+    为什么不能直接复用 load_menus
+    ------------------------------
+    load_menus 面向主系统侧栏，`_is_main_menu` 会把 route_path 不以 /main 开头的
+    菜单全部剔除（防止 property / video / school 的业务菜单串进主系统）。
+    子系统前端需要的是「本子系统全部菜单」，因此这里单独按 sub_code 查询。
+
+    平台超管（customer_id=1 且持 admin 角色）可看到该子系统的全部菜单，
+    与主系统侧栏的口径保持一致。
+    """
+    if not user:
+        return []
+    cid = _customer_id_of(user["id"])
+    roles = _load_roles(user["id"], user.get("role") or "user")
+    fields = (
+        "m.id, m.menu_code, m.sub_code, m.parent_id, m.menu_type, m.title, "
+        "m.route_path, m.component_key, m.icon_key, m.permission_code, "
+        "m.link_url, m.cache_flag, m.sort_no, m.component_props, m.route_hidden"
+    )
+    if "admin" in roles and cid == PLATFORM_CUSTOMER_ID:
+        rows = _safe_query(
+            f"SELECT {fields} FROM sys_menu m "
+            f"WHERE m.sub_code = %s AND m.status = 1 AND m.visible_flag = 1 "
+            f"ORDER BY m.sort_no, m.id",
+            (sub_code,),
+        )
+    else:
+        rows = _safe_query(
+            f"SELECT DISTINCT {fields} FROM sys_menu m "
+            "JOIN sys_role_menu rm ON rm.menu_id = m.id AND rm.customer_id = %s "
+            "JOIN sys_user_role ur ON ur.role_id = rm.role_id "
+            "JOIN sys_role r ON r.id = ur.role_id "
+            "WHERE ur.user_id = %s AND m.sub_code = %s AND m.status = 1 AND m.visible_flag = 1 "
+            "AND r.status = 1 ORDER BY m.sort_no, m.id",
+            (cid, user["id"], sub_code),
+        )
+        if rows is None:
+            # 旧库 sys_role_menu 缺 customer_id 列时回退不隔离语义。
+            rows = _safe_query(
+                f"SELECT DISTINCT {fields} FROM sys_menu m "
+                "JOIN sys_role_menu rm ON rm.menu_id = m.id "
+                "JOIN sys_user_role ur ON ur.role_id = rm.role_id "
+                "JOIN sys_role r ON r.id = ur.role_id "
+                "WHERE ur.user_id = %s AND m.sub_code = %s AND m.status = 1 AND m.visible_flag = 1 "
+                "AND r.status = 1 ORDER BY m.sort_no, m.id",
+                (user["id"], sub_code),
+            )
+    hidden = _disabled_subsystem_menu_codes()
+    visible_rows = [row for row in (rows or []) if row["menu_code"] not in hidden]
+    return _build_tree(visible_rows, _component_paths())
 
 
 def load_menus(user):

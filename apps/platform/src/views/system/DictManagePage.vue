@@ -137,7 +137,7 @@ const option = reactive<Record<string, unknown>>({
   ],
 })
 
-const onLoad = async (paged: {
+const fetchTypeRows = async (paged: {
   currentPage: number;
   pageSize: number
 }, params: Record<string, unknown>, done?: () => void): Promise<void> => {
@@ -157,7 +157,7 @@ const onLoad = async (paged: {
   }
 }
 
-const {onSearchChange, onSearchReset} = useCrudSearch(onLoad, page, search)
+const {onLoad, onSearchChange, onSearchReset} = useCrudSearch(fetchTypeRows, page, search)
 
 /** 打开新增/编辑弹窗时确保 i18n 是独立对象，避免复用上次表单状态。 */
 const onBeforeOpen = (callback: () => void): void => {
@@ -251,7 +251,7 @@ const openItems = (row: DictType): void => {
   itemVisible.value = true
 }
 
-const onItemLoad = async (paged: {
+const fetchItemRows = async (paged: {
   currentPage: number;
   pageSize: number
 }, params: Record<string, unknown>, done?: () => void): Promise<void> => {
@@ -276,8 +276,8 @@ const onItemLoad = async (paged: {
   }
 }
 
-const {onSearchChange: onItemSearchChange, onSearchReset: onItemSearchReset} =
-    useCrudSearch(onItemLoad, itemPage, itemSearch)
+const {onLoad: onItemLoad, onSearchChange: onItemSearchChange, onSearchReset: onItemSearchReset} =
+    useCrudSearch(fetchItemRows, itemPage, itemSearch)
 
 const onItemBeforeOpen = (callback: () => void): void => {
   const form = itemCrudRef.value?.tableForm

@@ -13,6 +13,7 @@
       :permission="permission"
       :option="option"
       :data="data"
+      v-model:search="search"
       @on-load="onLoad"
       @search-change="onSearchChange"
       @search-reset="onSearchReset"
@@ -119,7 +120,7 @@ const load = async (done?: () => void): Promise<void> => {
   catch (error) { ElMessage.error((error as Error).message) }
   finally { done?.() }
 }
-const onLoad = async (_paged: unknown, params: Record<string, unknown>, done?: () => void): Promise<void> => {
+const fetchRows = async (_paged: unknown, params: Record<string, unknown>, done?: () => void): Promise<void> => {
   try {
     const items = (await listTaxonomy(resource.value)).items
     const kw = (queryValue(params, 'keyword', 'name') || '').toLowerCase()
@@ -128,7 +129,7 @@ const onLoad = async (_paged: unknown, params: Record<string, unknown>, done?: (
   finally { done?.() }
 }
 const reload = (): void => { void load() }
-const { onSearchChange, onSearchReset } = useCrudSearch(onLoad)
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(fetchRows, undefined, search)
 
 const buildPayload = (form: Record<string, unknown>): Record<string, unknown> => {
   const payload: Record<string, unknown> = {

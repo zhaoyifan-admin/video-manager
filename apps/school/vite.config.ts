@@ -21,13 +21,14 @@ export default defineConfig({
   server: {
     port: 9003,
     proxy: {
+      // 智慧校园子系统：业务接口与静态资源都挂在 /school 前缀下。
       '/school': {
-        target: 'http://127.0.0.1:5000',
+        target: 'http://127.0.0.1:5001',
         changeOrigin: true,
       },
       // 登录与滑块验证码走主系统统一认证接口，同源共享会话 Cookie。
       '/api': {
-        target: 'http://127.0.0.1:5000',
+        target: 'http://127.0.0.1:5001',
         changeOrigin: true,
       },
     },

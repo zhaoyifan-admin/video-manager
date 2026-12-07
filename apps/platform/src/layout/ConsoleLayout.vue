@@ -24,7 +24,7 @@
       >
         <el-icon><component :is="theme.sidebarCollapsed ? Expand : Fold" /></el-icon>
       </button>
-      <div v-if="!theme.isMixLayout && !theme.sidebarCollapsed" class="aside-note">{{ t("视频系统 · 子系统模式") }}</div>
+      <div v-if="!theme.isMixLayout && !theme.sidebarCollapsed" class="aside-note">{{ t("系统") }}</div>
     </el-aside>
 
     <el-aside

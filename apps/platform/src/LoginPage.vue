@@ -283,9 +283,10 @@ const doLogin = async (captchaVerification: string): Promise<void> => {
   } catch (err) {
     const message = err.message || t('登录失败')
     if (captchaDialogVisible.value) {
-      // 验证码凭证一次性消费：登录失败后原地换新图重试
-      captchaError.value = message
+      // 验证码凭证一次性消费：登录失败后原地换新图重试。
+      // refresh() 会 emit('error') → onCaptchaFail 清空 captchaError，故必须先刷新再写文案。
       captchaRef.value?.refresh()
+      captchaError.value = message
     } else {
       error.value = message
     }

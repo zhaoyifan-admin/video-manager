@@ -1,7 +1,7 @@
 <template>
   <div class="app-logo" :class="{ 'app-logo--compact': compact }" @click="emit('click')">
     <SchoolLogo :mark-size="compact ? 26 : 28" />
-    <span v-if="!compact" class="logo-text">{{ t('校务管理') }}</span>
+    <span v-if="!compact" class="logo-text">{{ t('智慧校园') }}</span>
   </div>
 </template>
 

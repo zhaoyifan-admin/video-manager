@@ -100,7 +100,6 @@ def customer_roles(customer_id):
         "JOIN sys_customer_role cr ON cr.role_id = r.id AND cr.customer_id = %s "
         "AND cr.enabled_flag = 1 "
         "WHERE r.status = 1 AND (r.customer_id = 0 OR r.customer_id = %s) "
-        "AND COALESCE(NULLIF(r.sub_code, ''), 'main') = 'main' "
         "ORDER BY (r.customer_id <> 0) DESC, r.sort_no, r.id",
         (customer_id, customer_id),
     )
@@ -127,7 +126,7 @@ def available_customer_roles(customer_id):
         "CASE WHEN r.customer_id = 0 THEN 'template' ELSE 'own' END AS role_kind "
         "FROM sys_role r "
         "WHERE r.status = 1 AND (r.customer_id = 0 OR r.customer_id = %s) "
-        "AND COALESCE(NULLIF(r.sub_code, ''), 'main') = 'main' "
+        "AND (r.customer_id = 0 OR COALESCE(NULLIF(r.sub_code, ''), 'main') = 'main') "
         "AND NOT EXISTS (SELECT 1 FROM sys_customer_role cr "
         "  WHERE cr.customer_id = %s AND cr.role_id = r.id) "
         "ORDER BY (r.customer_id <> 0) DESC, r.sort_no, r.id",
@@ -154,7 +153,7 @@ def add_customer_role(customer_id):
     role = db.query(
         "SELECT data_scope, sort_no, customer_id FROM sys_role WHERE id = %s "
         "AND status = 1 AND (customer_id = 0 OR customer_id = %s) "
-        "AND COALESCE(NULLIF(sub_code, ''), 'main') = 'main'",
+        "AND (customer_id = 0 OR COALESCE(NULLIF(sub_code, ''), 'main') = 'main')",
         (role_id, customer_id), one=True,
     )
     if not role:
@@ -197,8 +196,7 @@ def remove_customer_role(customer_id, role_id):
         "SELECT r.id FROM sys_role r "
         "JOIN sys_customer_role cr ON cr.role_id = r.id AND cr.customer_id = %s "
         "AND cr.enabled_flag = 1 "
-        "WHERE r.id = %s AND r.status = 1 AND (r.customer_id = 0 OR r.customer_id = %s) "
-        "AND COALESCE(NULLIF(r.sub_code, ''), 'main') = 'main'",
+        "WHERE r.id = %s AND r.status = 1 AND (r.customer_id = 0 OR r.customer_id = %s)",
         (customer_id, role_id, customer_id), one=True,
     )
     if not role:

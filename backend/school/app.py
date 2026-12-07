@@ -1,18 +1,21 @@
-"""校务子系统 WSGI 入口。
+"""智慧校园子系统 WSGI 入口。
 
 挂载后 URL 分区：
-  /school/            校务前端
-  /school/api/*       校务业务接口（统一 code === 0 响应）
-  /school/api/auth/*  当前用户/菜单（平台统一会话）
+  /school/            智慧校园前端
+  /school/api/*       业务接口（统一 code === 0 响应）
+  /school/api/auth/*  当前用户 / 菜单（与平台共享签名会话）
 """
+from __future__ import annotations
+
 import os
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 
 from flask import Flask, g, jsonify, request, send_from_directory
+from flask.json.provider import DefaultJSONProvider
 from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
 
-import db
 from config import (
     CORS_ORIGINS,
     DEBUG,
@@ -23,41 +26,78 @@ from config import (
     SECRET_KEY,
     SESSION_LIFETIME_DAYS,
 )
+
 from core import audit
 from core.customer_context import has_subscription
 
 from .auth import current_user
-from .responses import fail
-from .routes import register_blueprints
+from .core.responses import fail, ok
+from .domains import register_blueprints
 
 DIST_DIR = os.path.join(PROJECT_ROOT, "apps", "school", "dist")
 
 
-def _validate_secret():
+class SchoolJSONProvider(DefaultJSONProvider):
+    """业务数据的 JSON 序列化。
+
+    MySQL 的 TIME 列会被 PyMySQL 读成 `timedelta`，标准 Flask 序列化器
+    不认识这个类型，会让整个列表接口 500。这里统一转换：
+
+    - `datetime` / `date` → ISO 8601 字符串
+    - `time` → `HH:MM:SS`
+    - `timedelta` → `HH:MM:SS`（TIME 列的正常形态）
+    - `Decimal` → float（金额字段避免精度丢失到 JS 侧）
+    """
+
+    @staticmethod
+    def default(obj):
+        if isinstance(obj, datetime):
+            return obj.isoformat(sep=" ", timespec="seconds")
+        if isinstance(obj, date):
+            return obj.isoformat()
+        if isinstance(obj, time):
+            return obj.strftime("%H:%M:%S")
+        if isinstance(obj, timedelta):
+            total = int(obj.total_seconds())
+            sign = "-" if total < 0 else ""
+            total = abs(total)
+            return f"{sign}{total // 3600:02d}:{total % 3600 // 60:02d}:{total % 60:02d}"
+        if isinstance(obj, Decimal):
+            return float(obj)
+        if isinstance(obj, (set, frozenset)):
+            return list(obj)
+        if isinstance(obj, bytes):
+            return obj.decode("utf-8", errors="replace")
+        return DefaultJSONProvider.default(obj)
+
+
+def _validate_secret() -> None:
     if (not SECRET_KEY or len(SECRET_KEY) < 32
             or "change-me" in SECRET_KEY or "请更换" in SECRET_KEY):
-        raise RuntimeError("SECRET_KEY 仍是占位符或过弱，请生成 64 位随机串后写入 backend/config.py")
+        raise RuntimeError(
+            "SECRET_KEY 仍是占位符或过弱，请生成 64 位随机串后写入 backend/config.py")
 
 
-def _audit_route(path, method):
-    """把校务写请求映射为 (module_code, action_code)。"""
+def _audit_route(path: str, method: str) -> tuple[str, str]:
+    """把写请求映射为 (module_code, action_code)。"""
     parts = [p for p in path[len("/api/"):].split("/") if p] if path.startswith("/api/") else []
     if not parts:
         return "", ""
     resource = parts[0]
-    if resource == "system":
-        resource = parts[1] if len(parts) > 1 else "system"
     module = f"school:{resource}"
     action = {"POST": "create", "PUT": "update", "PATCH": "update", "DELETE": "delete"}.get(method, "action")
     tail = parts[-1] if len(parts) > 2 else ""
-    if tail in ("withdraw", "read", "swap", "publish", "members", "versions"):
+    if tail in ("handle", "publish", "withdraw", "dispatch", "finish", "confirm",
+                "rectify", "collect", "generate", "topup", "like", "read", "notify"):
         action = tail
     return module, action
 
 
-def create_app():
+def create_app() -> Flask:
+    """创建并配置子系统应用。"""
     _validate_secret()
     app = Flask(__name__, static_folder=None)
+    app.json = SchoolJSONProvider(app)
     if CORS_ORIGINS:
         CORS(app, origins=CORS_ORIGINS, supports_credentials=True)
     app.secret_key = SECRET_KEY
@@ -65,7 +105,9 @@ def create_app():
     app.permanent_session_lifetime = timedelta(days=SESSION_LIFETIME_DAYS)
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-    app.teardown_appcontext(db.close_request_conn)
+
+    from .db import close_request_conn
+    app.teardown_appcontext(close_request_conn)
 
     register_blueprints(app)
 
@@ -77,7 +119,7 @@ def create_app():
             return None
         user = current_user()
         if user and not has_subscription(user, "school"):
-            return fail("当前客户未订阅校务平台", 403)
+            return fail("当前客户未订阅智慧校园平台", 403)
         return None
 
     @app.before_request
@@ -97,9 +139,43 @@ def create_app():
                     pass
         return response
 
+    @app.get("/api/auth/me")
+    def auth_me():
+        """当前登录用户信息。
+
+        与平台 `/api/auth/me` 保持同一套投影口径：前端路由守卫按 `permissions`
+        判定菜单可见性，缺字段会导致所有页面被判定为无权限。
+        """
+        user = current_user()
+        if not user:
+            return jsonify({"code": 1, "msg": "未登录或登录已过期", "data": None}), 401
+        from core.customer_context import customer_id_of, sub_permissions
+        from core.rbac import load_identity
+        identity = load_identity(user)
+        return ok({
+            "id": user["id"],
+            "username": user["username"],
+            "role": user.get("role"),
+            "avatar": user.get("avatar") or "",
+            "roles": identity.get("roles") or [],
+            "permissions": identity.get("permissions") or [],
+            "customerId": customer_id_of(user),
+            "subPermissions": sub_permissions(user),
+        })
+
+    @app.get("/api/auth/menus")
+    def auth_menus():
+        """当前用户可见的智慧校园菜单树（源自平台 sys_menu，sub_code = school）。"""
+        user = current_user()
+        if not user:
+            return jsonify({"code": 1, "msg": "未登录或登录已过期", "data": None}), 401
+        from core.rbac import load_subtree_menus
+        tree = load_subtree_menus(user, "school")
+        return ok({"items": tree, "homeCode": "school-dashboard"})
+
     @app.route("/", defaults={"path": ""})
     @app.route("/<path:path>")
-    def serve_frontend(path):
+    def serve_frontend(path: str):
         if path and os.path.isfile(os.path.join(DIST_DIR, path)):
             return send_from_directory(DIST_DIR, path)
         if path.startswith("assets/"):

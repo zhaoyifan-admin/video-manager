@@ -37,7 +37,7 @@ const columns = computed(() => [
   { label: t('应收日期'), prop: 'dueDate', width: 120 },
 ])
 
-const onLoad = async (
+const fetchRows = async (
   paged: { currentPage: number; pageSize: number },
   params: Record<string, unknown>,
   done?: () => void,
@@ -65,7 +65,7 @@ const onLoad = async (
   }
 }
 
-const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(fetchRows, page, search)
 const option = computed(() => ({
   card: true, border: false, stripe: true, index: true,
   searchSpan: 6, column: [

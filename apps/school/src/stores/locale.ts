@@ -17,7 +17,7 @@ import {
 import { i18n } from '../locales'
 
 // 与主系统同一套语言语义：同步 vue-i18n / Element Plus / tvue / <html lang>。
-// 校务无语言管理页，选项取 shared 内置中英文；语言注册表仍由主系统维护。
+// 校园无语言管理页，选项取 shared 内置中英文；语言注册表仍由主系统维护。
 export const useLocaleStore = defineStore('school-locale', () => {
   const locale = ref<LocaleCode>(getStoredLocale())
   const options = ref<LocaleOption[]>([...LOCALE_OPTIONS])

@@ -1,32 +1,32 @@
 import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios'
-import { SCHOOL_API_BASE, type ApiResult, type CurrentUser } from '@video-manager/shared'
-import type {
-  CourseItem, DashboardOverview, NoticeItem, OptionItem, OrgItem, OrgMember,
-  PageResult, PeriodItem, RegulationItem, RegulationVersion, ScheduleDay,
-  ScheduleItem, SchoolProfile, TermItem,
-} from './types'
-import type { RecordItem } from './types/extended'
+import {
+  SCHOOL_API_BASE,
+  type ApiResult,
+  type CurrentUser,
+  type MenuNode,
+} from '@video-manager/shared'
 
 export { SCHOOL_API_BASE }
 
-export class ApiError extends Error {
-  status?: number
-  details?: unknown
+/** 智慧校园业务接口（挂载在 /school/api 下）。 */
+const http = axios.create({
+  baseURL: SCHOOL_API_BASE,
+  timeout: 20000,
+  withCredentials: true,
+})
 
-  constructor(message: string, status?: number, details?: unknown) {
-    super(message)
-    this.name = 'ApiError'
-    this.status = status
-    this.details = details
-  }
-}
-
-const http = axios.create({ baseURL: SCHOOL_API_BASE, timeout: 15000, withCredentials: true })
-/** 登录、验证码仍走平台统一接口，同源共享签名会话。 */
-const platformHttp = axios.create({ baseURL: '/api', timeout: 15000, withCredentials: true })
+/** 平台统一认证与字典接口（挂载在 /api 下，与校园子系统共享会话）。 */
+const platformHttp = axios.create({
+  baseURL: '/api',
+  timeout: 20000,
+  withCredentials: true,
+})
 
 let unauthorizedHandler: (() => void) | null = null
-export const setUnauthorizedHandler = (handler: () => void): void => { unauthorizedHandler = handler }
+
+export const setUnauthorizedHandler = (handler: () => void): void => {
+  unauthorizedHandler = handler
+}
 
 const attachUnauthorized = (client: typeof http): void => {
   client.interceptors.response.use(
@@ -40,57 +40,522 @@ const attachUnauthorized = (client: typeof http): void => {
 attachUnauthorized(http)
 attachUnauthorized(platformHttp)
 
-const call = async <T>(client: typeof http, config: AxiosRequestConfig): Promise<T> => {
-  try {
-    const response = await client.request<ApiResult<T>>(config)
-    const { code, msg, data } = response.data
-    if (code !== 0) throw new ApiError(msg || '请求失败', response.status)
-    return data
-  } catch (error) {
-    if (error instanceof ApiError) throw error
-    const response = (error as { response?: AxiosResponse<ApiResult<unknown>> })?.response
-    if (response) {
-      throw new ApiError(response.data?.msg || '请求失败', response.status, response.data?.data)
-    }
-    throw error
-  }
+/** 统一响应契约（铁律 B1）：code === 0 成功，code === 1 业务失败。 */
+const unwrap = <T>(response: AxiosResponse<ApiResult<T>>): T => {
+  const { code, msg, data } = response.data
+  if (code !== 0) throw new Error(msg || '请求失败')
+  return data
 }
+
+const call = async <T>(client: typeof http, config: AxiosRequestConfig): Promise<T> =>
+  unwrap<T>(await client.request<ApiResult<T>>(config))
 
 const get = <T>(url: string, params?: Record<string, unknown>): Promise<T> =>
   call<T>(http, { url, method: 'GET', params })
-const send = <T>(method: 'POST' | 'PUT' | 'DELETE', url: string, data?: Record<string, unknown>): Promise<T> =>
-  call<T>(http, { url, method, data })
 
-// ---------------- 身份 / 菜单 / 首页 ----------------
+const send = <T>(
+  method: 'POST' | 'PUT' | 'DELETE',
+  url: string,
+  data?: Record<string, unknown>,
+): Promise<T> => call<T>(http, { url, method, data })
+
+// ---------------------------------------------------------------------------
+// 类型
+// ---------------------------------------------------------------------------
+
+/** 字段元数据：后端 schema 接口下发的表单/表格列描述。 */
+export interface ResourceField {
+  name: string
+  label: string
+  type: 'input' | 'textarea' | 'number' | 'switch' | 'date' | 'datetime' | 'time' | 'json' | 'select'
+  required: boolean
+  default: string
+  advanced: boolean
+  dictCode: string
+  /** 外键指向的资源表名；为 null 表示不提供下拉候选。 */
+  ref: string | null
+  /** 枚举列的候选取值（取值 → 中文含义）；空数组表示不是枚举列。 */
+  options: Array<{ value: string; label: string }>
+}
+
+/** 资源目录项：一张表对应的可访问资源。 */
+export interface ResourceMeta {
+  name: string
+  label: string
+  domain: string
+  url: string
+  defaultSort: string
+  fields: ResourceField[]
+}
+
+export interface DictItem {
+  value: string
+  label: string
+  sortNo: number
+}
+
+export interface DictGroup {
+  code: string
+  name: string
+  items: DictItem[]
+}
+
+/** 分页结果：后端统一返回 records / total / pageNum / pageSize。 */
+export interface PageResult<T> {
+  records: T[]
+  total: number
+  pageNum: number
+  pageSize: number
+}
+
+export interface OptionItem {
+  id: number
+  label: string
+}
+
+// ---------------------------------------------------------------------------
+// 会话与菜单
+// ---------------------------------------------------------------------------
+
 export const fetchCurrentUser = (): Promise<CurrentUser> => get<CurrentUser>('/auth/me')
 
+/** 侧栏菜单：来自平台 sys_menu 的 school 子树，已按角色授权过滤。 */
+export const fetchSchoolMenus = (): Promise<{ items: MenuNode[]; homeCode: string }> =>
+  get<{ items: MenuNode[]; homeCode: string }>('/auth/menus')
+    .then((data) => ({ items: data.items || [], homeCode: data.homeCode || '' }))
+
+export const logoutCurrentUser = async (): Promise<void> => {
+  await platformHttp.post('/auth/logout')
+}
+
+// ---------------- 通知中心（平台接口，共享会话） ----------------
+
+export const getUnreadNoticeCount = (): Promise<{ count: number }> =>
+  call<{ count: number }>(platformHttp, { url: '/system/notices/unread-count', method: 'GET' })
+
+export const markNoticeRead = (id: number): Promise<{ id: number; read: boolean }> =>
+  call<{ id: number; read: boolean }>(platformHttp, { url: `/system/notices/${id}/read`, method: 'POST' })
+
+// ---------------------------------------------------------------------------
+// 元数据
+// ---------------------------------------------------------------------------
+
+export const fetchResources = (): Promise<ResourceMeta[]> => get<ResourceMeta[]>('/meta/resources')
+
+export const fetchDicts = (): Promise<DictGroup[]> => get<DictGroup[]>('/meta/dicts')
+
+export const fetchNextCode = (ruleCode: string): Promise<{ code: string }> =>
+  get<{ code: string }>('/sys/next-code', { ruleCode })
+
+// ---------------------------------------------------------------------------
+// 子系统自有管理（账号 / 角色 / 菜单授权）
+// 主系统分配 school-admin 账号后，该账号在校务系统内完成用户与权限管理。
+// 权限码：school:system:user:* / school:system:role:* / school:system:menu:*
+// ---------------------------------------------------------------------------
+
+/** 账号项：主系统分配的管理账号只读，本系统自建用户可增删查改。 */
+export interface SchoolAccount {
+  id: number
+  username: string
+  primaryRole: string
+  displayName: string
+  phone: string
+  email: string
+  enabled: boolean
+  isSubsystemAdmin: boolean
+  subCode: string
+  roleCodes: string[]
+}
+
+/** 角色项：builtIn 为真表示平台模板角色，子系统侧只读。 */
+export interface SchoolRole {
+  id: number
+  roleCode: string
+  roleName: string
+  dataScope: string
+  sortNo: number
+  enabled: boolean
+  builtIn: boolean
+  remark: string
+  userCount: number
+}
+
+/** 菜单节点：菜单树与授权视图共用。 */
 export interface SchoolMenuNode {
   id: number
   code: string
-  subCode?: string
-  parentId: number
-  type: 'DIR' | 'MENU'
   title: string
-  i18n?: Record<string, string>
+  type: string
   path: string
-  componentPath?: string
-  componentProps?: Record<string, unknown>
-  icon?: string
-  permission?: string
-  sort?: number
+  permission: string
+  sort: number
+  parentId?: number
+  granted?: boolean
   children?: SchoolMenuNode[]
 }
 
-export const fetchSchoolMenus = (): Promise<{ items: SchoolMenuNode[]; homeCode: string }> =>
-  get<{ items: SchoolMenuNode[]; homeCode?: string }>('/system/menus')
-    .then((data) => ({ items: data.items || [], homeCode: data.homeCode || '' }))
+/** 账号可分配的角色选项（带勾选状态）。 */
+export interface SchoolRoleOption {
+  id: number
+  roleCode: string
+  roleName: string
+  granted: boolean
+  children?: SchoolRoleOption[]
+}
 
-export const fetchDashboardOverview = (): Promise<DashboardOverview> => get<DashboardOverview>('/dashboard/overview')
+export const fetchSchoolAccounts = (params?: Record<string, unknown>): Promise<SchoolAccount[]> =>
+  get<{ items: SchoolAccount[] }>('/system-admin/users', params).then((d) => d?.items || [])
 
-export const logoutCurrentUser = (): Promise<{ logout: boolean }> => send('POST', '/auth/logout')
+export const createSchoolAccount = (data: Record<string, unknown>): Promise<{ id: number }> =>
+  send<{ id: number }>('POST', '/system-admin/users', data)
 
-// ---------------- 统一认证（平台接口） ----------------
-export interface AuthConfig { captchaEnabled: boolean; captchaType: string }
+export const updateSchoolAccount = (
+  id: number,
+  data: Record<string, unknown>,
+): Promise<{ id: number }> => send<{ id: number }>('PUT', `/system-admin/users/${id}`, data)
+
+export const deleteSchoolAccount = (id: number): Promise<{ id: number }> =>
+  send<{ id: number }>('DELETE', `/system-admin/users/${id}`)
+
+export const resetSchoolAccountPassword = (
+  id: number,
+  password: string,
+): Promise<{ id: number }> =>
+  send<{ id: number }>('POST', `/system-admin/users/${id}/reset-password`, { password })
+
+export const fetchSchoolAccountRoles = (id: number): Promise<SchoolRoleOption[]> =>
+  get<{ items: SchoolRoleOption[] }>(`/system-admin/users/${id}/roles`).then((d) => d?.items || [])
+
+export const assignSchoolAccountRoles = (
+  id: number,
+  roleIds: number[],
+): Promise<{ userId: number }> =>
+  send<{ userId: number }>('PUT', `/system-admin/users/${id}/roles`, { roleIds })
+
+export const fetchSchoolRoles = (params?: Record<string, unknown>): Promise<SchoolRole[]> =>
+  get<{ items: SchoolRole[] }>('/system-admin/roles', params).then((d) => d?.items || [])
+
+export const createSchoolRole = (data: Record<string, unknown>): Promise<{ id: number }> =>
+  send<{ id: number }>('POST', '/system-admin/roles', data)
+
+export const updateSchoolRole = (
+  id: number,
+  data: Record<string, unknown>,
+): Promise<{ id: number }> => send<{ id: number }>('PUT', `/system-admin/roles/${id}`, data)
+
+export const deleteSchoolRole = (id: number): Promise<{ id: number }> =>
+  send<{ id: number }>('DELETE', `/system-admin/roles/${id}`)
+
+export const fetchSchoolMenuTree = (): Promise<SchoolMenuNode[]> =>
+  get<{ items: SchoolMenuNode[] }>('/system-admin/menus').then((d) => d?.items || [])
+
+export const fetchSchoolRoleMenus = (roleId: number): Promise<SchoolMenuNode[]> =>
+  get<{ items: SchoolMenuNode[] }>(`/system-admin/roles/${roleId}/menus`).then((d) => d?.items || [])
+
+export const assignSchoolRoleMenus = (
+  roleId: number,
+  menuIds: number[],
+): Promise<{ roleId: number }> =>
+  send<{ roleId: number }>('PUT', `/system-admin/roles/${roleId}/menus`, { menuIds })
+
+export const fetchSchoolGrantableRoles = (): Promise<SchoolRole[]> =>
+  get<{ items: SchoolRole[] }>('/system-admin/menus/roles').then((d) => d?.items || [])
+
+// ---------------------------------------------------------------------------
+// 通用 CRUD（资源 URL 来自资源目录）
+// ---------------------------------------------------------------------------
+
+export const listResource = <T>(
+  url: string,
+  params?: Record<string, unknown>,
+): Promise<PageResult<T>> => get<PageResult<T>>(url, params)
+
+export const fetchResourceDetail = <T>(url: string, id: number): Promise<T> =>
+  get<T>(`${url}/${id}`)
+
+export const createResource = (url: string, data: Record<string, unknown>): Promise<{ id: number }> =>
+  send<{ id: number }>('POST', url, data)
+
+export const updateResource = (
+  url: string,
+  id: number,
+  data: Record<string, unknown>,
+): Promise<{ id: number }> => send<{ id: number }>('PUT', `${url}/${id}`, data)
+
+export const deleteResource = (url: string, id: number): Promise<{ id: number }> =>
+  send<{ id: number }>('DELETE', `${url}/${id}`)
+
+export const fetchResourceOptions = (
+  url: string,
+  params?: Record<string, unknown>,
+): Promise<OptionItem[]> => get<OptionItem[]>(`${url}/options`, params)
+
+// ---------------------------------------------------------------------------
+// 业务接口
+// ---------------------------------------------------------------------------
+
+export interface DashboardStats {
+  students: number
+  teachers: number
+  classes: number
+  spaces: number
+  schedules: number
+  assets: number
+  pendingRepairs: number
+  pendingWarnings: number
+  todoTasks: number
+  myNotices: number
+}
+
+export interface DashboardData {
+  stats: DashboardStats
+  todos: Array<Record<string, unknown>>
+  notices: Array<Record<string, unknown>>
+  todaySchedule: Array<Record<string, unknown>>
+  hotTopics: Array<Record<string, unknown>>
+  term: Record<string, unknown> | null
+}
+
+export const fetchDashboard = (): Promise<DashboardData> => get<DashboardData>('/portal/dashboard')
+
+export const fetchCalendar = (month: string): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/portal/calendar', { month })
+
+export const fetchMessages = (): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/portal/messages')
+
+export const fetchScheduleGrid = (params: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/edu/schedule/grid', params)
+
+export const fetchScheduleConflicts = (params: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/edu/schedule/conflicts', params)
+
+export const createSchedule = (data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', '/edu/schedule', data)
+
+export const adjustSchedule = (id: number, data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', `/edu/schedule/${id}/adjust`, data)
+
+export const swapSchedule = (data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', '/edu/schedule/swap', data)
+
+export const fetchCurrentTerm = (): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/edu/term/current')
+
+export const fetchScoreStatistics = (params: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/edu/score/statistics', params)
+
+export const fetchSpaceTree = (params?: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/spc/tree', params)
+
+export const fetchSpaceDistribution = (params: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/spc/distribution', params)
+
+export const fetchFlatRooms = (params?: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/spc/flatrooms', params)
+
+export const fetchFloorPlan = (params: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/spc/floorplan', params)
+
+export const fetchSpaceUsage = (params?: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/spc/usage', params)
+
+export const fetchTodo = (params?: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/wf/todo', params)
+
+export const handleTask = (
+  id: number,
+  data: Record<string, unknown>,
+): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', `/wf/tasks/${id}/handle`, data)
+
+export const fetchMyInstances = (params?: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/wf/instances/mine', params)
+
+export const fetchInstanceDetail = (id: number): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>(`/wf/instances/${id}/detail`)
+
+export const startInstance = (data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', '/wf/instances/start', data)
+
+export const fetchWorkflowStatistics = (): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/wf/statistics')
+
+export const fetchCmsOverview = (): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/cms/overview')
+
+export const fetchMyNotices = (): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/cms/notices/mine')
+
+export const publishNotice = (data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', '/cms/notices/publish', data)
+
+export const readNotice = (id: number): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', `/cms/notices/${id}/read`)
+
+export const fetchTopicDetail = (id: number): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>(`/cms/topics/${id}/detail`)
+
+export const addComment = (id: number, data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', `/cms/topics/${id}/comment`, data)
+
+export const likeTopic = (id: number): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', `/cms/topics/${id}/like`)
+
+export const fetchStudentOverview = (): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/stu/overview')
+
+export const fetchMyChildren = (): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/stu/children')
+
+export const fetchChildScores = (id: number): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>(`/stu/children/${id}/scores`)
+
+export const fetchTodayAttendance = (params?: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/stu/attendance/today', params)
+
+export const recordAttendance = (data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', '/stu/attendance', data)
+
+export const fetchAttendanceStatistics = (params?: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/stu/attendance/statistics', params)
+
+export const fetchAssetOverview = (): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/ast/overview')
+
+export const fetchRepairOverview = (): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/proc/repair/overview')
+
+/** 待缴费账单（供收费登记选择，避免人工输入账单 ID）。 */
+export interface PendingBill {
+  id: number
+  bill_no: string
+  student_name: string
+  student_no: string
+  amount: number
+  discount: number
+  actual_amount: number
+  outstanding: number
+  status: string
+}
+
+export const fetchPendingBills = (): Promise<PendingBill[]> =>
+  get<PendingBill[]>('/fin/bill-pending')
+
+export const fetchMyRepairOrders = (): Promise<Array<Record<string, unknown>>> =>
+  get<Array<Record<string, unknown>>>('/proc/repair/my-orders')
+
+/** 可派单的维修工候选（工号 / 显示名 / 角色）。 */
+export interface RepairWorker {
+  id: number
+  displayName: string
+  username: string
+  roleName: string
+}
+
+export const fetchRepairWorkers = (): Promise<RepairWorker[]> =>
+  get<RepairWorker[]>('/proc/repair/workers')
+
+export const dispatchRepair = (id: number, data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', `/proc/repair/${id}/dispatch`, data)
+
+export const finishRepair = (id: number, data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', `/proc/repair/${id}/finish`, data)
+
+export const confirmRepair = (id: number, data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', `/proc/repair/${id}/confirm`, data)
+
+export const fetchSecurityOverview = (): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/sec/overview')
+
+export const registerVisitor = (data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', '/sec/visitors/register', data)
+
+export const visitorLeave = (id: number): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', `/sec/visitors/${id}/leave`)
+
+export const reportIncident = (data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', '/sec/incidents/report', data)
+
+export const rectifyHazard = (id: number, data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', `/sec/hazards/${id}/rectify`, data)
+
+export const fetchAccessStatistics = (params?: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/sec/access/statistics', params)
+
+export const fetchEcardOverview = (): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/ecard/overview')
+
+/** 我的一卡通账户（后端返回数组，通常只有一张卡）。 */
+export const fetchMyEcardAccount = (): Promise<Array<Record<string, unknown>>> =>
+  get<Array<Record<string, unknown>>>('/ecard/account/mine')
+
+export const fetchMyTransactions = (params?: Record<string, unknown>): Promise<Array<Record<string, unknown>>> =>
+  get<Array<Record<string, unknown>>>('/ecard/txn/my', params)
+
+export const fetchMySubsidies = (): Promise<Array<Record<string, unknown>>> =>
+  get<Array<Record<string, unknown>>>('/ecard/subsidy/my')
+
+export const topupEcard = (data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', '/ecard/topup', data)
+
+export const fetchMerchantStatistics = (): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/ecard/merchant/statistics')
+
+export const fetchReconcileDiff = (params?: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/ecard/reconcile/diff', params)
+
+export const fetchFinanceOverview = (): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/fin/overview')
+
+export const generateBills = (data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', '/fin/bills/generate', data)
+
+export const collectPayment = (data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', '/fin/payments/collect', data)
+
+export const fetchArrears = (params?: Record<string, unknown>): Promise<Array<Record<string, unknown>>> =>
+  get<Array<Record<string, unknown>>>('/fin/arrear-list', params)
+
+export const notifyArrears = (id: number): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', `/fin/arrears/${id}/notify`)
+
+export const fetchDashboardBoard = (): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/dwt/dashboard/overview')
+
+export const fetchWarnings = (params?: Record<string, unknown>): Promise<Array<Record<string, unknown>>> =>
+  get<Array<Record<string, unknown>>>('/dwt/warnings', params)
+
+export const handleWarning = (id: number, data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', `/dwt/warnings/${id}/handle`, data)
+
+export const fetchIndicators = (): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/dwt/indicator-list')
+
+export const fetchReports = (params?: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/dwt/report-list', params)
+
+export const fetchPlatformOverview = (): Promise<Record<string, unknown>> =>
+  get<Record<string, unknown>>('/sys/overview')
+
+export const fetchOrgTree = (): Promise<Array<Record<string, unknown>>> =>
+  get<Array<Record<string, unknown>>>('/sys/orgs/tree')
+
+export const fetchDictOptions = (dictCode = ''): Promise<DictGroup[]> =>
+  get<DictGroup[]>('/sys/dict/options', { dictCode })
+
+export const updateSchoolProfile = (data: Record<string, unknown>): Promise<Record<string, unknown>> =>
+  send<Record<string, unknown>>('POST', '/sys/profile/update', data)
+
+// ---------------------------------------------------------------------------
+// 平台统一认证（共享会话）
+// ---------------------------------------------------------------------------
+
+export interface AuthConfig {
+  captchaEnabled: boolean
+  captchaType: string
+  registrationEnabled: boolean
+}
 
 /** aj-captcha 协议：成功 repCode = 0000，不是平台的 {code} 结构。 */
 export interface CaptchaResponse {
@@ -106,14 +571,8 @@ export interface CaptchaResponse {
   }
 }
 
-export const captchaGet = (subsystem = 'school'): Promise<CaptchaResponse> =>
-  platformHttp.request<CaptchaResponse>({ url: '/captcha/get', method: 'POST', data: { subsystem } })
-    .then((response) => response.data)
-
-export const captchaCheck = (token: string, pointJson: string, subsystem = 'school'): Promise<CaptchaResponse> =>
-  platformHttp.request<CaptchaResponse>({
-    url: '/captcha/check', method: 'POST', data: { token, pointJson, subsystem },
-  }).then((response) => response.data)
+const rawCall = async <T>(client: typeof platformHttp, config: AxiosRequestConfig): Promise<T> =>
+  (await client.request<T>(config)).data
 
 export const getAuthConfig = (subsystem = 'school'): Promise<AuthConfig> =>
   call<AuthConfig>(platformHttp, { url: '/auth/config', method: 'GET', params: { subsystem } })
@@ -126,134 +585,20 @@ export const platformLogin = (
   call<CurrentUser>(platformHttp, {
     url: '/auth/login',
     method: 'POST',
-    data: { username, password, subsystem: 'school', captchaVerification },
+    // 复用平台统一认证，显式带子系统标识，便于登录审计归到 school。
+    data: { username, password, captchaVerification, subsystem: 'school' },
   })
 
-// ---------------- 学校档案与组织 ----------------
-export const getProfile = (): Promise<SchoolProfile> => get<SchoolProfile>('/profile')
-export const updateProfile = (data: Record<string, unknown>): Promise<SchoolProfile> => send('PUT', '/profile', data)
+export const captchaGet = (subsystem = 'school'): Promise<CaptchaResponse> =>
+  rawCall<CaptchaResponse>(platformHttp, {
+    url: '/captcha/get', method: 'POST', data: { subsystem },
+  })
 
-export const listOrgs = (params?: Record<string, unknown>): Promise<{ items: OrgItem[]; tree: OrgItem[] }> =>
-  get('/orgs', params)
-export const createOrg = (data: Record<string, unknown>): Promise<{ id: number }> => send('POST', '/orgs', data)
-export const updateOrg = (id: number, data: Record<string, unknown>): Promise<{ id: number }> => send('PUT', `/orgs/${id}`, data)
-export const deleteOrg = (id: number): Promise<{ id: number }> => send('DELETE', `/orgs/${id}`)
-export const listOrgMembers = (orgId: number): Promise<{ items: OrgMember[] }> => get(`/orgs/${orgId}/members`)
-export const assignOrgMembers = (orgId: number, data: Record<string, unknown>): Promise<{ orgId: number }> =>
-  send('POST', `/orgs/${orgId}/members`, data)
-export const listUserOptions = (keyword?: string): Promise<OptionItem[]> => get('/orgs/user-options', { keyword })
-
-export const listParentLinks = (): Promise<{ items: Array<Record<string, unknown> & { id: number }> }> =>
-  get('/parents')
-export const createParentLink = (data: Record<string, unknown>): Promise<{ id: number }> =>
-  send('POST', '/parents', data)
-export const deleteParentLink = (id: number): Promise<{ id: number }> => send('DELETE', `/parents/${id}`)
-
-export const listTerms = (): Promise<{ items: TermItem[] }> => get('/terms')
-export const createTerm = (data: Record<string, unknown>): Promise<{ id: number }> => send('POST', '/terms', data)
-export const updateTerm = (id: number, data: Record<string, unknown>): Promise<{ id: number }> => send('PUT', `/terms/${id}`, data)
-
-// ---------------- 校园通知 ----------------
-export const listNotices = (params: Record<string, unknown>): Promise<PageResult<NoticeItem>> => get('/notices', params)
-export const createNotice = (data: Record<string, unknown>): Promise<{ id: number }> => send('POST', '/notices', data)
-export const getNotice = (id: number): Promise<NoticeItem> => get(`/notices/${id}`)
-export const updateNotice = (id: number, data: Record<string, unknown>): Promise<{ id: number }> => send('PUT', `/notices/${id}`, data)
-export const withdrawNotice = (id: number): Promise<{ id: number }> => send('PUT', `/notices/${id}/withdraw`)
-export const listVisibleNotices = (params: Record<string, unknown>): Promise<PageResult<NoticeItem>> => get('/notices/visible', params)
-export const getVisibleNotice = (id: number): Promise<NoticeItem> => get(`/notices/visible/${id}`)
-export const getUnreadNoticeCount = (): Promise<{ count: number }> => get('/notices/visible/unread-count')
-export const markNoticeRead = (id: number): Promise<{ id: number; read: boolean }> => send('POST', `/notices/${id}/read`)
-
-// ---------------- 章程通告 ----------------
-export const listRegulations = (params: Record<string, unknown>): Promise<PageResult<RegulationItem>> => get('/regulations', params)
-export const createRegulation = (data: Record<string, unknown>): Promise<{ id: number; versionId: number }> =>
-  send('POST', '/regulations', data)
-export const getRegulation = (id: number): Promise<RegulationItem & { versions: RegulationVersion[] }> => get(`/regulations/${id}`)
-export const addRegulationVersion = (id: number, data: Record<string, unknown>): Promise<{ id: number }> =>
-  send('POST', `/regulations/${id}/versions`, data)
-export const getRegulationVersion = (id: number, vid: number): Promise<RegulationVersion> =>
-  get(`/regulations/${id}/versions/${vid}`)
-export const listVisibleRegulations = (params: Record<string, unknown>): Promise<PageResult<RegulationItem>> =>
-  get('/regulations/visible', params)
-export const getVisibleRegulation = (id: number): Promise<RegulationVersion> => get(`/regulations/visible/${id}`)
-
-// ---------------- 课程表 ----------------
-export const listSchedules = (params: Record<string, unknown>): Promise<PageResult<ScheduleItem>> => get('/schedules', params)
-export const createSchedule = (data: Record<string, unknown>): Promise<{ id: number }> => send('POST', '/schedules', data)
-export const updateSchedule = (id: number, data: Record<string, unknown>): Promise<{ id: number }> => send('PUT', `/schedules/${id}`, data)
-export const deleteSchedule = (id: number): Promise<{ id: number }> => send('DELETE', `/schedules/${id}`)
-export const swapSchedules = (data: Record<string, unknown>): Promise<{ ok: boolean }> => send('POST', '/schedules/swap', data)
-export const listPeriods = (termId?: number): Promise<{ items: PeriodItem[] }> => get('/schedules/periods', { termId })
-export const createPeriod = (data: Record<string, unknown>): Promise<{ id: number }> => send('POST', '/schedules/periods', data)
-export const listCourses = (): Promise<{ items: CourseItem[] }> => get('/schedules/courses')
-export const createCourse = (data: Record<string, unknown>): Promise<{ id: number }> => send('POST', '/schedules/courses', data)
-export const viewClassSchedule = (params: Record<string, unknown>): Promise<ScheduleDay[]> => get('/schedules/view/class', params)
-export const viewTeacherSchedule = (params: Record<string, unknown>): Promise<ScheduleDay[]> => get('/schedules/view/teacher', params)
-export const viewStudentSchedule = (params: Record<string, unknown>): Promise<ScheduleDay[]> => get('/schedules/view/student', params)
-export const viewParentSchedule = (params: Record<string, unknown>): Promise<ScheduleDay[]> => get('/schedules/view/parent', params)
-
-// ---------------- 通用台账（catalog） ----------------
-export const listCatalog = (resource: string, params: Record<string, unknown>): Promise<PageResult<Record<string, unknown> & { id: number }>> =>
-  get(`/catalog/${resource}`, params)
-export const createCatalog = (resource: string, data: Record<string, unknown>): Promise<{ id: number }> =>
-  send('POST', `/catalog/${resource}`, data)
-export const updateCatalog = (resource: string, id: number, data: Record<string, unknown>): Promise<{ id: number }> =>
-  send('PUT', `/catalog/${resource}/${id}`, data)
-export const deleteCatalog = (resource: string, id: number): Promise<{ id: number }> =>
-  send('DELETE', `/catalog/${resource}/${id}`)
-
-// ---------------- 教务：选课与成绩 ----------------
-export const listAcademicCourses = (termId?: number): Promise<{ items: Record<string, unknown>[] }> =>
-  get('/academic/courses', { termId })
-export const createAcademicCourse = (data: Record<string, unknown>): Promise<{ id: number }> =>
-  send('POST', '/academic/courses', data)
-export const selectCourse = (data: Record<string, unknown>): Promise<{ id: number }> =>
-  send('POST', '/academic/select', data)
-export const dropCourse = (id: number): Promise<{ id: number }> =>
-  send('POST', `/academic/select/${id}/drop`)
-export const listMySelections = (termId?: number): Promise<{ items: Record<string, unknown>[] }> =>
-  get('/academic/my-selections', { termId })
-export const listAllSelections = (params: Record<string, unknown>): Promise<PageResult<RecordItem>> =>
-  get('/academic/selections', params)
-export const listScores = (params: Record<string, unknown>): Promise<PageResult<RecordItem>> =>
-  get('/academic/scores', params)
-export const createScore = (data: Record<string, unknown>): Promise<{ id: number }> =>
-  send('POST', '/academic/scores', data)
-export const updateScore = (id: number, data: Record<string, unknown>): Promise<{ id: number }> =>
-  send('PUT', `/academic/scores/${id}`, data)
-export const transitionScore = (id: number, action: string): Promise<{ id: number; streamStatus: string }> =>
-  send('PUT', `/academic/scores/${id}/${action}`)
-
-// ---------------- 行政审批流 ----------------
-export const listWorkflow = (kind: string, params: Record<string, unknown>): Promise<PageResult<RecordItem>> =>
-  get(`/workflow/${kind}`, params)
-export const createWorkflow = (kind: string, data: Record<string, unknown>): Promise<{ id: number; streamStatus: string }> =>
-  send('POST', `/workflow/${kind}`, data)
-export const updateWorkflow = (kind: string, id: number, data: Record<string, unknown>): Promise<{ id: number }> =>
-  send('PUT', `/workflow/${kind}/${id}`, data)
-export const transitionWorkflow = (kind: string, id: number, action: string): Promise<{ id: number; streamStatus: string }> =>
-  send('POST', `/workflow/${kind}/${id}/${action}`)
-
-// ---------------- 导师与数据决策 ----------------
-export const listMentorGroups = (params: Record<string, unknown>): Promise<PageResult<RecordItem>> =>
-  get('/mentorship/groups', params)
-export const assignMentorGroups = (data: Record<string, unknown>): Promise<{ created: number }> =>
-  send('POST', '/mentorship/groups', data)
-export const toggleMentorGroup = (id: number): Promise<{ id: number; status: boolean }> =>
-  send('POST', `/mentorship/groups/${id}/toggle`)
-export const listMentorStudents = (): Promise<{ items: Record<string, unknown>[] }> =>
-  get('/mentorship/my-students')
-export interface AnalyticsOverview {
-  schoolType: string
-  students: number
-  teachers: number
-  openAlerts: number
-  pendingApprovals: number
-  unreadNotices: number
-  focusMetric: string
-  focusLabel: string
-  focusValue: number
-}
-export const getAnalyticsOverview = (): Promise<AnalyticsOverview> => get('/analytics/overview')
-export const getScoreTrend = (): Promise<{ items: Record<string, unknown>[] }> => get('/analytics/score-trend')
-export const getAlertBoard = (): Promise<{ items: Record<string, unknown>[] }> => get('/analytics/alerts')
+export const captchaCheck = (
+  token: string,
+  pointJson: string,
+  subsystem = 'school',
+): Promise<CaptchaResponse> =>
+  rawCall<CaptchaResponse>(platformHttp, {
+    url: '/captcha/check', method: 'POST', data: { token, pointJson, subsystem },
+  })

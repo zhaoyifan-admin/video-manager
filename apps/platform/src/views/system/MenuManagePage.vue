@@ -334,7 +334,7 @@ const onFormChange = (form: Record<string, unknown>): void => {
   applyFormConfig(type, activeSubCode.value)
 }
 
-const onLoad = async (_paged: unknown, params: Record<string, unknown>, done?: () => void): Promise<void> => {
+const fetchRows = async (_paged: unknown, params: Record<string, unknown>, done?: () => void): Promise<void> => {
   loading.value = true
   try {
     const res = await listMenus(activeSubCode.value)
@@ -376,7 +376,7 @@ const filterTree = (nodes: MenuItem[], kw: string): MenuItem[] => {
   return result
 }
 
-const { onSearchChange, onSearchReset } = useCrudSearch(onLoad)
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(fetchRows, undefined, search)
 const onSelectionChange = (rows: MenuItem[]): void => { selectedRows.value = rows || [] }
 const reload = (): void => { void onLoad(null, search) }
 

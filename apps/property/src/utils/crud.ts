@@ -24,32 +24,60 @@ export const queryValue = (
   return undefined
 }
 
+export interface CrudSearchHandlers<P = unknown> {
+  onLoad: (paged: P | unknown, params?: Record<string, unknown>, done?: () => void) => Promise<void>
+  onSearchChange: (form: Record<string, unknown>, done?: () => void) => void
+  onSearchReset: (form?: Record<string, unknown>) => void
+}
+
+/** tvue 翻页只回传分页对象；筛选条件以 v-model:search 为准。 */
 export const useCrudSearch = <P>(
   load: CrudLoad<P>,
   page?: P,
   search?: Record<string, unknown>,
-): {
-  onSearchChange: (form: Record<string, unknown>, done?: () => void) => void
-  onSearchReset: (form?: Record<string, unknown>) => void
-} => {
-  const reload = (params: Record<string, unknown>, done?: () => void): void => {
-    if (page && typeof (page as unknown as CrudPage).currentPage === 'number') {
-      (page as unknown as CrudPage).currentPage = 1
-    }
+): CrudSearchHandlers<P> => {
+  const pageState = page as unknown as CrudPage | undefined
+  const resetPage = (): void => {
+    if (pageState && typeof pageState.currentPage === 'number') pageState.currentPage = 1
+  }
+  const syncPage = (paged: unknown): void => {
+    if (!pageState || !paged || typeof paged !== 'object') return
+    const value = paged as Partial<CrudPage>
+    if (typeof value.currentPage === 'number') pageState.currentPage = value.currentPage
+    if (typeof value.pageSize === 'number') pageState.pageSize = value.pageSize
+    if (typeof value.total === 'number') pageState.total = value.total
+  }
+  const replaceSearch = (form: Record<string, unknown>): void => {
+    if (!search) return
+    Object.keys(search).forEach((key) => delete search[key])
+    Object.assign(search, form || {})
+  }
+  const run = (params: Record<string, unknown>, done?: () => void): Promise<void> => {
+    const filters = { ...(search || {}), ...(params || {}) }
     try {
-      Promise.resolve(load(page as P, params)).then(
-        () => done?.(),
-        () => done?.(),
+      return Promise.resolve(load(page as P, filters)).then(
+        () => { done?.() },
+        () => { done?.() },
       )
     } catch {
       done?.()
+      return Promise.resolve()
     }
   }
   return {
-    onSearchChange: (form, done) => reload(form || {}, done),
+    onLoad: (paged, params, done) => {
+      syncPage(paged)
+      return run(params || {}, done)
+    },
+    onSearchChange: (form, done) => {
+      replaceSearch(form || {})
+      resetPage()
+      run(search || form || {}, done)
+    },
     onSearchReset: () => {
-      if (search) Object.keys(search).forEach((key) => delete search[key])
-      reload({})
+      replaceSearch({})
+      resetPage()
+      run({})
     },
   }
 }

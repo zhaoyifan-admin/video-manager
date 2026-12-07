@@ -82,7 +82,7 @@ const option = reactive<Record<string, unknown>>({
   header: true, searchShow: true, searchSpan: 6,
   searchBtnText: t('搜索'), emptyBtnText: t('重置'),
   addBtn: true, editBtn: true, delBtn: true, refreshBtn: true, columnBtn: true,
-  viewBtn: false, copyBtn: false,
+  viewBtn: false, copyBtn: false, searchMenuSpan: 24,
   gridBtn: false, dataToolsBtn: false, queryViewBtn: false, excelBtn: false, importBtn: false,
   addBtnText: t('新增'), editBtnText: t('编辑'), delBtnText: t('删除'),
   dialogTop: '8vh', searchLabelWidth: 110, labelWidth: 120, span: 12,
@@ -136,7 +136,7 @@ const option = reactive<Record<string, unknown>>({
 const systemName = (code: string): string =>
   subsystemChoices.value.find(s => s.code === code)?.name || (code || t('主系统'))
 
-const onLoad = async (
+const fetchRows = async (
   current: unknown,
   params: Record<string, unknown>,
   done?: () => void,
@@ -168,7 +168,7 @@ const onLoad = async (
   }
 }
 
-const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(fetchRows, page, search)
 const reload = (): void => { void onLoad(page, search) }
 
 const onSave = async (row: Record<string, unknown>, done: () => void, loading?: () => void): Promise<void> => {

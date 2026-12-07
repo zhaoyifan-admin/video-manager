@@ -189,7 +189,7 @@ export const usePropertyCrud = (resource: CrudResource) => {
     return result
   }
 
-  const onLoad = async (
+  const fetchRows = async (
     paged: { currentPage: number; pageSize: number },
     params: Record<string, unknown>,
     done?: () => void,
@@ -216,7 +216,7 @@ export const usePropertyCrud = (resource: CrudResource) => {
     }
   }
 
-  const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
+  const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(fetchRows, page, search)
 
   const removeId = (form: Record<string, unknown>): Record<string, unknown> => {
     const payload = { ...form }

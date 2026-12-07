@@ -20,8 +20,8 @@ type PersistedTabs = {
   homePath: string
 }
 
-/** 校务路由经 history base 剥离前缀，形如 /dashboard；排除其它系统的绝对路径。 */
-const ownsTabPath = (path: string): boolean => !/^\/(main|property|school)(\/|$)/.test(path)
+/** 校园路由经 history base 剥离前缀，形如 /dashboard；排除其它系统的绝对路径。 */
+const ownsTabPath = (path: string): boolean => !/^\/(main|property|video|school)(\/|$)/.test(path)
 
 export const useTabsStore = defineStore('tabs', {
   state: () => ({

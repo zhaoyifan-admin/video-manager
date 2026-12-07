@@ -1,7 +1,7 @@
 export const SCHOOL_BASE = '/school'
 
 /**
- * 后端菜单里的 route_path 是带 /school 前缀的绝对 URL（如 /school/assets/communities），
+ * 后端菜单里的 route_path 是带 /school 前缀的绝对 URL（如 /school/dashboard），
  * 但 vue-router 的 base 已是 /school/。router.push / 与 route.path 比较时必须用
  * 「应用内路径」（如 /assets/communities），否则会拼成 /school/school/xxx 导致 404。
  */

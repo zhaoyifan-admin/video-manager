@@ -89,7 +89,7 @@ const option = reactive<Record<string, unknown>>({
   ],
 })
 
-const onLoad = async (
+const fetchRows = async (
   paged: { currentPage: number; pageSize: number },
   params: Record<string, unknown>,
   done?: () => void,
@@ -105,7 +105,7 @@ const onLoad = async (
   } finally { done?.() }
 }
 
-const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(fetchRows, page, search)
 
 const doReview = async (row: AuditVideoItem, status: number, reason = ''): Promise<void> => {
   saving.value = true

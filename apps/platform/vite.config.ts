@@ -4,7 +4,7 @@ import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
-const apiTarget = 'http://127.0.0.1:5000'
+const apiTarget = 'http://127.0.0.1:5001'
 
 // 子系统是独立整页 SPA，开发态从平台跳转到 /<code>/ 时必须原样转发到后端挂载，
 // 否则会被 Vite 当作平台 SPA 回退并落到平台前端的 404。新增子系统时在此补一行。

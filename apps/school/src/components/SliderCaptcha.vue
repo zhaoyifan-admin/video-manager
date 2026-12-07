@@ -155,6 +155,9 @@ const load = async (): Promise<void> => {
 }
 
 const refresh = (): void => {
+  clearTimeout(tipTimer)
+  // 换新图必须清空上次结果：否则 passed=false（红底）会保留「验证成功」文案，误导用户。
+  tip.value = ''
   passed.value = false
   dragX.value = 0
   animating.value = false

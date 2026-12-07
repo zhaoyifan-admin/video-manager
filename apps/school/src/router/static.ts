@@ -5,7 +5,7 @@ import SchoolLayout from '../layout/SchoolLayout.vue'
 import Forbidden from '../views/error/Forbidden.vue'
 import NotFound from '../views/error/NotFound.vue'
 
-// 登录页与业务布局平级（standalone），业务页全部由后端菜单 + componentPath 动态注册。
+// 静态路由只保留登录、布局壳与错误页；业务页面全部由后端菜单 + componentPath 动态注册。
 export const staticRoutes: RouteRecordRaw[] = [
   {
     path: '/login',
@@ -17,9 +17,11 @@ export const staticRoutes: RouteRecordRaw[] = [
     path: '/',
     name: 'school',
     component: SchoolLayout,
-    redirect: '/dashboard',
-    meta: { title: t('校务平台') },
-    children: [],
+    meta: { title: t('智慧校园') },
+    children: [
+      // 智慧校园首页由后端菜单注册为 dashboard；根路径重定向到它。
+      { path: '', redirect: '/dashboard' },
+    ],
   },
   {
     path: '/403',

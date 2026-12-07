@@ -103,15 +103,33 @@ def create_role(sub_code, customer_id, body):
     return (result or {}).get("lastrowid"), None
 
 
-def update_role(sub_code, customer_id, role_id, body):
+def _role_guard(sub_code, customer_id, role_id, action):
+    """取可写角色并给出准确拒绝原因。
+
+    平台模板角色（customer_id=0）被子系统侧看到但不可编辑，这里补一次精确查询，
+    避免把「内置角色不可编辑」误报成「角色不存在或无权编辑」。
+    """
     current = db.query(
         "SELECT * FROM sys_role WHERE id = %s AND sub_code = %s AND customer_id = %s",
         (role_id, sub_code, customer_id), one=True,
     )
-    if not current:
-        return None, "角色不存在或无权编辑"
-    if current.get("built_in"):
-        return None, "内置角色不可编辑，请在主系统调整"
+    if current:
+        if current.get("built_in"):
+            return None, "内置角色不可编辑，请在主系统调整"
+        return current, None
+    template = db.query(
+        "SELECT * FROM sys_role WHERE id = %s AND sub_code = %s AND customer_id = 0",
+        (role_id, sub_code), one=True,
+    )
+    if template:
+        return None, f"内置角色不可{action}，请在主系统调整"
+    return None, "角色不存在或无权操作"
+
+
+def update_role(sub_code, customer_id, role_id, body):
+    current, err = _role_guard(sub_code, customer_id, role_id, "编辑")
+    if err:
+        return None, err
     data, err = _validate_role(sub_code, customer_id, body, current)
     if err:
         return None, err
@@ -126,14 +144,9 @@ def update_role(sub_code, customer_id, role_id, body):
 
 
 def delete_role(sub_code, customer_id, role_id):
-    current = db.query(
-        "SELECT * FROM sys_role WHERE id = %s AND sub_code = %s AND customer_id = %s",
-        (role_id, sub_code, customer_id), one=True,
-    )
-    if not current:
-        return None, "角色不存在或无权删除"
-    if current.get("built_in"):
-        return None, "内置角色不可删除"
+    current, err = _role_guard(sub_code, customer_id, role_id, "删除")
+    if err:
+        return None, err
     used = db.query("SELECT COUNT(*) AS n FROM sys_user_role WHERE role_id = %s", (role_id,), one=True)
     if used and used["n"]:
         return None, "该角色已分配给账号，请先移除分配"
@@ -236,7 +249,7 @@ def assign_menus(sub_code, customer_id, role_id, menu_ids):
     return {"roleId": role_id, "count": len(valid)}, None
 
 
-def list_users(customer_id, keyword=""):
+def list_users(sub_code, customer_id, keyword=""):
     """账号列表：主系统分配的管理账号 + 本子系统自建用户，按当前客户隔离。
 
     isSubsystemAdmin=1 的账号由主系统创建，子系统侧只读（编辑/删除/重置密码接口会拒绝）；
@@ -250,9 +263,10 @@ def list_users(customer_id, keyword=""):
         "(SELECT GROUP_CONCAT(r.role_code ORDER BY r.sort_no) FROM sys_user_role ur "
         " JOIN sys_role r ON r.id = ur.role_id WHERE ur.user_id = u.id) AS role_codes "
         "FROM users u LEFT JOIN sys_user_profile p ON p.user_id = u.id "
-        "WHERE u.customer_id = %s"
+        "WHERE u.customer_id = %s AND (u.is_subsystem_admin = 1 "
+        "OR COALESCE(NULLIF(u.sub_code, ''), 'main') = %s)"
     )
-    args = [customer_id]
+    args = [customer_id, sub_code]
     if keyword:
         sql += " AND u.username LIKE %s"
         args.append(f"%{keyword}%")

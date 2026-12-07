@@ -181,11 +181,16 @@ export const enMessages: Record<string, string> = {
   '打开视频子系统': 'Open Video Subsystem',
   '进入视频子系统': 'Enter Video Subsystem',
   '视频系统 · 子系统模式': 'Video System · Subsystem Mode',
+  '打开': 'Open',
   '视频管理系统 · Vben 风格偏好设置': 'Video Manager · Vben-style Preferences',
   '暂无可访问的管理模块': 'No accessible admin modules',
   '暂无可用模块': 'No modules available',
   '当前账号尚未被授予管理平台的菜单权限。你可以继续使用视频子系统，或联系管理员开通访问权限。':
     'Your account has no menu permissions on the admin console. You can keep using the video subsystem or ask an administrator for access.',
+  '当前账号尚未被授予管理平台的菜单权限。你可以进入已授权的子系统，或联系管理员开通访问权限。':
+    'Your account has no menu permissions on the admin console. You can enter an authorized subsystem or ask an administrator for access.',
+  '当前账号尚未被授予管理平台的菜单权限，也没有可进入的子系统。请联系管理员开通访问权限。':
+    'Your account has no menu permissions on the admin console and no subsystem is available. Please contact an administrator for access.',
   '没有权限访问该页面': 'You do not have access to this page',
   '页面不存在': 'Page not found',
   '页面不可用': 'Page unavailable',

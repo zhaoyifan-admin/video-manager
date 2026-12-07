@@ -125,7 +125,7 @@ const statusTag = (status: string): 'success' | 'warning' | 'info' | 'danger' =>
   return 'info'
 }
 
-const onLoad = async (paged: {
+const fetchRows = async (paged: {
   currentPage: number;
   pageSize: number
 }, params: Record<string, unknown>, done?: () => void): Promise<void> => {
@@ -146,7 +146,7 @@ const onLoad = async (paged: {
   }
 }
 
-const {onSearchChange, onSearchReset} = useCrudSearch(onLoad, page, search)
+const {onLoad, onSearchChange, onSearchReset} = useCrudSearch(fetchRows, page, search)
 const reload = (): Promise<void> => onLoad(page, search)
 
 const onDelete = async (row: NoticeItem, index: number, done: () => void): Promise<void> => {

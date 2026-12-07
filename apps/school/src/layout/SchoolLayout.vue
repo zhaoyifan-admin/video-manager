@@ -29,7 +29,7 @@
           v-if="showBreadcrumb"
           :crumbs="breadcrumbs"
           :show-icon="theme.breadcrumbIcon"
-          :fallback="String(route.meta.title || t('校务管理'))"
+          :fallback="String(route.meta.title || t('智慧校园'))"
         />
         <HeaderTools @open-settings="settingsVisible = true" />
       </el-header>
@@ -47,7 +47,7 @@
           </transition>
         </router-view>
       </el-main>
-      <el-footer v-if="theme.showFooter" class="console-footer">{{ t('校务管理系统') }} · SCHOOL OPERATIONS</el-footer>
+      <el-footer v-if="theme.showFooter" class="console-footer">{{ t('智慧校园系统') }} · PROPERTY OPERATIONS</el-footer>
     </el-container>
 
     <div v-if="theme.watermark" class="console-watermark">{{ watermarkText }}</div>
@@ -93,9 +93,16 @@ const watermarkText = computed(() => {
   return `${name} · ${new Date().toLocaleDateString('zh-CN')}`
 })
 
-// 校务根节点只用于分组：单 DIR 时提升其子节点，保持扁平侧栏。
+// hidden 节点由后端下发，仅生成路由（细粒度资源页），不进入侧栏。
+const stripHidden = (nodes: MenuNode[]): MenuNode[] =>
+  nodes.filter((node) => !node.hidden).map((node) => ({
+    ...node,
+    children: node.children ? stripHidden(node.children) : undefined,
+  }))
+
+// 校园根节点只用于分组：单 DIR 时提升其子节点，保持扁平侧栏。
 const menuItems = computed<MenuNode[]>(() => {
-  const roots = auth.menus || []
+  const roots = stripHidden(auth.menus || [])
   const items = roots.length === 1 && roots[0].type === 'DIR' ? (roots[0].children || []) : roots
   return withHomeFirst(items, auth.homeCode || HOME_MENU_CODES.school)
 })
@@ -184,8 +191,8 @@ watch(() => route.path, () => { void notices.refresh() })
 watch(
   () => [route.meta.title, theme.dynamicTitle] as const,
   () => {
-    const title = String(route.meta.title || t('校务管理'))
-    document.title = theme.dynamicTitle ? `${title} - 校务管理系统` : t('校务管理系统')
+    const title = String(route.meta.title || t('智慧校园'))
+    document.title = theme.dynamicTitle ? `${title} - 智慧校园系统` : t('智慧校园系统')
   },
   { immediate: true },
 )

@@ -141,7 +141,7 @@ const option = reactive<Record<string, unknown>>({
   ],
 })
 
-const onLoad = async (
+const fetchRows = async (
   paged: { currentPage: number; pageSize: number },
   params: Record<string, unknown>,
   done?: () => void,
@@ -163,7 +163,7 @@ const onLoad = async (
   }
 }
 
-const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(fetchRows, page, search)
 
 const onSave = async (
   form: Record<string, unknown>,

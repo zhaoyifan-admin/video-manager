@@ -2,7 +2,7 @@ import { watch, type Directive, type DirectiveBinding, type WatchStopHandle } fr
 import { useAuthStore } from '../stores/auth'
 import { hasPermission } from '../utils/permission'
 
-// v-permission="'school:billing:create'"：无权限时移除按钮，避免后端 403 后才提示。
+// v-permission="'school:edu:course:create'"：无权限时移除按钮，避免后端 403 后才提示。
 const apply = (el: HTMLElement, binding: DirectiveBinding<string | string[]>): void => {
   if (hasPermission(binding.value)) {
     delete el.dataset.permissionDenied

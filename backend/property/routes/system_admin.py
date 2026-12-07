@@ -128,7 +128,7 @@ def assign_menus(role_id):
 @require_login
 @require_perm("property:system:user:list")
 def list_users():
-    return ok({"items": admin.list_users(_cid(), request.args.get("keyword", ""))})
+    return ok({"items": admin.list_users(SUB_CODE, _cid(), request.args.get("keyword", ""))})
 
 
 @bp.post("/users")

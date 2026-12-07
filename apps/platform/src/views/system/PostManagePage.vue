@@ -44,7 +44,7 @@ const option = reactive<Record<string, unknown>>({
   ],
 })
 
-const onLoad = async (paged: { currentPage: number; pageSize: number }, params: Record<string, unknown>, done?: () => void): Promise<void> => {
+const fetchRows = async (paged: { currentPage: number; pageSize: number }, params: Record<string, unknown>, done?: () => void): Promise<void> => {
   if (paged) { page.currentPage = paged.currentPage; page.pageSize = paged.pageSize }
   try {
     const result = await listPosts({
@@ -56,7 +56,7 @@ const onLoad = async (paged: { currentPage: number; pageSize: number }, params: 
   } finally { done?.() }
 }
 
-const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(fetchRows, page, search)
 const onSave = async (form: Record<string, unknown>, done: () => void, loading?: () => void): Promise<void> => {
   try {
     await createPost(form)

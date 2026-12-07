@@ -22,12 +22,12 @@ export default defineConfig({
     port: 9002,
     proxy: {
       '/property': {
-        target: 'http://127.0.0.1:5000',
+        target: 'http://127.0.0.1:5001',
         changeOrigin: true,
       },
       // 登录与滑块验证码走主系统统一认证接口，同源共享会话 Cookie。
       '/api': {
-        target: 'http://127.0.0.1:5000',
+        target: 'http://127.0.0.1:5001',
         changeOrigin: true,
       },
     },

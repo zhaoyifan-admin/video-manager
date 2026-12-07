@@ -5,6 +5,7 @@
       :permission="permission"
       :option="option"
       :data="data"
+      v-model:search="search"
       :before-open="onBeforeOpen"
       :before-close="onBeforeClose"
       @on-load="onLoad"
@@ -106,6 +107,7 @@ type DictLabel = { label: string; value: string }
 
 const locale = useLocaleStore()
 const data = ref<DeptItem[]>([])
+const search = reactive<Record<string, unknown>>({})
 const crudRef = ref<{ tableForm?: Record<string, unknown>; rowAdd?: () => void }>()
 const pathMap = new Map<number, string>()
 const deptTree = ref<DeptItem[]>([])
@@ -216,7 +218,7 @@ const filterDepts = (nodes: DeptItem[], kw: string): DeptItem[] =>
     return result
   }, [])
 
-const onLoad = async (_paged: unknown, params: Record<string, unknown>, done?: () => void): Promise<void> => {
+const fetchRows = async (_paged: unknown, params: Record<string, unknown>, done?: () => void): Promise<void> => {
   try {
     const items = (await listDepartments()).items
     deptTree.value = items
@@ -233,7 +235,7 @@ const onLoad = async (_paged: unknown, params: Record<string, unknown>, done?: (
     data.value = kw ? filterDepts(items, kw) : items
   } finally { done?.() }
 }
-const { onSearchChange, onSearchReset } = useCrudSearch(onLoad)
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(fetchRows, undefined, search)
 
 const loadUsers = async (): Promise<void> => {
   try {

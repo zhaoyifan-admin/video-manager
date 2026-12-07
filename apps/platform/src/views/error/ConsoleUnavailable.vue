@@ -6,10 +6,17 @@
         <span class="text-2xl" style="color: var(--nf-red)">!</span>
       </div>
       <h2 class="text-lg font-medium" style="color: var(--nf-text-primary)">{{ t("暂无可访问的管理模块") }}</h2>
-      <p class="mt-3 text-sm leading-relaxed" style="color: var(--nf-text-muted)">{{ t("当前账号尚未被授予管理平台的菜单权限。你可以继续使用视频子系统，或联系管理员开通访问权限。") }}</p>
-      <div class="mt-8 flex justify-center gap-3">
+      <p class="mt-3 text-sm leading-relaxed" style="color: var(--nf-text-muted)">{{ description }}</p>
+      <div class="mt-8 flex flex-wrap justify-center gap-3">
         <el-button @click="handleLogout">{{ t("重新登录") }}</el-button>
-        <el-button type="primary" @click="openVideo">{{ t("打开视频子系统") }}</el-button>
+        <el-button
+          v-for="sys in availableSystems"
+          :key="sys.code"
+          type="primary"
+          @click="openSubsystem(sys)"
+        >
+          {{ `${t('打开')}${t(sys.shortName || sys.name)}` }}
+        </el-button>
       </div>
     </div>
   </div>
@@ -17,17 +24,34 @@
 
 <script setup lang="ts">
 import { t } from '@/locales'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { logout } from '../../api'
+import { listActiveSubsystems, logout, type SubsystemItem } from '../../api'
 import { useAuthStore } from '../../stores/auth'
 import { resetDynamicRoutes } from '../../router/dynamic'
+import { openSubsystemInNewTab } from '@/utils/subsystem'
 
 const router = useRouter()
 const auth = useAuthStore()
+const systems = ref<SubsystemItem[]>([])
 
-const openVideo = () => {
-  // 子系统为独立挂载的 SPA，必须整页跳转。
-  window.location.assign('/video/')
+// 与系统切换器共用同一权限接口：只展示当前账号实际有菜单权限且已启用的子系统。
+const availableSystems = computed(() => systems.value.filter((s) => s.enabled && !!s.path))
+const description = computed(() => availableSystems.value.length
+  ? t('当前账号尚未被授予管理平台的菜单权限。你可以进入已授权的子系统，或联系管理员开通访问权限。')
+  : t('当前账号尚未被授予管理平台的菜单权限，也没有可进入的子系统。请联系管理员开通访问权限。'))
+
+onMounted(async () => {
+  try {
+    const result = await listActiveSubsystems()
+    systems.value = result.items
+  } catch {
+    systems.value = []
+  }
+})
+
+const openSubsystem = (sys: SubsystemItem): void => {
+  openSubsystemInNewTab(sys.path)
 }
 
 const handleLogout = async () => {

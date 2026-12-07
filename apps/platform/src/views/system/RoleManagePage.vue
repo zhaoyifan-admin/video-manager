@@ -116,7 +116,7 @@ import { useAuthStore } from '../../stores/auth'
 import { invalidateConsoleRoutes, syncConsoleRoutes } from '../../router/dynamic'
 import {
   assignRoleDepts, assignRoleMenus, createRole, deleteRole, getRoleDepts, getRoleMenus,
-  listCustomers, listDepartments, listMenus, listRoles, updateRole,
+  listCustomers, listDepartments, listMenus, listRoles, listSubsystems, updateRole,
   type DeptItem, type MenuItem, type SystemRole,
 } from '../../api'
 
@@ -183,6 +183,7 @@ const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, index: true,searchSpan: 6,
   column: [
     { label: t("归属客户"), prop: 'customerId', type: 'select', dicData: [], props: { label: 'name', value: 'id' }, search: true, span: 12, minWidth: 120, editDisabled: true, rules: [{ required: true, message: t('请选择归属客户'), trigger: 'change' }] },
+    { label: t("归属系统"), prop: 'subCode', type: 'select', dicData: [], props: { label: 'name', value: 'code' }, span: 12, minWidth: 120, editDisabled: true, rules: [{ required: true, message: t('请选择归属系统'), trigger: 'change' }] },
     { label: t("角色编码"), prop: 'roleCode', search: true, editDisabled: true, width: 130 },
     { label: t("角色名称"), prop: 'roleName', search: true, span: 12 },
     {
@@ -220,7 +221,28 @@ const loadCustomers = async (): Promise<void> => {
 }
 void loadCustomers()
 
-const onLoad = async (paged: { currentPage: number; pageSize: number }, params: Record<string, unknown>, done?: () => void): Promise<void> => {
+/**
+ * 归属系统选项：主系统 + 各已启用子系统。
+ * 客户自建角色挂到子系统（如「天津大学管理员」归属智慧校园平台）后，
+ * 由该子系统的超级管理员在子系统内维护，主系统列表不再展示。
+ */
+const loadSubsystemOptions = async (): Promise<void> => {
+  const items = [{ code: 'main', name: t('主系统') }]
+  try {
+    const result = await listSubsystems({ pageNum: 1, pageSize: 50 })
+    result.items
+      .filter((item) => item.enabled)
+      .forEach((item) => items.push({ code: item.code, name: item.name }))
+  } catch {
+    // 无 system:subsystem:list 权限时仅保留主系统，归属校验由后端兜底。
+  }
+  const column = (option.column as Array<Record<string, unknown>>)
+    .find((item) => item.prop === 'subCode')
+  if (column) column.dicData = items
+}
+void loadSubsystemOptions()
+
+const fetchRows = async (paged: { currentPage: number; pageSize: number }, params: Record<string, unknown>, done?: () => void): Promise<void> => {
   if (paged) { page.currentPage = paged.currentPage; page.pageSize = paged.pageSize }
   try {
     const result = await listRoles({
@@ -233,7 +255,7 @@ const onLoad = async (paged: { currentPage: number; pageSize: number }, params: 
   } finally { done?.() }
 }
 
-const { onSearchChange, onSearchReset } = useCrudSearch(onLoad, page, search)
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(fetchRows, page, search)
 
 const onSave = async (form: Record<string, unknown>, done: () => void, loading?: () => void): Promise<void> => {
   try {
@@ -336,8 +358,10 @@ const syncTreeChecks = async (): Promise<void> => {
 const openAuth = async (row: SystemRole): Promise<void> => {
   authTarget.value = row
   authTab.value = 'menus'
+  // 菜单树按角色归属系统切片：子系统角色只能授权本系统菜单。
+  const subCode = row.subCode || 'main'
   const [menus, depts, grantedMenus, grantedDepts] = await Promise.all([
-    listMenus(), listDepartments(), getRoleMenus(row.id), getRoleDepts(row.id),
+    listMenus(subCode), listDepartments(), getRoleMenus(row.id), getRoleDepts(row.id),
   ])
   menuTree.value = menus.items
   deptOptions.value = flattenDepts(depts.items)

@@ -1,27 +1,35 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type { CurrentUser, MenuNode } from '@video-manager/shared'
-import { fetchCurrentUser, fetchSchoolMenus, type SchoolMenuNode } from '../api'
+import { fetchCurrentUser, fetchSchoolMenus } from '../api'
 import { toSchoolRoutePath } from '../utils/navigation'
 
-// 菜单路径统一转成应用内路径（剥离 /school 前缀），避免 base 叠加成 /school/school/xxx。
-// componentPath 由后端组件注册表下发，动态路由按此解析，不再手写 componentMap。
-const toMenuNode = (node: SchoolMenuNode): MenuNode => ({
+// 校园菜单接口返回的节点字段与 shared MenuNode 对齐，这里补齐缺省字段。
+// path 统一转成应用内路径（剥离 /school 前缀），使菜单高亮、findByPath、面包屑
+// 与 route.path 口径一致；router.push 也不会因 base 叠加而拼出 /school/school/xxx。
+const toMenuNode = (node: {
+  id: number; code: string; parentId: number; type: string; title: string
+  i18n?: Record<string, string>; path: string; icon?: string; permission?: string
+  componentKey?: string; componentPath?: string
+  componentProps?: Record<string, unknown>; hidden?: boolean
+  sort?: number; children?: unknown[]
+}): MenuNode => ({
   id: node.id,
   code: node.code,
-  subCode: node.subCode || 'school',
+  subCode: 'school',
   parentId: node.parentId,
   type: node.type === 'DIR' ? 'DIR' : 'MENU',
   title: node.title,
   i18n: node.i18n,
   path: toSchoolRoutePath(node.path),
-  componentKey: node.code,
+  componentKey: node.componentKey,
   componentPath: node.componentPath,
   componentProps: node.componentProps,
+  hidden: node.hidden,
   icon: node.icon,
   permission: node.permission,
   sort: node.sort,
-  children: (node.children || []).map(toMenuNode),
+  children: (node.children as Array<Parameters<typeof toMenuNode>[0]> || []).map(toMenuNode),
 })
 
 export const useAuthStore = defineStore('school-auth', () => {
@@ -57,6 +65,7 @@ export const useAuthStore = defineStore('school-auth', () => {
     return ensureLoaded(true)
   }
 
+  // 动态路由在校园布局真正需要菜单时调用，同一会话只请求一次；失败不缓存以便重试。
   const ensureMenusLoaded = (): Promise<MenuNode[]> => {
     if (!menusPromise) {
       menusPromise = fetchSchoolMenus()

@@ -169,6 +169,7 @@ export interface UserPayload {
 export interface SystemRole {
   id: number
   customerId: number
+  subCode: string
   roleCode: string
   roleName: string
   dataScope: 'ALL' | 'DEPT' | 'DEPT_TREE' | 'SELF' | 'CUSTOM'
@@ -371,11 +372,11 @@ export const userImportTemplateUrl = (): string => '/api/system/users/template'
 export const listRoles = (params: Record<string, unknown>): Promise<PageResult<SystemRole>> =>
   request<PageResult<SystemRole>>({ url: `/system/roles${query(params)}`, method: 'GET' })
 
-export const createRole = (data: Record<string, unknown>): Promise<{ id: number }> =>
-  request<{ id: number }>({ url: '/system/roles', method: 'POST', data })
+export const createRole = (data: Record<string, unknown>): Promise<{ id: number; subCode: string }> =>
+  request<{ id: number; subCode: string }>({ url: '/system/roles', method: 'POST', data })
 
-export const updateRole = (id: number, data: Record<string, unknown>): Promise<{ id: number }> =>
-  request<{ id: number }>({ url: `/system/roles/${id}`, method: 'PUT', data })
+export const updateRole = (id: number, data: Record<string, unknown>): Promise<{ id: number; subCode: string }> =>
+  request<{ id: number; subCode: string }>({ url: `/system/roles/${id}`, method: 'PUT', data })
 
 export const deleteRole = (id: number): Promise<void> =>
   request<void>({ url: `/system/roles/${id}`, method: 'DELETE' })

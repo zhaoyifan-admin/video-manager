@@ -142,6 +142,12 @@ const load = async (): Promise<void> => {
 
 const refresh = (): void => {
   clearTimeout(retryTimer)
+  clearTimeout(tipTimer)
+  // load() 内的 reset() 会清空 tip/passed/failed，先提前清一次，
+  // 保证 emit('error') 到 load() 之间不会闪现上次的成功态。
+  tip.value = ''
+  passed.value = false
+  failed.value = false
   emit('error')
   void load()
 }

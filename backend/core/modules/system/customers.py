@@ -278,7 +278,9 @@ def customer_users(customer_id):
     rows = db.query(
         "SELECT u.id, u.username, u.role, u.customer_id, p.display_name, p.enabled_flag "
         "FROM users u LEFT JOIN sys_user_profile p ON p.user_id = u.id "
-        "WHERE u.customer_id = %s ORDER BY u.id", (customer_id,),
+        "WHERE u.customer_id = %s AND (COALESCE(NULLIF(u.sub_code, ''), 'main') = 'main' "
+        "OR u.is_subsystem_admin = 1) "
+        "ORDER BY u.id", (customer_id,),
     )
     return ok({"items": [{
         "id": row["id"],
