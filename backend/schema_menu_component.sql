@@ -82,14 +82,15 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'system-component-btn
 
 -- 6) 让已有管理员角色可见新菜单（admin 角色按设计本就下发全量权限，这里仅补授权行保证普通管理员可见）。
 --    superadmin 走 '*' 无需处理；manager 若需可见由中控角色授权页勾选。
+--    有迹可查铁律：授权行落平台运营方维度(customer_id=1)，customer_id=0 旧机制已废弃。
 INSERT IGNORE INTO sys_role_menu (customer_id, role_id, menu_id)
-SELECT 0, r.id, m.id
+SELECT 1, r.id, m.id
   FROM sys_role r
   JOIN sys_menu m ON m.menu_code IN (
     'system-component', 'system-component-btn-create',
     'system-component-btn-update', 'system-component-btn-delete'
   )
- WHERE r.role_code = 'admin' AND r.customer_id = 0;
+ WHERE r.role_code = 'admin' AND r.customer_id = 1;
 
 -- 7) 主系统标识统一：存量库空串菜单/组件幂等迁移为 main。
 UPDATE sys_menu SET sub_code = 'main' WHERE sub_code = '' OR sub_code IS NULL;

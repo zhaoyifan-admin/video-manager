@@ -150,7 +150,7 @@ export const fetchNextCode = (ruleCode: string): Promise<{ code: string }> =>
 // ---------------------------------------------------------------------------
 // 子系统自有管理（账号 / 角色 / 菜单授权）
 // 主系统分配 school-admin 账号后，该账号在校务系统内完成用户与权限管理。
-// 权限码：school:system:user:* / school:system:role:* / school:system:menu:*
+// 权限码：school:system:account:* / school:system:role:* / school:system:menu:*
 // ---------------------------------------------------------------------------
 
 /** 账号项：主系统分配的管理账号只读，本系统自建用户可增删查改。 */

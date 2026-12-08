@@ -203,6 +203,11 @@ MENU_TREE = [
     ("school-sys-job", "school-system", "定时任务", "MENU", "/school/system/jobs", "SchoolJob", "school:sys:job:list", 1807),
     ("school-sys-file", "school-system", "附件管理", "MENU", "/school/system/files", "SchoolFile", "school:sys:file:list", 1808),
     ("school-sys-template", "school-system", "导入模板", "MENU", "/school/system/templates", "SchoolTemplate", "school:sys:template:list", 1809),
+    # 账号与权限管理（专属页面，编码沿用 schema_subsystem_admin.sql；
+    # 注意与 school-sys-user 区分——后者是 sys_user_ext 校园扩展档案）。
+    ("school-system-account", "school-system", "账号管理", "MENU", "/school/system/accounts", "SchoolAccountManage", "school:system:account:list", 1810),
+    ("school-system-role", "school-system", "角色管理", "MENU", "/school/system/roles", "SchoolRoleManage", "school:system:role:list", 1811),
+    ("school-system-menu", "school-system", "菜单授权", "MENU", "/school/system/menu-grant", "SchoolMenuGrant", "school:system:menu:list", 1812),
 ]
 
 #: 组件键 → 前端组件路径
@@ -345,6 +350,9 @@ COMPONENT_PATHS = {
     "SchoolJob": "system/JobPage.vue",
     "SchoolFile": "system/FilePage.vue",
     "SchoolTemplate": "system/TemplatePage.vue",
+    "SchoolAccountManage": "system/AccountManagePage.vue",
+    "SchoolRoleManage": "system/RoleManagePage.vue",
+    "SchoolMenuGrant": "system/MenuGrantPage.vue",
 }
 
 #: 角色：(role_code, role_name, data_scope, sort_no, 权限码列表)

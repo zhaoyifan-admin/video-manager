@@ -78,6 +78,24 @@ def _validate_secret() -> None:
             "SECRET_KEY 仍是占位符或过弱，请生成 64 位随机串后写入 backend/config.py")
 
 
+def _is_subsystem_admin(user_id: int) -> bool:
+    """账号是否为主系统派驻的子系统管理员。
+
+    判定依据 `users.is_subsystem_admin`，该标记由主系统登记，
+    校园侧不可修改（设计说明书 2.5.1 账号可维护性）。
+    """
+    if not user_id:
+        return False
+    from .db import query
+
+    row = query(
+        "SELECT is_subsystem_admin FROM users WHERE id = %s",
+        (int(user_id),),
+        one=True,
+    )
+    return bool(row and int(row.get("is_subsystem_admin") or 0) == 1)
+
+
 def _audit_route(path: str, method: str) -> tuple[str, str]:
     """把写请求映射为 (module_code, action_code)。"""
     parts = [p for p in path[len("/api/"):].split("/") if p] if path.startswith("/api/") else []
@@ -152,6 +170,10 @@ def create_app() -> Flask:
         from core.customer_context import customer_id_of, sub_permissions
         from core.rbac import load_identity
         identity = load_identity(user)
+        # 登录者是否为主系统派驻的子系统管理员。
+        # 前端据此展示治理特权入口与只读态提示；该标记只读，校园侧不可修改。
+        # 本接口未挂 @require_login，租户上下文未装配，故此处直接查库判定。
+        is_subsystem_admin = _is_subsystem_admin(user["id"])
         return ok({
             "id": user["id"],
             "username": user["username"],
@@ -161,6 +183,7 @@ def create_app() -> Flask:
             "permissions": identity.get("permissions") or [],
             "customerId": customer_id_of(user),
             "subPermissions": sub_permissions(user),
+            "isSubsystemAdmin": is_subsystem_admin,
         })
 
     @app.get("/api/auth/menus")

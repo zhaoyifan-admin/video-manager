@@ -492,11 +492,20 @@ def user_roles(sub_code, customer_id, user_id):
 
 
 def assign_user_roles(sub_code, customer_id, user_id, role_ids, assigner):
-    """只重建本子系统角色关联，主系统角色与其他子系统角色保持不变。"""
-    user = db.query("SELECT id FROM users WHERE id = %s AND customer_id = %s",
-                    (user_id, customer_id), one=True)
+    """只重建本子系统角色关联，主系统角色与其他子系统角色保持不变。
+
+    派驻管理账号（is_subsystem_admin=1）在子系统侧只读，
+    其角色由主系统统一分配，子系统侧不得追加或改写——对应设计说明书
+    2.5.3 不可做清单中的「为自己追加超出授权菜单的按钮权限」。
+    """
+    user = db.query(
+        "SELECT id, is_subsystem_admin FROM users WHERE id = %s AND customer_id = %s",
+        (user_id, customer_id), one=True,
+    )
     if not user:
         return None, "账号不存在或无权分配"
+    if int(user.get("is_subsystem_admin") or 0) == 1:
+        return None, "该账号由主系统创建分配，其角色请在主系统调整"
     ids = [int(v) for v in (role_ids or []) if str(v).isdigit()]
     valid = []
     if ids:

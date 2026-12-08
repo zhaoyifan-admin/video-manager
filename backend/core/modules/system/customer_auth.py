@@ -442,12 +442,14 @@ def save_customer_role_scope(customer_id, role_id):
     conn = get_conn()
     try:
         # 确保客户维度登记存在（模板角色首次配置时）。
+        # 有迹可查铁律：不再存在 customer_id=0 的角色，模板/自建判定与 _customer_role
+        # 保持同一口径——归属目标客户为 own，其余（平台运营方模板）为 template。
         conn.execute(
             "INSERT IGNORE INTO sys_customer_role "
             "(customer_id, role_id, role_kind, data_scope, sort_no, enabled_flag) "
-            "SELECT %s, %s, CASE WHEN r.customer_id = 0 THEN 'template' ELSE 'own' END, "
+            "SELECT %s, %s, CASE WHEN r.customer_id = %s THEN 'own' ELSE 'template' END, "
             "r.data_scope, r.sort_no, r.status FROM sys_role r WHERE r.id = %s",
-            (customer_id, role_id, role_id),
+            (customer_id, role_id, customer_id, role_id),
         )
         conn.execute(
             "UPDATE sys_customer_role SET data_scope = %s WHERE customer_id = %s AND role_id = %s",

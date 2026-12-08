@@ -22,6 +22,12 @@ export interface CurrentUser {
   /** 校务子系统：学校类型与用户所属组织 */
   schoolType?: string
   orgIds?: number[]
+  /**
+   * 智慧校园：当前登录者是否为主系统派驻的子系统管理员。
+   * 该标记为只读，校园侧不可修改；命中后在服务端被授予治理元数据写能力，
+   * 且账号本身在校园侧只读（见设计说明书 2.5）。
+   */
+  isSubsystemAdmin?: boolean
 }
 
 /** 后端词条：语言代码 → 译文；中文源文案仍在 title 字段 */

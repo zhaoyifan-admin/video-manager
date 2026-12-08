@@ -72,6 +72,16 @@ def build_tenant_context(user) -> TenantContext:
     ctx.customer_id = int(customer_id_of(user) or 0)
     ctx.user_id = int(user.get("id") or 0)
 
+    # 主系统派驻的子系统管理员：users.is_subsystem_admin = 1。
+    # 该标记来自主系统登记，校园侧无权修改；命中后数据范围过滤器在服务端旁路，
+    # 等价 ALL + 治理元数据写能力（设计说明书 2.5.2）。
+    admin_row = query(
+        "SELECT is_subsystem_admin FROM users WHERE id = %s",
+        (ctx.user_id,),
+        one=True,
+    )
+    ctx.is_subsystem_admin = bool(admin_row and int(admin_row.get("is_subsystem_admin") or 0) == 1)
+
     identity = load_identity(user)
     # load_identity 返回的是角色编码列表，data_scope 需回查 sys_role。
     role_codes = [str(code) for code in (identity.get("roles") or [])]
@@ -91,6 +101,11 @@ def build_tenant_context(user) -> TenantContext:
     order = [SCOPE_ALL, SCOPE_CAMPUS, SCOPE_ORG_CHILD, SCOPE_ORG, SCOPE_CLASS,
              SCOPE_TEACH_CLASS, SCOPE_SELF, SCOPE_CUSTOM]
     ctx.data_scope = min(scope_codes, key=lambda s: order.index(s)) if scope_codes else SCOPE_ALL
+
+    # 派驻管理员不走 sys_role.data_scope 枚举：直接置为 ALL，
+    # 后续 TEACH_CLASS / CUSTOM / CAMPUS 的范围推导分支随之全部跳过。
+    if ctx.is_subsystem_admin:
+        ctx.data_scope = SCOPE_ALL
 
     # 校园扩展档案：主组织 / 主班级 / 校区
     ext = query(

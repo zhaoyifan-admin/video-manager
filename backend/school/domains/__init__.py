@@ -45,7 +45,7 @@ def register_blueprints(app) -> None:
         if not prefix:
             continue
         segment = _segment(table.name)
-        register_resource(crud_bp, Resource(table), f"{prefix}/{segment}")
+        register_resource(crud_bp, Resource(table, prefix=prefix), f"{prefix}/{segment}")
     app.register_blueprint(crud_bp, url_prefix="/api")
 
     # 各域的业务专用接口

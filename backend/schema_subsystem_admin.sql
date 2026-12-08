@@ -141,8 +141,9 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-user-a
 
 -- 6) admin 角色补授权：平台方 admin（customer_id=1）已享受全量码，这里给按角色授权的
 --    客户方 admin 也补上，保证子系统管理员进入三个页面后按钮可用。
+--    有迹可查铁律：授权行落平台运营方维度(customer_id=1)，customer_id=0 旧机制已废弃。
 INSERT IGNORE INTO sys_role_menu (customer_id, role_id, menu_id)
-SELECT 0, r.id, m.id
+SELECT 1, r.id, m.id
   FROM sys_role r
   JOIN sys_menu m ON m.sub_code IN ('property', 'school')
                  AND (m.menu_code IN ('property-system', 'property-system-menu', 'property-system-role',
@@ -150,7 +151,7 @@ SELECT 0, r.id, m.id
                                       'school-system-role', 'school-system-user')
                       OR m.permission_code LIKE 'property:system:%'
                       OR m.permission_code LIKE 'school:system:%')
- WHERE r.role_code = 'admin' AND r.customer_id = 0;
+ WHERE r.role_code = 'admin' AND r.customer_id = 1;
 
 -- 7) 触发权限缓存刷新。
 UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1

@@ -73,14 +73,19 @@ def _login_ip():
 
 
 def _audit_customer_id(user=None, user_id=0):
-    """审计客户归属：显式 g.audit_* 优先，其次按用户查归属，未登录为 0。"""
+    """审计客户归属：显式 g.audit_* 优先，其次按用户查归属。
+
+    有迹可查铁律：主体未知（未登录 / 账号不存在）时返回 None，落库为 NULL——
+    0 不是合法客户 ID，禁止以 0 充当归属占位。
+    """
     if has_app_context() and getattr(g, "audit_customer_id", None) is not None:
-        return int(g.audit_customer_id or 0)
+        value = int(g.audit_customer_id or 0)
+        return value or None
     uid = int((user or {}).get("id") or user_id or 0)
     if uid:
         row = db.query("SELECT customer_id FROM users WHERE id = %s", (uid,), one=True)
-        return int((row or {}).get("customer_id") or 0)
-    return 0
+        return int((row or {}).get("customer_id") or 0) or None
+    return None
 
 
 def _audit_sub_code():
@@ -99,10 +104,12 @@ def _audit_sub_code():
 
 def record_login(user_id=0, account="", success=True, fail_reason="",
                  customer_id=None, sub_code=None):
-    """登录审计：成功与失败都记，失败且账号不存在时 user_id=0、customer_id=0。
+    """登录审计：成功与失败都记。
 
     customer_id / sub_code 可由调用方显式传入（登录请求体可能带 subsystem），
-    未传时按用户归属与请求入口自动补齐。审计总开关关闭时直接返回。
+    未传时按用户归属与请求入口自动补齐；账号不存在的失败登录归属为 NULL
+    （有迹可查铁律：不用 0 冒充客户归属，主体靠 account_snapshot + IP 追溯）。
+    审计总开关关闭时直接返回。
     """
     if not _audit_enabled():
         return
@@ -141,9 +148,10 @@ def record_operate(module, action, success=True, target=None):
         }
         path = request.path if has_app_context() else ""
         method = request.method if has_app_context() else ""
-        # 审计上下文由业务接口写入 g.audit_*；缺省值保持旧行为，不破坏其他调用方。
+        # 审计上下文由业务接口写入 g.audit_*；主体未知时归属为 NULL（有迹可查铁律：禁止 0 占位）。
+        raw_customer = g.get("audit_customer_id") if has_app_context() else None
         context = {
-            "customer_id": int(g.get("audit_customer_id") or 0) if has_app_context() else 0,
+            "customer_id": int(raw_customer) if raw_customer else None,
             "sub_code": str(g.get("audit_sub_code") or "")[:64] if has_app_context() else "",
             "permission_code": (
                 str(g.get("audit_permission_code") or "")[:100] if has_app_context() else ""

@@ -100,8 +100,15 @@ export const useAuthStore = defineStore('school-auth', () => {
     menusPromise = null
   }
 
+  /**
+   * 当前登录者是否为主系统派驻的子系统管理员（校园最高权限）。
+   * 该标记由后端 `/auth/me` 下发，只读；命中后拥有治理元数据写能力，
+   * 但账号本身在校园侧不可增删改。
+   */
+  const isSubsystemAdmin = computed(() => Boolean(user.value?.isSubsystemAdmin))
+
   return {
-    user, loaded, menus, homeCode, permissions, isAuthenticated,
+    user, loaded, menus, homeCode, permissions, isAuthenticated, isSubsystemAdmin,
     ensureLoaded, refreshMe, ensureMenusLoaded, invalidateMenus, resetAuth,
   }
 })

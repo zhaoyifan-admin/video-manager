@@ -149,7 +149,7 @@ def assign_menus(role_id: int):
 
 @bp.get("/users")
 @require_login
-@require_perm("school:system:user:list")
+@require_perm("school:system:account:list")
 def list_users():
     """账号列表：主系统分配的管理账号（只读）+ 本系统自建用户。"""
     return ok({"items": admin.list_users(SUB_CODE, _cid(), request.args.get("keyword", ""))})
@@ -157,7 +157,7 @@ def list_users():
 
 @bp.post("/users")
 @require_login
-@require_perm("school:system:user:create")
+@require_perm("school:system:account:create")
 def create_user():
     user_id, err = admin.create_user(SUB_CODE, _cid(), _body())
     if err:
@@ -167,7 +167,7 @@ def create_user():
 
 @bp.put("/users/<int:user_id>")
 @require_login
-@require_perm("school:system:user:update")
+@require_perm("school:system:account:update")
 def update_user(user_id: int):
     _, err = admin.update_user(SUB_CODE, _cid(), user_id, _body())
     if err:
@@ -177,7 +177,7 @@ def update_user(user_id: int):
 
 @bp.delete("/users/<int:user_id>")
 @require_login
-@require_perm("school:system:user:delete")
+@require_perm("school:system:account:delete")
 def delete_user(user_id: int):
     _, err = admin.delete_user(SUB_CODE, _cid(), user_id)
     if err:
@@ -187,7 +187,7 @@ def delete_user(user_id: int):
 
 @bp.post("/users/<int:user_id>/reset-password")
 @require_login
-@require_perm("school:system:user:reset-pwd")
+@require_perm("school:system:account:reset-pwd")
 def reset_user_password(user_id: int):
     _, err = admin.reset_password(SUB_CODE, _cid(), user_id, _body().get("password"))
     if err:
@@ -197,7 +197,7 @@ def reset_user_password(user_id: int):
 
 @bp.get("/users/<int:user_id>/roles")
 @require_login
-@require_perm("school:system:user:list")
+@require_perm("school:system:account:list")
 def user_roles(user_id: int):
     items, err = admin.user_roles(SUB_CODE, _cid(), user_id)
     if err:
@@ -207,7 +207,7 @@ def user_roles(user_id: int):
 
 @bp.put("/users/<int:user_id>/roles")
 @require_login
-@require_perm("school:system:user:assign")
+@require_perm("school:system:account:assign")
 def assign_user_roles(user_id: int):
     _, err = admin.assign_user_roles(SUB_CODE, _cid(), user_id, _body().get("roleIds"), g.user)
     if err:

@@ -1,0 +1,96 @@
+# 装机与数据库迁移规范（backend SQL 唯一索引）
+
+> 适用范围：`backend/` 下全部建表 / 迁移 / 回滚脚本。
+> 铁律配套见 `CUSTOMER_API_CONTRACT.md`（有迹可查）与 `MENU_COMPONENT_CONTRACT.md`（组件注册表）。
+> 校验工具：`backend/scripts/scan_customer_zero.py`（只读全库扫描）。
+
+## 一、脚本分类（三类，互不混用）
+
+| 类别 | 特征 | 目录约定 | 何时执行 |
+|---|---|---|---|
+| **A 装机基线** | 幂等、可重复执行，新装库必跑 | `schema_*.sql`（前滚）/ `rollback_*.sql`（回滚）一一对应 | 新装库按 §三 顺序全跑；存量库只补跑缺失项 |
+| **A+B 双向** | 结构列已在基线 `video/schema.sql` 中，脚本仍携带 seed 数据 | 同 A 目录 | 新装库必跑（seed 部分有效）；存量库必跑（补结构列） |
+| **B 存量升级补丁** | 幂等，新装库上为 no-op，但存量库必需 | 同 A 目录，靠脚本头注释标注「存量库必跑」 | 存量库升级时按 §四 顺序补跑 |
+| **C 废弃 / 备份** | 历史脚本或一次性数据快照 | 已从 `backend/` 删除（2026-12-08） | **不得执行** |
+
+已删除清单（2026-12-08 整理）：
+
+- `schema_main_subsystem_code.sql` / `rollback_main_subsystem_code.sql`——脚本自身已标注「历史脚本，已废弃」，主系统标识统一以 `schema_main_code.sql`（`main`）为准。
+- `_backup/` 目录（9 个一次性数据快照 SQL + 校务旧表转储）——仅供 2026-12-07 当时回溯，无任何代码引用，不可重复使用。
+
+> 新增脚本规范：文件名 `schema_<主题>.sql` + 配套 `rollback_<主题>.sql`；脚本头必须写清「作用 / 幂等性 / 依赖 / 回滚 / 校验」；一律用 `information_schema` 判列 + `PREPARE/EXECUTE` 保证幂等；禁止手改 `backend/schema_school.sql`（由 `backend/school/gen_schema.py` 生成）。
+
+## 二、执行约定
+
+1. **执行前**：确认目标库名（脚本内 `USE video_manager;`）、全库备份（`mysqldump`）、记录 `sys_config.permission_version` 当前值。
+2. **执行**：所有 A/B 类脚本均幂等，重复执行安全；一次只跑一个脚本并立即验结果，避免半途失败难以定位。
+3. **占位符**：`%` 在 PyMySQL 中是占位符，脚本内 LIKE 通配符须写成 `%%`（见 `schema_school_system_admin.sql` §6）。
+4. **执行后**：跑 `python3 backend/scripts/scan_customer_zero.py`（应为「全库合规，无 customer_id=0」）；权限相关改动需递增 `permission_version`（脚本内已内置），前端需 `auth.refreshMe()`。
+5. **回滚**：按 `rollback_<主题>.sql` 逆向执行；涉及角色唯一键 / 授权维度的回滚会删除客户自有角色与授权，执行前必须确认可接受。
+
+## 三、新装库执行顺序（A 类，全部必跑）
+
+| # | 脚本 | 作用 | 回滚 |
+|---|---|---|---|
+| 1 | `video/schema.sql` | 基础表与种子：`users`/`sys_role`/`sys_menu`/`sys_config`/`sys_dict` 等 | 无（基线） |
+| 2 | `schema_customer.sql` | 多客户基座：`sys_customer`、`sys_customer_subsystem`；`users/sys_role/sys_dept.customer_id`；三张审计日志表补 `customer_id`/`sub_code`/`permission_code` | `rollback_customer.sql` |
+| 3 | `schema_customer_role.sql` | 角色模型：`sys_customer_role`；`sys_role_menu/sys_role_dept` 增加客户维度 | `rollback_customer_role.sql` |
+| 4 | `schema_menu_component.sql` | 组件标识注册表 `sys_menu_component` + 菜单与授权 seed | `rollback_menu_component.sql` |
+| 5 | `schema_component_path.sql` | `sys_menu_component.component_path`（标识 → 前端 views 路径）+ 21 条路径登记 | `rollback_component_path.sql` |
+| 6 | `schema_component_path_type.sql` | `sys_menu_component.path_type`（DIR 目录 / MENU 页面） | `rollback_component_path_type.sql` |
+| 7 | `schema_menu_home.sql` | `sys_menu.is_home`（每系统唯一主页） | `rollback_menu_home.sql` |
+| 8 | `schema_notice_scope.sql` | `sys_notice.customer_id`/`sub_code`（通知按客户与系统隔离） | `rollback_notice_scope.sql` |
+| 9 | `schema_audit_switch.sql` | `sys_config.audit_enabled`（审计总开关，默认 0 关闭） | `rollback_audit_switch.sql` |
+| 10 | `schema_log_clear.sql` | 日志清空权限按钮（`log:*:clear`） | `rollback_log_clear.sql` |
+| 11 | `schema_customer_zero_traceable.sql` | **有迹可查铁律**：三张日志表 `customer_id` 改 NULLable、存量 0 → NULL；`users/sys_dept/sys_role` 安全网归客户 1 | `rollback_customer_zero_traceable.sql` |
+| 12 | `schema_main_code.sql` | 主系统标识与 URL 前缀统一 `main` | `rollback_main_code.sql` |
+| 13 | `schema_remove_console_subsystem.sql` | 删除 `sys_subsystem` 中 console 占位行 | `rollback_remove_console_subsystem.sql` |
+| 14 | `schema_property_menu.sql` | 物业侧栏接 `sys_menu`（菜单类型/按钮回挂/英文词条） | `rollback_property_menu.sql` |
+| 15 | `schema_property_menu_dir.sql` | 物业「空间档案」「收费管理」→ DIR，按钮迁至子 MENU | `rollback_property_menu_dir.sql` |
+| 16 | `schema_property_menu_children.sql` | 物业 6 个子资源页 `route_hidden=0`（侧栏可见） | `rollback_property_menu_children.sql` |
+| 17 | `schema_property_route.sql` | `sys_menu.component_props`/`route_hidden`；物业路由后端化 | `rollback_property_route.sql` |
+| 18 | `schema_subsystem_admin.sql` | `sys_role.sub_code`；子系统「菜单/角色/用户」管理菜单与权限码 | `rollback_subsystem_admin.sql` |
+| 19 | `schema_subsystem_admin_v2.sql` | `users.sub_code`/`is_subsystem_admin`；`property-admin`/`school-admin` 模板角色（归属客户 1） | `rollback_subsystem_admin_v2.sql` |
+| 20 | `schema_school_system_admin.sql` | 校务账号/角色/菜单授权页 + `school-admin` 模板角色 | `rollback_school_system_admin.sql` |
+| 21 | `schema_school.sql` | 校务 188 张业务表（**生成物，勿手改**；重新生成：`cd backend && python3 -m school.gen_schema`） | `rollback_school.sql` |
+| 22 | 校务种子 | `python3 backend/school/seed.py`（菜单/角色/字典/i18n 种子；`seed_demo.py` 仅演示数据） | 无 |
+
+**A+B 双向脚本（3 个）**：以下脚本的结构列已包含在基线 `video/schema.sql` 中，新装库执行时加列部分为 no-op，但仍携带基线没有的 seed 数据，**新装库与存量库都必须跑**：
+
+| # | 脚本 | 新装库上的 no-op 部分 | 仍必需的部分 |
+|---|---|---|---|
+| 5 | `schema_component_path.sql` | `sys_menu_component.component_path` 加列（基线建表即含） | 21 条组件路径登记 + 3 条客户标识 INSERT |
+| 7 | `schema_menu_home.sql` | `sys_menu.is_home` 加列（基线建表即含） | 4 条主页标记 UPDATE |
+| 17 | `schema_property_route.sql` | `component_props`/`route_hidden` 加列（基线建表即含） | 6 个子资源页 INSERT + 路由 seed + admin 补授权 |
+
+**顺序注意事项**：
+
+1. `schema_component_path.sql` 已统一使用主系统标识 `main`，**不再依赖** `schema_main_code.sql` 的先后顺序（第 5 步排在第 12 步之前亦可正常登记）。
+2. `schema_subsystem_admin_v2.sql`（第 19 步）依赖 `schema_subsystem_admin.sql`（第 18 步）建立的 `property-system-user` / `school-system-user` 父菜单，顺序不可颠倒。
+3. `schema_subsystem_admin_v2.sql` 内部 §5（客户启用模板角色）必须先于 §4.1（客户维度授权），否则首轮执行时客户登记尚未建立、客户维度授权不会落库。
+
+前端装机：`pnpm install && pnpm build`（turbo 依次构建 platform/video/property/school），静态产物分别落到各 app 的 `dist/`；后端 `python3 backend/app.py`（5000 端口）。新增子系统必须在 `apps/platform/vite.config.ts` 的 `subsystemProxy` 同时加 server/preview 代理。
+
+## 四、存量库升级顺序（B 类，按需补跑）
+
+存量库 = 已经跑过早期版本 schema 的环境。升级时**先跑 `scan_customer_zero.py` 摸底**，再按下表补跑缺失项（全部幂等，可重复执行）：
+
+| 场景 | 需补跑 |
+|---|---|
+| 主系统标识仍是 console/mainsystem/空串 | `schema_main_code.sql` → `schema_remove_console_subsystem.sql` → `schema_component_path.sql`（标识归一后补登记组件路径） |
+| 无客户维度（`sys_customer` / `customer_id` 缺失） | `schema_customer.sql` → `schema_customer_role.sql` → `schema_customer_zero_traceable.sql` |
+| 菜单无组件路径 / 无主页 / 通知无归属 | `schema_component_path.sql` → `schema_component_path_type.sql` → `schema_menu_home.sql` → `schema_notice_scope.sql` |
+| 组件标识注册表缺失 | `schema_menu_component.sql` |
+| 审计/日志清空功能 | `schema_audit_switch.sql` → `schema_log_clear.sql` |
+| 物业侧栏与路由 | `schema_property_menu.sql` → `schema_property_menu_dir.sql` → `schema_property_menu_children.sql` → `schema_property_route.sql` |
+| 子系统自有管理 / 校务账号权限 | `schema_subsystem_admin.sql` → `schema_subsystem_admin_v2.sql` → `schema_school_system_admin.sql` → `schema_school.sql` → `seed.py` |
+| 模板管理角色缺失或无授权 | `schema_subsystem_admin_v2.sql` → `schema_school_system_admin.sql`（幂等，可重复执行；v2 内部 §5 先于 §4.1，两条均需跑到） |
+
+## 五、每次变更后的统一校验
+
+1. `python3 backend/scripts/scan_customer_zero.py` → 结论行须为「全库合规，无 customer_id=0」。
+2. 权限相关改动：确认 `sys_config.permission_version` 已递增，前端 `auth.refreshMe()` 后菜单即时生效。
+3. 组件路径相关改动：确认 `sys_menu_component.component_path` 指向的 `.vue` 存在（`GET /api/system/components/view-paths` 可列真实路径），否则动态路由落占位页。
+4. 跨客户越权自测：客户 A 账号访问客户 B 数据必须 403；未订阅子系统的直接访问必须 403。
+5. 模板管理角色自测：`SELECT role_code, customer_id FROM sys_role WHERE role_code IN ('property-admin','school-admin')` 应各有一行 `customer_id=1`；对应 `sys_role_menu` 按 `customer_id` 分组应同时存在平台维度（1）与已订阅客户维度两组授权；`sys_customer_role` 中只应登记已订阅该子系统的客户。
+6. 脚本执行中途报错时，先定位报错语句再重跑——幂等脚本重跑安全，但报错点之后的语句需确认已执行（可用上述第 5 项核对）。

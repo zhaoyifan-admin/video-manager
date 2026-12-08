@@ -70,6 +70,9 @@ class TenantContext:
     #: 本人身份类型：STUDENT 学生 / TEACHER 教工 / PARENT 家长 / STAFF 职工
     #: 学生与家长的数据范围同为 SELF，但语义相反，需靠该字段区分。
     person_type: str = ""
+    #: 主系统派驻的子系统管理员标记（users.is_subsystem_admin = 1）。
+    #: 命中该标记的账号在服务端被旁路数据范围过滤器，等价 ALL + 治理元数据写能力。
+    is_subsystem_admin: bool = False
 
     @property
     def is_admin(self) -> bool:
@@ -120,6 +123,12 @@ def scope_clause(columns: Collection[str] | None = None, alias: str = "") -> tup
 
     def has(col: str) -> bool:
         return columns is None or col in columns
+
+    # 主系统派驻的子系统管理员：服务端整体旁路数据范围过滤器。
+    # 旁路必须落在服务端收口处，不能依赖前端不传过滤条件，
+    # 否则直接调用接口即可越权读取全量数据。
+    if ctx.is_subsystem_admin:
+        return "", []
 
     if scope == SCOPE_ALL:
         return "", []

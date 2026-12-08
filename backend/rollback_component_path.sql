@@ -2,7 +2,7 @@
 -- 回滚：backend/rollback_component_path.sql
 
 DELETE FROM sys_menu_component
-WHERE sub_code = 'mainsystem'
+WHERE sub_code = 'main'
   AND component_key IN ('customer-list', 'customer-subscription', 'customer-auth');
 
 SET @has_col = (

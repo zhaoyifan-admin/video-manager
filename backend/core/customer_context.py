@@ -210,9 +210,13 @@ def require_subscribed(sub_code):
 
 
 def resolve_context(user, request):
-    """推导审计三元组写入 g.audit_*；已显式设置的字段不覆盖。"""
+    """推导审计三元组写入 g.audit_*；已显式设置的字段不覆盖。
+
+    有迹可查铁律：主体未知（未登录）时客户归属为 None（落库 NULL），
+    不以 0 充当归属占位——0 不是 sys_customer 中的合法 ID。
+    """
     if not hasattr(g, "audit_customer_id"):
-        g.audit_customer_id = customer_id_of(user) if user else 0
+        g.audit_customer_id = (customer_id_of(user) or None) if user else None
     if not hasattr(g, "audit_sub_code"):
         g.audit_sub_code = sub_code_from_request(request) if user else ""
     if not hasattr(g, "audit_permission_code"):

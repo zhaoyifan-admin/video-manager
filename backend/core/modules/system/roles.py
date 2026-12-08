@@ -157,8 +157,12 @@ def role_options():
     登记启用，每条角色数据都有真实客户归属可查。
     """
     raw = request.args.get("customerId")
-    customer_id = int(raw) if str(raw or "").isdigit() and int(raw) > 0 else 0
-    if not is_platform_admin(g.user) and customer_id not in (0, _own_customer_id()):
+    # 有迹可查铁律：不传 customerId 时缺省取本客户归属（平台方即 customer_id=1），
+    # 不以 0 作占位——0 不是 sys_customer 中的合法 ID。
+    customer_id = (
+        int(raw) if str(raw or "").isdigit() and int(raw) > 0 else _own_customer_id()
+    )
+    if not is_platform_admin(g.user) and customer_id != _own_customer_id():
         return fail("无权查看其他客户角色", 403)
     rows = db.query(
         "SELECT r.role_code, r.role_name, r.customer_id, "

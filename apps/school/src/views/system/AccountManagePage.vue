@@ -2,6 +2,7 @@
 import { ref, reactive, onMounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useAuthStore } from '@/stores/auth'
 import {
   assignSchoolAccountRoles,
   createSchoolAccount,
@@ -17,6 +18,9 @@ import {
 } from '@/api'
 
 const { t } = useI18n()
+const authStore = useAuthStore()
+// 当前登录者是否为主系统派驻的子系统管理员（校园最高权限）
+const isSubsystemAdmin = authStore.isSubsystemAdmin
 
 const accounts = ref<SchoolAccount[]>([])
 const roles = ref<SchoolRole[]>([])
@@ -212,6 +216,20 @@ onMounted(() => {
         {{ t('管理账号由主系统创建分配，此处只读；本系统自建账号可完整增删查改并分配角色。') }}
       </p>
     </div>
+
+    <el-alert
+      v-if="isSubsystemAdmin"
+      type="warning"
+      :closable="false"
+      show-icon
+    >
+      <template #title>
+        {{ t('当前为子系统管理员（主系统派驻）') }}
+      </template>
+      <template #default>
+        {{ t('您的账号拥有平台治理全域的元数据配置权限（编码规则、字典、参数、定时任务、导入模板、组织与校区结构）；账号本身在校园侧只读，角色与状态需在主系统调整。') }}
+      </template>
+    </el-alert>
 
     <el-alert v-if="error" type="error" :closable="false" @close="error = ''">{{ error }}</el-alert>
 

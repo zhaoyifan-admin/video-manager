@@ -247,15 +247,17 @@ td.nowrap{white-space:nowrap}
   <aside class="sidebar">
     <div class="brand">
       <h1><span class="logo">校</span>智慧校园管理系统</h1>
-      <p>设计蓝图 · v1.0 · 20 功能域</p>
+      <p>设计蓝图 · v1.1 · 20 功能域</p>
     </div>
     <nav class="nav">
       <div class="nav-label">总览</div>
       <button class="nav-item active" data-view="overview"><span class="ico">▦</span>架构总览</button>
       <button class="nav-item" data-view="domains"><span class="ico">◧</span>功能域全景<span class="cnt">20</span></button>
-      <button class="nav-item" data-view="roles"><span class="ico">◐</span>角色权限<span class="cnt">22</span></button>
+      <button class="nav-item" data-view="roles"><span class="ico">◐</span>角色权限<span class="cnt">23</span></button>
+      <div class="nav-label">治理</div>
+      <button class="nav-item" data-view="governance"><span class="ico">⚙</span>平台治理<span class="cnt">7</span></button>
       <div class="nav-label">设计</div>
-      <button class="nav-item" data-view="data"><span class="ico">⛁</span>数据模型<span class="cnt">186</span></button>
+      <button class="nav-item" data-view="data"><span class="ico">⛁</span>数据模型<span class="cnt">188</span></button>
       <button class="nav-item" data-view="flows"><span class="ico">⇄</span>关键业务流程<span class="cnt">7</span></button>
       <button class="nav-item" data-view="stage"><span class="ico">◐</span>学段差异策略</button>
       <button class="nav-item" data-view="roadmap"><span class="ico">◷</span>实施路线<span class="cnt">5</span></button>
@@ -274,14 +276,14 @@ td.nowrap{white-space:nowrap}
 
       <div class="stats">
         <div class="stat"><div class="v">20</div><div class="k">业务功能域</div></div>
-        <div class="stat"><div class="v">22</div><div class="k">角色定义</div></div>
-        <div class="stat"><div class="v">186</div><div class="k">核心数据表</div></div>
+        <div class="stat"><div class="v">23</div><div class="k">角色定义</div></div>
+        <div class="stat"><div class="v">188</div><div class="k">核心数据表</div></div>
         <div class="stat"><div class="v">7</div><div class="k">关键跨域流程</div></div>
         <div class="stat"><div class="v">5</div><div class="k">实施期次</div></div>
         <div class="stat"><div class="v">8</div><div class="k">数据权限范围</div></div>
       </div>
 
-      <div class="note"><b>三条核心设计决策：</b>① 空间即主数据 —— 教室、宿舍、实验室、场馆统一收敛到 <span style="font-family:var(--mono)">spc_space</span>，被排课、资产、门禁、报修、住宿多域引用；② 学段差异用「配置 + 策略 + 扩展字段」，不建两套表；③ 轻量流程引擎内建，覆盖 10 类审批，避免引入重型 BPM 的运维成本。</div>
+      <div class="note"><b>五条核心设计决策：</b>① 空间即主数据 —— 教室、宿舍、实验室、场馆统一收敛到 <span style="font-family:var(--mono)">spc_space</span>，被排课、资产、门禁、报修、住宿多域引用；② 学段差异用「配置 + 策略 + 扩展字段」，不建两套表；③ 轻量流程引擎内建，覆盖 10 类审批，避免引入重型 BPM 的运维成本；④ 前端按「工作台 + 单页表单」组织，不做多层弹窗嵌套；⑤ <b>治理主体分层</b> —— 平台授权 / 校园治理 / 数据范围三层解耦，主系统派驻的子系统管理员拥有校园最高权限，但在校园侧只读，杜绝管理员自我提权。</div>
 
       <div class="arch">
         <div class="layer">
@@ -450,6 +452,78 @@ td.nowrap{white-space:nowrap}
         <span style="color:var(--text-3)">横向滚动查看完整矩阵</span>
       </div>
       <div class="tbl-wrap"><table class="mx" id="matrix"></table></div>
+    </section>
+
+    <!-- GOVERNANCE -->
+    <section id="view-governance" class="hidden">
+      <div class="page-head">
+        <h2>平台治理</h2>
+        <p>独立一级模块。治理能力跨域覆盖、而非服务于某一业务域，因此在信息架构上独立成一级菜单，承载元数据与权限中枢。</p>
+      </div>
+
+      <div class="note"><b>三层治理主体解耦：</b>① <b>L1 平台授权层</b> —— 主系统登记子系统管理员，决定「<b>谁能管这个子系统</b>」（准入）；② <b>L2 校园治理层</b> —— 角色-菜单-按钮授权，决定「<b>能管哪些功能</b>」；③ <b>L3 数据范围层</b> —— <code style="font-family:var(--mono)">data_scope</code>，决定「<b>能看见谁的数据</b>」。原则是 <b>L1 只开门、L2 只分配、L3 只过滤</b>；主系统派驻的账号在校园侧<b>只读</b>，杜绝管理员自我提权。</div>
+
+      <div class="sec-title" style="margin-top:0">菜单落地结构（/system/ 前缀 · 7 个治理子项）</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:110px">菜单</th><th style="width:150px">路由</th><th style="width:190px">承载实体</th><th>职责</th></tr></thead>
+          <tbody>
+            <tr><td><b>校区管理</b></td><td class="mono">/system/campuses</td><td class="mono">sys_campus</td><td>校区建档、跨校区数据可见范围配置</td></tr>
+            <tr><td><b>组织架构</b></td><td class="mono">/system/orgs</td><td class="mono">sys_org / sys_org_member</td><td>院系 / 部门 / 年级 / 班级 / 教研组 / 社团树形维护、调整与历史归档</td></tr>
+            <tr><td><b>用户管理</b></td><td class="mono">/system/users</td><td class="mono">sys_user_ext / sys_user_profile</td><td>教师 / 学生 / 家长 / 后勤扩展档案（学生源自 D03，教职工源自 D06）</td></tr>
+            <tr><td><b>数据权限</b></td><td class="mono">/system/dataScopes</td><td class="mono">sys_data_scope</td><td>八种数据范围定义与自定义组织集合配置</td></tr>
+            <tr><td><b>账号管理</b></td><td class="mono">/system/accounts</td><td class="mono">users</td><td>校园自建账号增删改、密码重置、分配角色</td></tr>
+            <tr><td><b>角色管理</b></td><td class="mono">/system/roles</td><td class="mono">sys_role / sys_role_menu</td><td>RBAC 角色维护、角色复制、带失效期的临时授权、菜单与按钮分配</td></tr>
+            <tr><td><b>菜单授权</b></td><td class="mono">/system/menu-grants</td><td class="mono">sys_menu / sys_menu_component</td><td>菜单树维护与角色-菜单授权矩阵</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note" style="font-size:11.5px"><b>按钮级权限</b>（与菜单分离授予）：新增账号 · 编辑账号 · 删除账号 · 分配角色 · 新增角色 · 编辑角色 · 删除角色 · 分配菜单</div>
+
+      <div class="sec-title">三类治理主体对照</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:130px">维度</th><th style="width:250px">R000 子系统管理员（校园最高权限）</th><th style="width:230px">R022 校内系统管理员</th><th>R001 校级领导</th></tr></thead>
+          <tbody>
+            <tr><td><b>账号来源</b></td><td>主系统创建并分配<br><span class="mono">users.is_subsystem_admin = 1</span></td><td>校园自建（标志位为 0）</td><td>校园自建</td></tr>
+            <tr><td><b>账号可维护性</b></td><td><b>校园侧只读</b>，不可增删改</td><td>校园侧可增删改</td><td>校园侧可增删改</td></tr>
+            <tr><td><b>功能权限来源</b></td><td>主系统准入 + 治理全域特权</td><td><span class="mono">sys_role_menu</span> 逐项授权</td><td><span class="mono">sys_role_menu</span> 逐项授权</td></tr>
+            <tr><td><b>数据范围</b></td><td>治理全域，<b>不受组织过滤</b>（等价 ALL + 特权）</td><td>由 <span class="mono">data_scope</span> 决定（通常 ORG / ORG_CHILD）</td><td>ALL</td></tr>
+            <tr><td><b>可管业务域</b></td><td>平台治理全域；业务域按需授予</td><td>仅被授权业务域</td><td>只读全域</td></tr>
+            <tr><td><b>跨租户</b></td><td>不可，越出主系统分配范围即拒绝</td><td>不可</td><td>不可</td></tr>
+            <tr><td><b>审计要求</b></td><td><b>全量强制审计</b>，含只读浏览</td><td>常规写操作留痕</td><td>常规写操作留痕</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="sec-title">权限构成 = 准入权限 ⊕ 特权权限</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:170px">构成</th><th style="width:300px">判定条件</th><th>效果</th></tr></thead>
+          <tbody>
+            <tr><td><b>准入权限（L1）</b></td><td class="mono">is_subsystem_admin = 1<br>&amp;&amp; sub_code = 'school'<br>&amp;&amp; customer_id = &lt;校园租户&gt;</td><td>三者同时满足才视为「可管理本校园」，由主系统授予</td></tr>
+            <tr><td><b>特权权限（L2）</b></td><td>命中已登记的子系统管理员集合</td><td>数据范围过滤器<b>旁路</b>；额外授予编码规则、字典类型与字典项、系统参数、定时任务、导入导出模板、附件策略、组织与校区结构调整等元数据写能力</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note"><b>实现要点：</b>旁路必须落在<b>服务端的数据范围拦截器</b>中，通过「当前用户是否命中已登记的子系统管理员集合」判定，不能依赖前端不传过滤条件——前端旁路会留下直接调用接口的越权缺口。</div>
+
+      <div class="sec-title">边界规则（不可做清单）</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:340px">禁止动作</th><th>原因</th></tr></thead>
+          <tbody>
+            <tr><td>修改或删除主系统分配的账号（含自身）</td><td>防止自我提权与越权锁死；账号生命周期归主系统</td></tr>
+            <tr><td>修改主系统下发的租户开关与子系统注册信息</td><td>属平台运营范畴，校园侧无变更权</td></tr>
+            <tr><td>跨出主系统分配的租户范围访问数据</td><td>权限来源是主系统授权，超出即越权</td></tr>
+            <tr><td>绕过审计直删治理操作日志</td><td>治理操作本身需可追溯</td></tr>
+            <tr><td>为自己追加超出授权菜单的按钮权限</td><td>授权由 L2 角色配置决定，不可自我扩张</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="sec-title">协作分工建议</div>
+      <div class="note"><b>子系统管理员负责「搭骨架」</b>（组织、账号、角色、菜单授权）——低频高危；<b>校内系统管理员负责「日常运维」</b>（成员增删、密码重置、字典值维护）——高频低危。权限分离既降低误操作半径，也保证主系统派驻账号的持有者不常驻校园。</div>
     </section>
 
     <!-- DATA -->
@@ -785,8 +859,10 @@ const DOMAINS=[
   {n:"学习分析",d:"进度与成绩相关性、章节掌握度、预警（大学侧重）",tb:"dwt_indicator"}]},
 
 {code:"D19",name:"平台治理",pri:"P0",stage:["M","U"],side:["PC"],en:"Common",
- sum:"租户校区、组织用户、角色权限、字典参数、编码规则、定时任务、日志审计、附件、导入模板、监控",
+ sum:"独立一级模块：主系统派驻子系统管理员（校园最高权限）+ 校区组织用户角色菜单数据权限的治理中枢",
  mods:[
+  {n:"治理模块落地",d:"独立一级菜单「平台治理」（/system/），下设校区、组织、用户、数据权限、账号、角色、菜单授权 7 项",tb:"—"},
+  {n:"子系统管理员",d:"主系统创建分配，校园侧只读；治理全域特权、不受组织过滤，账号生命周期归主系统",tb:"users.is_subsystem_admin"},
   {n:"租户与校区",d:"学校租户开通、校区维护、跨校区数据可见范围配置",tb:"sys_tenant / sys_campus"},
   {n:"组织架构",d:"院系/部门/年级/班级/教研组树形维护、调整与历史归档",tb:"sys_org"},
   {n:"用户管理",d:"教师/学生/家长/后勤账号来源统一；学生来自 D03、教职工来自 D06",tb:"sys_user"},
@@ -794,7 +870,7 @@ const DOMAINS=[
   {n:"字典与参数",d:"统一码表（性别/民族/学历/课程性质/奖惩类型/资产分类…）与系统参数",tb:"sys_dict / sys_dict_item / sys_param"},
   {n:"编码规则",d:"学号、工号、资产编号、空间编码、单据号的生成规则配置",tb:"sys_code_rule"},
   {n:"定时任务",d:"考勤统计、折旧计提、预警扫描、推送任务调度与失败告警",tb:"sys_job"},
-  {n:"日志审计",d:"登录日志、操作日志、数据导出日志；导出需审批并留痕",tb:"sys_log"},
+  {n:"日志审计",d:"登录日志、操作日志、数据导出日志；导出需审批并留痕；子系统管理员全量强制审计",tb:"sys_log"},
   {n:"附件与模板",d:"统一文件服务（预览/转换/水印/病毒扫描）、导入导出模板与校验报告",tb:"sys_file / sys_template"}]},
 
 {code:"D20",name:"开放平台与集成",pri:"P1",stage:["M","U"],side:["API"],en:"Common",
@@ -810,7 +886,7 @@ const DOMAINS=[
 ];
 
 const ROLES=[
-["R001","校级领导 / 校长","校领导"],["R002","教务处主任 / 教务员","教务处"],["R003","教研组长 / 教务主任","院系"],
+["R000","子系统管理员（校园最高权限）","主系统派驻"],["R001","校级领导 / 校长","校领导"],["R002","教务处主任 / 教务员","教务处"],["R003","教研组长 / 教务主任","院系"],
 ["R004","任课教师","教学单位"],["R005","班主任 / 主辅班主任","班级"],["R006","年级组长 / 德育处","学工"],
 ["R007","辅导员 / 学工干事","学工"],["R008","学生","学生"],["R009","家长","家长"],["R010","宿管员","后勤"],
 ["R011","食堂档口 / 餐饮管理员","后勤"],["R012","物业主管","后勤"],["R013","维修工 / 技工","后勤"],
@@ -821,7 +897,7 @@ const ROLES=[
 
 const MATRIX_COLS=["D01 门户","D02 教务","D03 学工","D04 科研就业","D05 招生","D06 人事","D07 总务","D08 一张图","D09 社区","D11 一卡通","D12 安防","D13 流程","D16 数据","D19 平台"];
 const MATRIX_ROWS=[
-["R001 校领导"],["R002 教务"],["R003 教研组长"],["R004 任课教师"],["R005 班主任"],
+["R000 子系统管理员"],["R001 校领导"],["R002 教务"],["R003 教研组长"],["R004 任课教师"],["R005 班主任"],
 ["R006 德育处/年级组"],["R007 辅导员"],["R008 学生"],["R009 家长"],["R010 宿管员"],
 ["R011 餐饮管理员"],["R012 物业主管"],["R013 维修工"],["R014 保卫处"],["R015 财务"],
 ["R016 资产管理员"],["R017 采购员"],["R018 图书管理员"],["R019 一卡通管理员"],["R020 心理咨询师"],
@@ -829,6 +905,7 @@ const MATRIX_ROWS=[
 ];
 /* 1=全权 2=只读 0=无 */
 const MATRIX_FILL=[
+/*R000*/[1,1,1,1,1,1,1,1,1,1,1,1,1,1],
 /*R001*/[1,1,1,1,1,1,1,1,1,1,1,1,1,1],
 /*R002*/[1,1,2,0,0,0,1,1,1,0,0,1,2,0],
 /*R003*/[1,1,1,0,0,0,1,0,1,0,0,1,0,0],
@@ -854,7 +931,7 @@ const MATRIX_FILL=[
 ];
 
 const TABLES=[
-["sys_","平台治理","sys_tenant, sys_campus, sys_org, sys_user, sys_role, sys_menu, sys_user_role, sys_data_scope, sys_dict, sys_dict_item, sys_param, sys_code_rule, sys_job, sys_log, sys_file, sys_template"],
+["sys_","平台治理","users, sys_customer, sys_subsystem, sys_customer_subsystem, sys_tenant, sys_campus, sys_org, sys_org_member, sys_user, sys_user_ext, sys_user_profile, sys_user_post, sys_role, sys_role_menu, sys_user_role, sys_menu, sys_menu_component, sys_data_scope, sys_dict, sys_dict_item, sys_param, sys_config, sys_code_rule, sys_job, sys_log, sys_file, sys_template"],
 ["spc_","空间","spc_campus, spc_building, spc_floor, spc_space, spc_space_equip, spc_booking, spc_booking_apply, spc_floor_plan"],
 ["edu_","教务","edu_term, edu_plan, edu_course, edu_class, edu_class_course, edu_schedule, edu_schedule_change, edu_substitution, edu_exam_plan, edu_exam_room, edu_exam_arrange, edu_score, edu_score_item, edu_score_rule, edu_textbook, edu_workload, edu_lesson_visit, edu_course_eval, edu_enrollment, edu_credit_ledger, edu_program, edu_graduation_check"],
 ["stu_","学工","stu_student, stu_guardian_relation, stu_status_change, stu_class, stu_attendance, stu_leave, stu_award, stu_punish, stu_appeal, stu_aid_family, stu_aid_grant, stu_aid_work, stu_psych_record, stu_psych_assess, stu_moral_score, stu_evaluation"],

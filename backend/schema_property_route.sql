@@ -89,14 +89,15 @@ SELECT 'property-billing-overdue',
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'property-billing-overdue');
 
 -- 3) admin 角色补授权，保证非超管管理员也能拿到子页路由。
+--    有迹可查铁律：授权行落平台运营方维度(customer_id=1)，customer_id=0 旧机制已废弃。
 INSERT IGNORE INTO sys_role_menu (customer_id, role_id, menu_id)
-SELECT 0, r.id, m.id
+SELECT 1, r.id, m.id
   FROM sys_role r
   JOIN sys_menu m ON m.menu_code IN (
     'property-asset-buildings', 'property-asset-units', 'property-asset-rooms',
     'property-billing-bills', 'property-billing-payments', 'property-billing-overdue'
   )
- WHERE r.role_code = 'admin' AND r.customer_id = 0;
+ WHERE r.role_code = 'admin' AND r.customer_id = 1;
 
 -- 4) 子资源页改为侧栏可见（父节点是目录，隐藏会让目录展开为空）。
 UPDATE sys_menu SET route_hidden = 0

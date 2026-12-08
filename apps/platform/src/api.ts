@@ -683,7 +683,8 @@ export const markNoticeRead = (id: number): Promise<{ id: number; read: boolean 
 export interface OperationLogItem {
   id: number
   operatorId: number
-  customerId: number
+  /** 有迹可查铁律：归属未知（匿名事件）为 null，不再以 0 占位 */
+  customerId: number | null
   subCode: string
   permissionCode: string
   operator: { id?: number; username?: string; role?: string } | string | null
@@ -699,7 +700,8 @@ export interface OperationLogItem {
 export interface LoginLogItem {
   id: number
   userId: number
-  customerId: number
+  /** 有迹可查铁律：归属未知（账号不存在）为 null，不再以 0 占位 */
+  customerId: number | null
   subCode: string
   account: string
   loginIp: string
@@ -711,7 +713,8 @@ export interface LoginLogItem {
 export interface ExceptionLogItem {
   id: number
   userId: number
-  customerId: number
+  /** 有迹可查铁律：归属未知（未登录触发）为 null，不再以 0 占位 */
+  customerId: number | null
   subCode: string
   requestPath: string
   exceptionType: string

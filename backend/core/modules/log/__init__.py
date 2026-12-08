@@ -154,7 +154,7 @@ def list_operations():
     return ok({
         "items": [{
             "id": r["id"], "operatorId": r["operator_id"],
-            "customerId": int(r.get("customer_id") or 0),
+            "customerId": r.get("customer_id"),  # 有迹可查铁律：归属未知为 NULL，原样透传
             "subCode": r.get("sub_code") or "",
             "permissionCode": r.get("permission_code") or "",
             "operator": _parse(r["operator_snapshot"]),
@@ -208,7 +208,7 @@ def list_logins():
     return ok({
         "items": [{
             "id": r["id"], "userId": r["user_id"],
-            "customerId": int(r.get("customer_id") or 0),
+            "customerId": r.get("customer_id"),  # 有迹可查铁律：归属未知为 NULL，原样透传
             "subCode": r.get("sub_code") or "",
             "account": r["account_snapshot"], "loginIp": r["login_ip"],
             "success": bool(r["result_flag"]), "failReason": r["fail_reason"],
@@ -259,7 +259,7 @@ def list_exceptions():
     return ok({
         "items": [{
             "id": r["id"], "userId": r["user_id"],
-            "customerId": int(r.get("customer_id") or 0),
+            "customerId": r.get("customer_id"),  # 有迹可查铁律：归属未知为 NULL，原样透传
             "subCode": r.get("sub_code") or "",
             "requestPath": r["request_path"],
             "exceptionType": r["exception_type"], "messageDigest": r["message_digest"],

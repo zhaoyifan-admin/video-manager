@@ -25,6 +25,38 @@ from ..core.meta import Column, Table
 from ..core.responses import fail, page, ok
 from ..core.tenant import current_tenant, scope_clause, tenant_clause
 from ..db import execute, query
+from .routing import _segment as _segment_of
+
+
+def _permission_segments(table_name: str) -> list[str]:
+    """表名 → 权限码资源段的**候选列表**。
+
+    平台 `sys_menu.permission_code` 的资源段登记口径并不完全统一，
+    同一张表在不同菜单下可能出现不同写法，常见几种：
+
+    - `sys_code_rule`  → `code`（取首段）
+    - `sys_data_scope` → `scope`（取末段）
+    - `sys_user_ext`   → `user`（取首段）
+    - `edu_homework`   → `homework`（去域前缀后全段）
+
+    因此这里给出多个候选，由权限校验层逐个尝试；全部候选都未登记时，
+    该资源视为「未受功能权限约束」，不做收口（详见 governance 模块说明）。
+    """
+    parts = [part for part in str(table_name or "").split("_") if part]
+    if len(parts) <= 1:
+        return [str(table_name or "")]
+    tail = parts[1:]
+    candidates = [
+        "_".join(tail),                 # edu_homework → homework
+        tail[0],                        # sys_code_rule → code
+        tail[-1],                       # sys_data_scope → scope
+    ]
+    # 去重且保持顺序
+    seen: list[str] = []
+    for item in candidates:
+        if item and item not in seen:
+            seen.append(item)
+    return seen
 
 #: 写操作时由服务端自动填充的列
 SERVER_FIELDS = (
@@ -39,13 +71,27 @@ FORBIDDEN_FIELDS = frozenset({"id", "del_flag", "create_by", "create_time"})
 class Resource:
     """一张表对应的 CRUD 处理器。"""
 
-    def __init__(self, table: Table):
+    def __init__(self, table: Table, prefix: str = ""):
         self.table = table
         self.name = table.name
         self.label = table.label
         self.domain = table.domain
         self._columns = {c.name: c for c in table.columns}
         self._business = [c for c in table.business_columns]
+        #: 路由前缀（sys / edu / fin …）与权限码资源段候选列表，
+        #: 用于推导功能权限码 `school:<prefix>:<segment>:<action>`。
+        #: 资源段口径与平台 `sys_menu.permission_code` 保持一致。
+        self.prefix = prefix
+        self.segments = _permission_segments(table.name)
+
+    def _guard(self, method: str) -> str | None:
+        """写权限守卫：功能权限 + 治理特权 + 不可做清单三段判定。
+
+        返回 ``None`` 表示放行；返回字符串表示拒绝原因。
+        """
+        from .governance import check_write_permission
+
+        return check_write_permission(self.name, self.prefix, self.segments, method)
 
     # ---------------- 字段处理 ----------------
 
@@ -191,6 +237,9 @@ class Resource:
     @require_login
     def create(self):
         """新增。"""
+        reason = self._guard("POST")
+        if reason:
+            return fail(reason, status=403)
         payload = request.get_json(silent=True) or {}
         data = self._clean_payload(payload, creating=True)
         if not data:
@@ -206,6 +255,9 @@ class Resource:
     @require_login
     def update(self, record_id: int):
         """更新。"""
+        reason = self._guard("PUT")
+        if reason:
+            return fail(reason, status=403)
         payload = request.get_json(silent=True) or {}
         data = self._clean_payload(payload, creating=False)
         if not data:
@@ -227,6 +279,9 @@ class Resource:
     @require_login
     def delete(self, record_id: int):
         """逻辑删除。"""
+        reason = self._guard("DELETE")
+        if reason:
+            return fail(reason, status=403)
         where, params = self._build_where({})
         exists = query(
             f"SELECT id FROM `{self.name}` WHERE {where} AND id = %s",
@@ -295,7 +350,15 @@ def _to_int(value: Any, fallback: int) -> int:
 # ---------------------------------------------------------------------------
 
 def register_resource(blueprint: Blueprint, resource: Resource, url_prefix: str) -> None:
-    """把一个资源的标准 CRUD 注册到蓝图上。"""
+    """把一个资源的标准 CRUD 注册到蓝图上。
+
+    `url_prefix` 形如 `sys/campuses`，首段为路由前缀（权限码的模块段）。
+    资源段（权限码的资源段）由表名推导，不取 URL 片段——
+    平台 `sys_menu.permission_code` 的登记口径是表名去首段，两者不一致。
+    """
+    parts = [part for part in str(url_prefix or "").split("/") if part]
+    if parts and not resource.prefix:
+        resource.prefix = parts[0]
     rule = f"/{url_prefix}"
     # 端点名带动作后缀，避免同一表的多条规则互相覆盖
     blueprint.add_url_rule(rule, methods=["GET"], endpoint=f"{resource.name}__list",

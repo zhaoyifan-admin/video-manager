@@ -506,7 +506,7 @@ school:schedule:list / school:schedule:create / school:schedule:update / school:
 P0–P5 已按本文分阶段全部落地，实际交付与设计的差异如下：
 
 ### 8.1 文件清单
-- 后端：`backend/school/`（`app.py`、`auth.py`、`common.py`、`responses.py`、`routes/{auth,menus,dashboard,profile,organization,notice,regulation,schedule}.py`、`smoke_test.py`）。
+- 后端：`backend/school/`（`app.py`、`auth.py`、`common.py`、`responses.py`、`routes/{auth,menus,dashboard,profile,organization,notice,regulation,schedule}.py`）；回归脚本 `backend/scripts/verify_school_system_admin.py`。
 - 迁移：`backend/schema_school.sql`（全量幂等，含 15 张业务表 + 子系统/菜单/组件/订阅/权限 seed + 版本递增）、`backend/rollback_school.sql`。
 - 前端：`apps/school/`（独立 Vite 应用，base `/school/`、dev 端口 9003、standalone 登录页、深色侧栏布局）；`packages/shared/src/index.ts` 新增 `SCHOOL_BASE_PATH`/`SCHOOL_API_BASE` 与 `CurrentUser.schoolType/orgIds`。
 - 集成：`apps/platform/vite.config.ts` 的 `subsystemProxy` 加 `/school`；`backend/core/customer_context.py` 与 `backend/video/routes/auth.py` 白名单加 `school`；后端主入口靠 `sys_subsystem` 自动挂载 `/school`，无需改 `backend/app.py`。
@@ -521,7 +521,7 @@ P0–P5 已按本文分阶段全部落地，实际交付与设计的差异如下
 ### 8.3 部署与验收
 1. 执行 `mysql -u<user> -p<db> < backend/schema_school.sql`（可重复执行），然后**重启 5000 端口 Flask**（后端不热重载）。
 2. `pnpm dev:school` 启动校务前端；平台切换器自动出现「校务平台」卡片（订阅/权限按客户配置）。
-3. 回归脚本：`cd backend && ../.venv/bin/python school/smoke_test.py`。脚本会写入测试数据并在结束时自动清理业务表，保留 `school_profile` 默认档案。
+3. 回归脚本：`cd backend && ../.venv/bin/python scripts/verify_school_system_admin.py`（校务子系统自有管理功能 + 越权防护，进程内 test_client，不占端口；脚本写入的测试数据在结束时清理）。
 4. 全仓校验：`pnpm typecheck`（5/5）与 `pnpm build`（4/4）均已通过。
 
 ### 8.4 首次使用顺序
