@@ -24,7 +24,6 @@
       >
         <el-icon><component :is="theme.sidebarCollapsed ? Expand : Fold" /></el-icon>
       </button>
-      <div v-if="!theme.isMixLayout && !theme.sidebarCollapsed" class="aside-note">{{ t("系统") }}</div>
     </el-aside>
 
     <el-aside
@@ -360,7 +359,6 @@ onMounted(() => {
 }
 .aside-logo--compact { justify-content: center; }
 .aside-menu { flex: 1; min-height: 0; overflow-y: auto; border-right: none; }
-.aside-note { padding: 12px 16px; font-size: var(--nf-font-xs); color: var(--nf-text-muted); }
 .aside-collapse {
   flex: 0 0 40px;
   display: flex;

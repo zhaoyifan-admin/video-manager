@@ -139,11 +139,13 @@
               <span v-if="activeRole" class="text-xs text-[var(--el-text-color-placeholder)]">
                 {{ activeRole.code }}
               </span>
-              <el-button v-if="permissionTree.length && can('system:customer:auth:save')" link type="primary"
-                size="small" @click="selectAllMenus">{{ t('全部') }}</el-button>
+              <el-button v-if="permissionTree.length && can('system:customer:auth:save')" link
+                :type="allChecked ? 'primary' : undefined" size="small" @click="selectAllMenus">
+                {{ allChecked ? t('取消全部') : t('全部') }}
+              </el-button>
             </span>
           </div>
-          <el-tree v-if="permissionTree.length" ref="authTreeRef" :data="permissionTree" show-checkbox check-strictly node-key="id" :props="{ label: 'label', children: 'children' }" class="max-h-[360px] overflow-auto" @check-change="handleAuthCheckChange">
+          <el-tree v-if="permissionTree.length" ref="authTreeRef" :data="permissionTree" show-checkbox node-key="id" :props="{ label: 'label', children: 'children' }" class="max-h-[360px] overflow-auto" @check-change="refreshAuthCheckedState">
             <template #default="{ data }">
               <span class="flex min-w-0 items-center gap-2">
                 <span class="truncate">{{ data.label }}</span>
@@ -592,37 +594,45 @@ const permissionTree = computed(() => menuGroups.value.map((group, index) => ({
 const descendantIds = (node: AuthTreeNode): number[] =>
   node.children.flatMap((child) => [child.id, ...descendantIds(child)])
 
-// setCheckedKeys 会触发 check-change，手动级联期间屏蔽以避免递归。
-let suppressCascade = false
+/** 树内全部真实节点 id（排除虚拟分组节点）。 */
+const allRealAuthIds = computed(() =>
+  permissionTree.value.flatMap((group) => descendantIds(group)),
+)
 
-/** check-strictly 下不自动联动；勾选目录/菜单时级联后代，按钮可单独勾选。 */
-const handleAuthCheckChange = (node: AuthTreeNode, checked: boolean): void => {
-  if (suppressCascade || node.type === 'BUTTON') return
-  const ids = descendantIds(node)
-  if (!ids.length) return
-  suppressCascade = true
-  const keys = new Set(authTreeRef.value?.getCheckedKeys() || [])
-  ids.forEach((id) => (checked ? keys.add(id) : keys.delete(id)))
-  authTreeRef.value?.setCheckedKeys([...keys], false)
-  void nextTick().then(() => { suppressCascade = false })
+/** 叶子节点 id（无子级）：回写勾选只设叶子，父级由 el-tree 内置级联自动推导。 */
+const leafAuthIds = computed(() => {
+  const ids = new Set<number>()
+  const walk = (nodes: AuthTreeNode[]): void =>
+    nodes.forEach((node) => (node.children.length ? walk(node.children) : ids.add(node.id)))
+  walk(permissionTree.value)
+  return ids
+})
+
+/** 勾选快照：每次 check-change 后从树实例读取，按钮态与树天然一致。 */
+const checkedAuthIds = ref<Set<number>>(new Set())
+const refreshAuthCheckedState = (): void => {
+  checkedAuthIds.value = new Set(authTreeRef.value?.getCheckedKeys() || [])
+}
+const allChecked = computed(() =>
+  allRealAuthIds.value.length > 0
+  && allRealAuthIds.value.every((id) => checkedAuthIds.value.has(id)),
+)
+
+/** 以指定集合回写树（只设叶子，父级由内置级联自动补齐），随后刷新快照。 */
+const applyAuthChecked = (leafKeys: number[]): void => {
+  authTreeRef.value?.setCheckedKeys(leafKeys, false)
+  void nextTick().then(refreshAuthCheckedState)
 }
 
-/** 每次加载切片后回写勾选，避免复用上一次的残留状态。 */
+/** 加载切片后按自维护快照回写勾选，避免复用上一次的残留状态。 */
 const syncAuthChecks = async (keys: number[]): Promise<void> => {
   await nextTick()
-  suppressCascade = true
-  authTreeRef.value?.setCheckedKeys(keys, false)
-  await nextTick()
-  suppressCascade = false
+  applyAuthChecked(keys.filter((id) => leafAuthIds.value.has(id)))
 }
 
-/** 全选：全部分组节点 + 组内全部菜单/按钮（分组节点由级联逻辑同步后代）。 */
+/** 全选 / 取消全选：全选设全部真实节点（父级级联后代），已全选时清空。 */
 const selectAllMenus = (): void => {
-  suppressCascade = true
-  authTreeRef.value?.setCheckedKeys(
-    permissionTree.value.flatMap((group) => [group.id, ...descendantIds(group)]), false,
-  )
-  void nextTick().then(() => { suppressCascade = false })
+  applyAuthChecked(allChecked.value ? [] : [...allRealAuthIds.value])
 }
 
 /** 加载分组授权树：主系统 + 订阅启用的子系统并行拉取（切片接口自带 granted 状态）。 */
@@ -684,10 +694,10 @@ const selectRole = (role: CustomerRole): void => {
   void loadRoleScope(role.id)
 }
 
-/** 切回菜单 tab 时重放勾选，避免 el-tree 重建后丢失选中态。 */
+/** 切回菜单 tab 时按自维护集合重放勾选，避免 el-tree 重建后丢失选中态。 */
 const onAuthTabChange = (name: string | number): void => {
   if (name !== 'menus') return
-  void syncAuthChecks(currentMenuIds())
+  void syncAuthChecks([...checkedAuthIds.value])
 }
 
 const openAuth = async (row: CustomerItem): Promise<void> => {
@@ -795,7 +805,7 @@ const confirmRemoveRole = async (role: CustomerRole): Promise<void> => {
   }
 }
 
-/** check-strictly 下半选节点也需提交，避免父目录被漏授权；负数分组节点不提交。 */
+/** 当前选中的真实菜单 id（含半选父目录避免漏授权；负数虚拟分组节点不提交）。 */
 const currentMenuIds = (): number[] => [
   ...new Set([
     ...(authTreeRef.value?.getCheckedKeys() || []),

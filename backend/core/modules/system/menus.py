@@ -120,14 +120,15 @@ def list_menus():
 
     # 按系统分组下发组件标识选项，供菜单表单「归属系统」联动；保留 componentWhitelist 兼容旧调用。
     comps = db.query(
-        "SELECT sub_code, component_key, label, component_path, path_type, sort_no "
+        "SELECT sub_code, component_key, label, component_path, path_type, sort_no, id "
         "FROM sys_menu_component WHERE status = 1 ORDER BY sub_code, sort_no, id"
     ) or []
     grouped = {}
     for row in comps:
         sub = normalize_sub_code(row["sub_code"])
         grouped.setdefault(sub, []).append({
-            "value": row["component_key"], "label": row["label"] or row["component_key"],
+            "id": row["id"],"value": row["component_key"],
+            "label": row["label"] or row["component_key"],
             "path": row.get("component_path") or "",
             "pathType": row.get("path_type") or "MENU",
         })

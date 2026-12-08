@@ -33,18 +33,18 @@
             </div>
             <el-button
               v-permission="'system:role:assign'" size="small" class="!ml-0"
+              :type="allChecked ? 'primary' : undefined" :plain="!allChecked"
               @click="selectAllMenus"
-            >{{ t('全部') }}</el-button>
+            >{{ allChecked ? t('取消全部') : t('全部') }}</el-button>
           </div>
           <el-tree
             ref="menuTreeRef"
             :data="grantMenuTree"
             show-checkbox
-            check-strictly
             node-key="id"
             :props="{ label: 'label', children: 'children' }"
             class="max-h-[340px] overflow-auto"
-            @check-change="handleCheckChange"
+            @check-change="refreshCheckedState"
           />
         </el-tab-pane>
         <el-tab-pane :label="t('数据权限')" name="scope">
@@ -192,12 +192,13 @@ const option = reactive<Record<string, unknown>>({
       // 归属系统随归属客户联动（tvue form 内置 cascader 机制）：
       // 客户变化时按该客户订阅刷新归属系统字典，子字段值自动清空重选。
       label: t("归属客户"), prop: 'customerId', type: 'select', cascader: ['subCode'],
-      dicData: [], props: { label: 'name', value: 'id' }, span: 12, minWidth: 120,
+      dicData: [], searchDicData: [], props: { label: 'name', value: 'id' },
+      search: true, searchSpan: 6, span: 12, minWidth: 120,
       rules: [{ required: true, message: t('请选择归属客户'), trigger: 'change' }],
     },
     {
-      // 字典走客户订阅接口：{{customerId}} 由 tvue 从表单取值替换；
-      // 搜索区组件不支持 cascader 联动，搜索用独立列 sSubCode（静态字典）。
+      // 字典走客户订阅接口：{{customerId}} 由 tvue cascader 从表单取值替换；
+      // 搜索区用 searchDicData 内置映射提供全量静态字典（search 组件无 cascader watcher）。
       label: t("归属系统"), prop: 'subCode', type: 'select',
       dicUrl: '/api/system/customers/{{customerId}}/subsystems',
       dicFormatter: (res: { data?: { items?: Array<{ subCode: string; subName: string; enabled: boolean }> } }) => {
@@ -207,20 +208,10 @@ const option = reactive<Record<string, unknown>>({
           .forEach((item) => list.push({ code: item.subCode, name: item.subName }))
         return list
       },
-      dicData: [], props: { label: 'name', value: 'code' }, span: 12, minWidth: 120,
+      dicData: [], searchDicData: [], props: { label: 'name', value: 'code' },
+      search: true, searchSpan: 6, span: 12, minWidth: 120,
       placeholder: t('请先选择归属客户'),
       rules: [{ required: true, message: t('请选择归属系统'), trigger: 'change' }],
-    },
-    // 搜索专用列：tvue-search 未实现 cascader 联动，静态字典替代（非重复功能）。
-    {
-      label: t("归属客户"), prop: 'sCustomerId', type: 'select',
-      dicData: [], props: { label: 'name', value: 'id' },
-      search: true, hide: true, display: false, searchSpan: 6,
-    },
-    {
-      label: t("归属系统"), prop: 'sSubCode', type: 'select',
-      dicData: [], props: { label: 'name', value: 'code' },
-      search: true, hide: true, display: false, searchSpan: 6,
     },
     { label: t("角色编码"), prop: 'roleCode', search: true, editDisabled: true, width: 130 },
     { label: t("角色名称"), prop: 'roleName', search: true, span: 12 },
@@ -236,14 +227,15 @@ const option = reactive<Record<string, unknown>>({
   ],
 })
 
-/** 客户选项统一回填表单与搜索字典；客户列表接口不可用时下拉为空，由后端按操作者归属兜底。 */
+/** 客户选项同时回填表单字典与搜索字典（searchDicData 是 tvue 搜索列的内置映射）。 */
 const applyCustomerChoices = (customers: Array<{ id: number; name: string }>): void => {
   customerOptions.value = asCustomerChoices(customers, t)
   const column = (option.column as Array<Record<string, unknown>>)
-  ;['customerId', 'sCustomerId'].forEach((prop) => {
-    const item = column.find((col) => col.prop === prop)
-    if (item) item.dicData = customerOptions.value
-  })
+    .find((col) => col.prop === 'customerId')
+  if (column) {
+    column.dicData = customerOptions.value
+    column.searchDicData = customerOptions.value
+  }
 }
 
 const loadCustomers = async (): Promise<void> => {
@@ -259,8 +251,8 @@ const loadCustomers = async (): Promise<void> => {
 void loadCustomers()
 
 /**
- * 归属系统搜索选项：主系统 + 各已启用子系统（静态字典）。
- * 表单内的归属系统由 cascader 联动按客户订阅加载，不使用本字典。
+ * 归属系统搜索选项：主系统 + 各已启用子系统（静态字典，仅搜索区使用）。
+ * 表单内的归属系统由 cascader 按所选客户订阅动态加载，不使用本字典。
  */
 const loadSubsystemOptions = async (): Promise<void> => {
   const items = [{ code: 'main', name: t('主系统') }]
@@ -273,8 +265,8 @@ const loadSubsystemOptions = async (): Promise<void> => {
     // 无 system:subsystem:list 权限时仅保留主系统，归属校验由后端兜底。
   }
   const column = (option.column as Array<Record<string, unknown>>)
-    .find((item) => item.prop === 'sSubCode')
-  if (column) column.dicData = items
+    .find((item) => item.prop === 'subCode')
+  if (column) column.searchDicData = items
 }
 void loadSubsystemOptions()
 
@@ -284,8 +276,8 @@ const fetchRows = async (paged: { currentPage: number; pageSize: number }, param
     const result = await listRoles({
       page: page.currentPage, pageSize: page.pageSize,
       keyword: queryValue(params, 'keyword', 'roleCode', 'roleName'),
-      customerId: queryValue(params, 'sCustomerId', 'customerId'),
-      subCode: queryValue(params, 'sSubCode', 'subCode'),
+      customerId: queryValue(params, 'customerId'),
+      subCode: queryValue(params, 'subCode'),
     })
     data.value = result.items
     page.total = result.total
@@ -378,40 +370,48 @@ const flattenDepts = (items: DeptItem[], depth = 0): Array<{ id: number; label: 
 const descendantIds = (node: GrantTreeNode): number[] =>
   node.children.flatMap((child) => [child.id, ...descendantIds(child)])
 
-// setCheckedKeys 也会触发 check-change，手动级联期间需屏蔽，避免递归。
-let suppressCascade = false
+/** 树内全部真实节点 id（排除虚拟分组节点）。 */
+const allRealMenuIds = computed(() =>
+  grantMenuTree.value.flatMap((group) => descendantIds(group)),
+)
 
-/** 全选：树内全部真实菜单 id + 分组节点 id（分组节点由级联逻辑同步后代）。 */
+/** 叶子节点 id（无子级）：回写勾选只设叶子，父级由 el-tree 内置级联自动推导。 */
+const leafMenuIds = computed(() => {
+  const ids = new Set<number>()
+  const walk = (nodes: GrantTreeNode[]): void =>
+    nodes.forEach((node) => (node.children.length ? walk(node.children) : ids.add(node.id)))
+  walk(grantMenuTree.value)
+  return ids
+})
+
+/** 勾选快照：每次 check-change 后从树实例读取，按钮态与树天然一致。 */
+const checkedKeyIds = ref<Set<number>>(new Set())
+const refreshCheckedState = (): void => {
+  checkedKeyIds.value = new Set(menuTreeRef.value?.getCheckedKeys() || [])
+}
+const allChecked = computed(() =>
+  allRealMenuIds.value.length > 0
+  && allRealMenuIds.value.every((id) => checkedKeyIds.value.has(id)),
+)
+
+/** 以指定集合回写树（只设叶子，父级由内置级联自动补齐），随后刷新快照。 */
+const applyCheckedKeys = (leafKeys: number[]): void => {
+  menuTreeRef.value?.setCheckedKeys(leafKeys, false)
+  void nextTick().then(refreshCheckedState)
+}
+
+/** 全选 / 取消全选：全选设全部真实节点（父级级联后代），已全选时清空。 */
 const selectAllMenus = (): void => {
-  suppressCascade = true
-  menuTreeRef.value?.setCheckedKeys(
-    grantMenuTree.value.flatMap((group) => [group.id, ...descendantIds(group)]), false,
-  )
-  void nextTick().then(() => { suppressCascade = false })
+  applyCheckedKeys(allChecked.value ? [] : [...allRealMenuIds.value])
 }
 
-/**
- * check-strictly 下元素树不会自动联动，这里对非按钮节点显式级联：
- * 勾选菜单/目录时全选其后代，取消时同步取消；按钮仍可单独勾选或取消。
- */
-const handleCheckChange = (node: GrantTreeNode, checked: boolean): void => {
-  if (suppressCascade || node.type === 'BUTTON') return
-  const ids = descendantIds(node)
-  if (!ids.length) return
-  suppressCascade = true
-  const keys = new Set(menuTreeRef.value?.getCheckedKeys() || [])
-  ids.forEach((id) => (checked ? keys.add(id) : keys.delete(id)))
-  menuTreeRef.value?.setCheckedKeys([...keys], false)
-  void nextTick().then(() => { suppressCascade = false })
-}
-
-/** 弹窗每次打开或切换 Tab 都回写当前勾选，避免复用上一次的残留状态。 */
+/** 弹窗打开或切换 Tab 后按自维护集合回写树；不覆盖用户已产生的勾选。 */
 const syncTreeChecks = async (): Promise<void> => {
   await nextTick()
-  suppressCascade = true
-  menuTreeRef.value?.setCheckedKeys(checkedMenus.value, false)
-  await nextTick()
-  suppressCascade = false
+  menuTreeRef.value?.setCheckedKeys(
+    [...checkedKeyIds.value].filter((id) => leafMenuIds.value.has(id)), false,
+  )
+  void nextTick().then(refreshCheckedState)
 }
 
 const openAuth = async (row: SystemRole): Promise<void> => {
@@ -436,6 +436,7 @@ const openAuth = async (row: SystemRole): Promise<void> => {
   menuGroups.value = groups
   deptOptions.value = flattenDepts(depts.items)
   checkedMenus.value = grantedMenus.items.filter((item) => item.granted).map((item) => item.id)
+  checkedKeyIds.value = new Set(checkedMenus.value)
   scopeForm.dataScope = row.dataScope
   scopeForm.deptIds = grantedDepts.items.filter((item) => item.granted).map((item) => item.id)
   authVisible.value = true
@@ -450,7 +451,7 @@ const submitAuth = async (): Promise<void> => {
   }
   saving.value = true
   try {
-    // 虚拟分组节点用负数 id，仅用于树展示与级联，提交前过滤。
+    // el-tree 内置级联：勾选含全选节点，半选父目录需一并提交避免漏授权；负数分组节点过滤。
     const menuIds = [
       ...(menuTreeRef.value?.getCheckedKeys() || []),
       ...(menuTreeRef.value?.getHalfCheckedKeys() || []),

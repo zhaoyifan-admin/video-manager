@@ -28,6 +28,7 @@ export const enMessages: Record<string, string> = {
   '返回列表': 'Back to List',
   '更多': 'More',
   '全部': 'All',
+  '取消全部': 'Clear All',
   '无': 'None',
   '是': 'Yes',
   '否': 'No',

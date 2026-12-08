@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智慧校园管理系统 · 交互式设计蓝图 v1.0</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --panel-2:#fbfbfc; --line:#e4e6eb; --line-soft:#eef0f3;
+  --text:#1b1f27; --text-2:#5b6270; --text-3:#8b919e;
+  --accent:#2f6fed; --accent-soft:#eaf0fe; --accent-line:#c3d4fb;
+  --ok:#0f9d58; --ok-soft:#e7f5ec; --warn:#d98324; --warn-soft:#fdf2e4;
+  --danger:#d33b3b; --danger-soft:#fdeaea;
+  --purple:#7a5af8; --purple-soft:#f0ecfe;
+  --teal:#0f9b9b; --teal-soft:#e4f6f6;
+  --shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.06);
+  --shadow-sm:0 1px 2px rgba(16,24,40,.05);
+  --radius:14px; --radius-sm:8px;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0f1116; --panel:#171a21; --panel-2:#1c2029; --line:#272c36; --line-soft:#21252e;
+    --text:#e7eaf0; --text-2:#a3aab8; --text-3:#6f7684;
+    --accent:#5b8dff; --accent-soft:#1b2540; --accent-line:#2c3f6d;
+    --ok:#3ec07a; --ok-soft:#162b21; --warn:#e5a94f; --warn-soft:#2c2317;
+    --danger:#f0695f; --danger-soft:#2e1a1a;
+    --purple:#9b83ff; --purple-soft:#241f3d; --teal:#37c2c2; --teal-soft:#152b2c;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.35);
+    --shadow-sm:0 1px 2px rgba(0,0,0,.35);
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Segoe UI",sans-serif;
+  font-size:14px; line-height:1.6; -webkit-font-smoothing:antialiased;
+}
+a{color:var(--accent);text-decoration:none}
+
+/* ---------- Layout ---------- */
+.app{display:flex;min-height:100vh}
+.sidebar{
+  width:248px;flex:0 0 248px;background:var(--panel);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;position:sticky;top:0;height:100vh;
+}
+.brand{padding:20px 20px 16px;border-bottom:1px solid var(--line-soft)}
+.brand h1{margin:0;font-size:16px;font-weight:700;letter-spacing:-.2px;display:flex;align-items:center;gap:9px}
+.brand .logo{
+  width:28px;height:28px;border-radius:8px;display:grid;place-items:center;
+  background:linear-gradient(135deg,var(--accent),var(--purple));color:#fff;font-size:14px;font-weight:800;flex:0 0 auto;
+}
+.brand p{margin:6px 0 0;font-size:11.5px;color:var(--text-3);letter-spacing:.2px}
+.nav{padding:12px 10px;overflow-y:auto;flex:1}
+.nav-label{font-size:10.5px;font-weight:700;color:var(--text-3);letter-spacing:.9px;padding:12px 10px 6px;text-transform:uppercase}
+.nav-item{
+  display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:var(--radius-sm);
+  color:var(--text-2);cursor:pointer;font-size:13px;font-weight:500;transition:.15s;border:none;background:none;width:100%;text-align:left;
+}
+.nav-item:hover{background:var(--line-soft);color:var(--text)}
+.nav-item.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.nav-item .ico{width:16px;text-align:center;font-size:13px;opacity:.85}
+.nav-item .cnt{margin-left:auto;font-size:10.5px;font-family:var(--mono);color:var(--text-3);background:var(--line-soft);padding:1px 6px;border-radius:20px}
+.nav-item.active .cnt{background:var(--accent);color:#fff}
+
+.main{flex:1;min-width:0;padding:26px 30px 60px;max-width:1560px}
+.page-head{margin-bottom:22px}
+.page-head h2{margin:0 0 6px;font-size:21px;font-weight:700;letter-spacing:-.3px}
+.page-head p{margin:0;color:var(--text-2);font-size:13px;max-width:900px}
+
+/* ---------- Stat strip ---------- */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:12px;margin-bottom:22px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;box-shadow:var(--shadow-sm)}
+.stat .v{font-size:25px;font-weight:700;letter-spacing:-.8px;font-family:var(--mono);line-height:1.15}
+.stat .k{font-size:11.5px;color:var(--text-3);margin-top:3px}
+.stat .v small{font-size:13px;font-weight:600;color:var(--text-2);margin-left:3px}
+
+/* ---------- Toolbar ---------- */
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+.chipset{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px}
+.chip{
+  padding:5px 12px;border-radius:7px;font-size:12.5px;font-weight:600;color:var(--text-2);
+  cursor:pointer;border:none;background:none;transition:.15s;white-space:nowrap;
+}
+.chip:hover{color:var(--text);background:var(--line-soft)}
+.chip.on{background:var(--accent);color:#fff;box-shadow:var(--shadow-sm)}
+.toolbar .spacer{flex:1}
+.search{
+  background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 12px;
+  color:var(--text);font-size:13px;width:250px;font-family:inherit;
+}
+.search:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+
+/* ---------- Domain grid ---------- */
+.grid{columns:3 330px;column-gap:14px}
+.card{
+  background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+  overflow:hidden;box-shadow:var(--shadow-sm);transition:.18s;
+  break-inside:avoid;-webkit-column-break-inside:avoid;page-break-inside:avoid;
+  display:block;width:100%;margin:0 0 14px;
+}
+.card:hover{box-shadow:var(--shadow);border-color:var(--accent-line)}
+.card.open{border-color:var(--accent);box-shadow:var(--shadow)}
+.card-head{padding:14px 16px;cursor:pointer;display:flex;gap:12px;align-items:flex-start}
+.card-code{
+  font-family:var(--mono);font-size:10.5px;font-weight:700;color:var(--accent);
+  background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:6px;
+  padding:2px 6px;flex:0 0 auto;margin-top:2px;letter-spacing:.4px;
+}
+.card-title{flex:1;min-width:0}
+.card-title h3{margin:0;font-size:14.5px;font-weight:700;letter-spacing:-.2px}
+.card-title p{margin:3px 0 0;font-size:12px;color:var(--text-3);line-height:1.5}
+.card-body{border-top:1px solid var(--line-soft);padding:0 16px 14px;display:none}
+.card.open .card-body{display:block}
+.mod{border-bottom:1px dashed var(--line-soft);padding:11px 0}
+.mod:last-child{border-bottom:none;padding-bottom:2px}
+.mod-h{display:flex;align-items:center;gap:8px;font-weight:650;font-size:13px;margin-bottom:5px}
+.mod-h .dot{width:5px;height:5px;border-radius:50%;background:var(--accent);flex:0 0 auto}
+.mod-h .n{font-family:var(--mono);font-size:10.5px;color:var(--text-3);margin-left:auto}
+.mod p{margin:0 0 7px;font-size:12px;color:var(--text-2);line-height:1.55}
+.tags{display:flex;flex-wrap:wrap;gap:5px}
+.tag{font-size:10.5px;padding:2px 7px;border-radius:5px;font-weight:600;background:var(--line-soft);color:var(--text-2)}
+.tag.m{background:var(--purple-soft);color:var(--purple)}
+.tag.u{background:var(--teal-soft);color:var(--teal)}
+.tag.p0{background:var(--danger-soft);color:var(--danger)}
+.tag.p1{background:var(--warn-soft);color:var(--warn)}
+.tag.p2{background:var(--line-soft);color:var(--text-3)}
+.tag.pc{background:var(--accent-soft);color:var(--accent)}
+.tag.mob{background:var(--ok-soft);color:var(--ok)}
+.tag.big{background:var(--purple-soft);color:var(--purple)}
+.tag.api{background:var(--teal-soft);color:var(--teal)}
+.tables{margin-top:8px;padding-top:7px;border-top:1px solid var(--line-soft);font-family:var(--mono);font-size:10.5px;color:var(--text-3);line-height:1.7;word-break:break-all}
+
+/* ---------- Table view ---------- */
+.tbl-wrap{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:auto;box-shadow:var(--shadow-sm)}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line-soft);vertical-align:top}
+th{background:var(--panel-2);font-weight:700;color:var(--text-2);font-size:11.5px;letter-spacing:.3px;position:sticky;top:0;white-space:nowrap}
+tbody tr:hover{background:var(--panel-2)}
+td.mono,th.mono{font-family:var(--mono);font-size:11.5px}
+td.nowrap{white-space:nowrap}
+.cell-center{text-align:center}
+
+/* ---------- Architecture ---------- */
+.arch{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow-sm)}
+.layer{display:flex;align-items:stretch;gap:12px;margin-bottom:11px}
+.layer-tag{
+  width:74px;flex:0 0 74px;display:grid;place-items:center;font-size:11.5px;font-weight:700;
+  border-radius:var(--radius-sm);padding:8px 4px;text-align:center;line-height:1.35;
+}
+.lt-1{background:var(--accent-soft);color:var(--accent)}
+.lt-2{background:var(--purple-soft);color:var(--purple)}
+.lt-3{background:var(--ok-soft);color:var(--ok)}
+.lt-4{background:var(--warn-soft);color:var(--warn)}
+.lt-5{background:var(--teal-soft);color:var(--teal)}
+.layer-box{
+  flex:1;border:1px dashed var(--line);border-radius:var(--radius-sm);padding:12px 14px;background:var(--panel-2);
+}
+.layer-box h4{margin:0 0 9px;font-size:12.5px;font-weight:700;color:var(--text-2);letter-spacing:.2px}
+.pill-row{display:flex;flex-wrap:wrap;gap:6px}
+.pill{
+  font-size:11.5px;padding:4px 10px;border-radius:20px;background:var(--panel);
+  border:1px solid var(--line);color:var(--text-2);font-weight:600;
+}
+.pill.acc{border-color:var(--accent-line);color:var(--accent);background:var(--accent-soft)}
+.pill.pur{border-color:var(--purple);color:var(--purple);background:var(--purple-soft)}
+.pill.ok{border-color:var(--ok);color:var(--ok);background:var(--ok-soft)}
+.pill.wr{border-color:var(--warn);color:var(--warn);background:var(--warn-soft)}
+.pill.te{border-color:var(--teal);color:var(--teal);background:var(--teal-soft)}
+.flow-arrow{text-align:center;color:var(--text-3);font-size:15px;line-height:1;margin:2px 0 10px 86px}
+
+/* ---------- Dependency ---------- */
+.dep{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.dep-col{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:15px 16px;box-shadow:var(--shadow-sm)}
+.dep-col h4{margin:0 0 4px;font-size:13px;font-weight:700}
+.dep-col .role{font-size:11.5px;color:var(--text-3);margin-bottom:11px}
+.dep-node{font-size:12px;padding:7px 10px;border-radius:7px;background:var(--panel-2);border:1px solid var(--line);margin-bottom:6px;font-weight:550}
+.dep-node.core{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent);font-weight:700}
+.dep-node .st{float:right;font-family:var(--mono);font-size:10px;color:var(--text-3)}
+
+/* ---------- Matrix ---------- */
+.mx-legend{display:flex;gap:16px;align-items:center;margin-bottom:12px;font-size:12px;color:var(--text-2);flex-wrap:wrap}
+.mx-legend span{display:flex;align-items:center;gap:5px}
+.sw{width:13px;height:13px;border-radius:4px;display:inline-block}
+.sw-full{background:var(--accent)}
+.sw-read{background:var(--ok)}
+.sw-none{background:var(--line)}
+.mx td,.mx th{text-align:center}
+.mx td:first-child,.mx th:first-child{text-align:left;position:sticky;left:0;background:var(--panel);z-index:1}
+.mx th:first-child{background:var(--panel-2)}
+.mx td.mono{font-size:11px;color:var(--text-3)}
+.cell-ok{color:var(--ok);font-weight:700}
+.cell-read{color:var(--text-3)}
+.cell-no{color:var(--line-soft)}
+
+/* ---------- Roadmap ---------- */
+.road{display:grid;gap:14px}
+.phase{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow-sm)}
+.phase-h{display:flex;align-items:center;gap:13px;padding:14px 17px;background:var(--panel-2);border-bottom:1px solid var(--line-soft)}
+.phase-badge{
+  font-family:var(--mono);font-size:12px;font-weight:700;background:var(--accent);color:#fff;
+  padding:4px 10px;border-radius:7px;letter-spacing:.4px;
+}
+.phase-h h3{margin:0;font-size:14px;font-weight:700}
+.phase-h .scope{margin-left:auto;font-size:11.5px;color:var(--text-3)}
+.phase-body{padding:15px 17px}
+.phase-goal{font-size:13px;color:var(--text-2);margin:0 0 12px;padding-left:11px;border-left:2px solid var(--accent-line)}
+.phase-dom{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.dchip{font-size:11.5px;padding:4px 9px;border-radius:7px;background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent-line);font-weight:600}
+.dchip.dep{background:var(--panel-2);color:var(--text-3);border-color:var(--line)}
+.phase-ul{margin:0;padding-left:18px;font-size:12.5px;color:var(--text-2);line-height:1.85}
+
+/* ---------- Flow ---------- */
+.flow{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:20px 22px;box-shadow:var(--shadow-sm);margin-bottom:14px}
+.flow-h{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.flow-h h3{margin:0;font-size:14.5px;font-weight:700}
+.flow-h .dom{display:flex;gap:5px}
+.flow-step{display:flex;gap:13px;padding-bottom:13px;position:relative}
+.flow-step:not(:last-child)::before{
+  content:'';position:absolute;left:13px;top:28px;bottom:0;width:1.5px;background:var(--line);
+}
+.flow-num{
+  width:27px;height:27px;flex:0 0 27px;border-radius:50%;background:var(--accent-soft);color:var(--accent);
+  border:1px solid var(--accent-line);display:grid;place-items:center;font-size:11.5px;font-weight:800;font-family:var(--mono);z-index:1;
+}
+.flow-body{flex:1;padding-top:2px}
+.flow-body strong{font-size:13px;font-weight:700;display:block;margin-bottom:2px}
+.flow-body span{font-size:12px;color:var(--text-2);line-height:1.6}
+.flow-links{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+
+/* ---------- Misc ---------- */
+.note{background:var(--accent-soft);border:1px solid var(--accent-line);border-radius:var(--radius-sm);padding:13px 15px;font-size:12.5px;color:var(--text-2);line-height:1.7;margin-bottom:16px}
+.note b{color:var(--accent)}
+.sec-title{font-size:12px;font-weight:700;color:var(--text-3);letter-spacing:.8px;text-transform:uppercase;margin:24px 0 11px}
+.hidden{display:none!important}
+.footer{margin-top:34px;padding-top:18px;border-top:1px solid var(--line);font-size:11.5px;color:var(--text-3);display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
+@media (max-width:900px){
+  .sidebar{display:none}
+  .main{padding:18px 16px 50px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="sidebar">
+    <div class="brand">
+      <h1><span class="logo">校</span>智慧校园管理系统</h1>
+      <p>设计蓝图 · v1.0 · 20 功能域</p>
+    </div>
+    <nav class="nav">
+      <div class="nav-label">总览</div>
+      <button class="nav-item active" data-view="overview"><span class="ico">▦</span>架构总览</button>
+      <button class="nav-item" data-view="domains"><span class="ico">◧</span>功能域全景<span class="cnt">20</span></button>
+      <button class="nav-item" data-view="roles"><span class="ico">◐</span>角色权限<span class="cnt">22</span></button>
+      <div class="nav-label">设计</div>
+      <button class="nav-item" data-view="data"><span class="ico">⛁</span>数据模型<span class="cnt">186</span></button>
+      <button class="nav-item" data-view="flows"><span class="ico">⇄</span>关键业务流程<span class="cnt">7</span></button>
+      <button class="nav-item" data-view="stage"><span class="ico">◐</span>学段差异策略</button>
+      <button class="nav-item" data-view="roadmap"><span class="ico">◷</span>实施路线<span class="cnt">5</span></button>
+    </nav>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <main class="main">
+
+    <!-- OVERVIEW -->
+    <section id="view-overview">
+      <div class="page-head">
+        <h2>总体架构</h2>
+        <p>以「空间主数据 + 流程引擎 + 统一消息」三块底座，承载 20 个业务功能域。平台治理贯穿全域，学段差异由配置与策略承载而非分叉代码。</p>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><div class="v">20</div><div class="k">业务功能域</div></div>
+        <div class="stat"><div class="v">22</div><div class="k">角色定义</div></div>
+        <div class="stat"><div class="v">186</div><div class="k">核心数据表</div></div>
+        <div class="stat"><div class="v">7</div><div class="k">关键跨域流程</div></div>
+        <div class="stat"><div class="v">5</div><div class="k">实施期次</div></div>
+        <div class="stat"><div class="v">8</div><div class="k">数据权限范围</div></div>
+      </div>
+
+      <div class="note"><b>三条核心设计决策：</b>① 空间即主数据 —— 教室、宿舍、实验室、场馆统一收敛到 <span style="font-family:var(--mono)">spc_space</span>，被排课、资产、门禁、报修、住宿多域引用；② 学段差异用「配置 + 策略 + 扩展字段」，不建两套表；③ 轻量流程引擎内建，覆盖 10 类审批，避免引入重型 BPM 的运维成本。</div>
+
+      <div class="arch">
+        <div class="layer">
+          <div class="layer-tag lt-1">接入层<br>Access</div>
+          <div class="layer-box">
+            <h4>多端统一入口 · 单一鉴权体系（OAuth2 / JWT）</h4>
+            <div class="pill-row">
+              <span class="pill acc">PC 管理端 Vue3+TS</span>
+              <span class="pill acc">移动端 H5/App/小程序</span>
+              <span class="pill acc">数据大屏</span>
+              <span class="pill acc">开放 API 网关</span>
+              <span class="pill">SSO 统一身份</span>
+              <span class="pill">网关限流 · 灰度</span>
+            </div>
+          </div>
+        </div>
+        <div class="flow-arrow">▼</div>
+        <div class="layer">
+          <div class="layer-tag lt-2">应用层<br>20 Domain</div>
+          <div class="layer-box">
+            <h4>业务功能域 · 按职责边界切分</h4>
+            <div class="pill-row">
+              <span class="pill pur">D01 门户工作台</span><span class="pill pur">D02 教务</span><span class="pill pur">D03 学工</span>
+              <span class="pill pur">D04 科研就业</span><span class="pill pur">D05 招生</span><span class="pill pur">D06 人事</span>
+              <span class="pill pur">D07 总务空间</span><span class="pill pur">D08 一张图</span><span class="pill pur">D09 社区</span>
+              <span class="pill pur">D10 图书</span><span class="pill pur">D11 一卡通</span><span class="pill pur">D12 安防</span>
+              <span class="pill pur">D13 流程OA</span><span class="pill pur">D14 活动</span><span class="pill pur">D15 财务</span>
+              <span class="pill pur">D16 数据预警</span><span class="pill pur">D17 移动消息</span><span class="pill pur">D18 在线资源</span>
+              <span class="pill pur">D19 平台治理</span><span class="pill pur">D20 开放集成</span>
+            </div>
+          </div>
+        </div>
+        <div class="flow-arrow">▼</div>
+        <div class="layer">
+          <div class="layer-tag lt-3">领域服务层<br>Service</div>
+          <div class="layer-box">
+            <h4>可复用领域能力 · 跨域调用只走这里</h4>
+            <div class="pill-row">
+              <span class="pill ok">空间服务</span><span class="pill ok">排课引擎</span><span class="pill ok">成绩服务</span>
+              <span class="pill ok">工单调度</span><span class="pill ok">流程引擎</span><span class="pill ok">消息中心</span>
+              <span class="pill ok">预警引擎</span><span class="pill ok">身份中心</span><span class="pill ok">卡账服务</span>
+              <span class="pill ok">指标服务</span><span class="pill ok">学段策略注入</span>
+            </div>
+          </div>
+        </div>
+        <div class="flow-arrow">▼</div>
+        <div class="layer">
+          <div class="layer-tag lt-4">数据层<br>Data</div>
+          <div class="layer-box">
+            <h4>一数一源 · 业务域不重复统计</h4>
+            <div class="pill-row">
+              <span class="pill wr">MySQL 业务库（分租户）</span><span class="pill wr">Redis 缓存/锁</span>
+              <span class="pill wr">ES 全文检索（论坛/公告）</span><span class="pill wr">对象存储（附件/影像）</span>
+              <span class="pill wr">时序库（能耗/门禁/消费）</span><span class="pill wr">RocketMQ 事件总线</span>
+            </div>
+          </div>
+        </div>
+        <div class="flow-arrow">▼</div>
+        <div class="layer">
+          <div class="layer-tag lt-5">集成层<br>Integration</div>
+          <div class="layer-box">
+            <h4>外部系统与硬件 · 通过适配器解耦</h4>
+            <div class="pill-row">
+              <span class="pill te">统一身份 SSO</span><span class="pill te">微信/支付宝</span><span class="pill te">短信/企微/钉钉/公众号</span>
+              <span class="pill te">IoT 网关（门禁/摄像/电表/消防）</span><span class="pill te">第三方教务/财务系统</span><span class="pill te">地图服务</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec-title">领域依赖关系</div>
+      <div class="dep">
+        <div class="dep-col">
+          <h4>平台底座</h4>
+          <div class="role">所有功能域的前置依赖，必须最先冻结</div>
+          <div class="dep-node core">空间主数据 spc_space <span class="st">D07/D08</span></div>
+          <div class="dep-node">流程引擎 wf_* <span class="st">D13</span></div>
+          <div class="dep-node">统一消息 msg_* <span class="st">D17</span></div>
+          <div class="dep-node">平台治理 sys_* <span class="st">D19</span></div>
+        </div>
+        <div class="dep-col">
+          <h4>被空间主数据支撑</h4>
+          <div class="role">教室不再是"教务的教室表"，而是空间的一次引用</div>
+          <div class="dep-node">排课占用 <span class="st">D02</span></div>
+          <div class="dep-node">资产存放位置 <span class="st">D07</span></div>
+          <div class="dep-node">宿舍床位 <span class="st">D03</span></div>
+          <div class="dep-node">门禁与监控点位 <span class="st">D12</span></div>
+          <div class="dep-node">一张图渲染 <span class="st">D08</span></div>
+        </div>
+        <div class="dep-col">
+          <h4>通过集成层连接</h4>
+          <div class="role">硬件与第三方系统只经由适配器进入领域层</div>
+          <div class="dep-node">门禁通行记录 → 考勤 <span class="st">D12→D03</span></div>
+          <div class="dep-node">消费流水 → 资助预警 <span class="st">D11→D03</span></div>
+          <div class="dep-node">缴费回调 → 账单销账 <span class="st">D15</span></div>
+          <div class="dep-node">成绩分析 → 预警记录 <span class="st">D02→D16</span></div>
+          <div class="dep-node">事件总线 → 消息推送 <span class="st">D17</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOMAINS -->
+    <section id="view-domains" class="hidden">
+      <div class="page-head">
+        <h2>功能域全景</h2>
+        <p>点击卡片展开子模块明细。每个子模块标注学段归属（中 / 大 / 通用）、主要端与对应数据表。</p>
+      </div>
+      <div class="toolbar">
+        <div class="chipset" id="f-stage">
+          <button class="chip on" data-v="all">全部学段</button>
+          <button class="chip" data-v="M">中学相关</button>
+          <button class="chip" data-v="U">大学相关</button>
+        </div>
+        <div class="chipset" id="f-prio">
+          <button class="chip on" data-v="all">全部优先级</button>
+          <button class="chip" data-v="P0">P0 核心</button>
+          <button class="chip" data-v="P1">P1 重要</button>
+          <button class="chip" data-v="P2">P2 增强</button>
+        </div>
+        <div class="chipset" id="f-side">
+          <button class="chip on" data-v="all">全部端</button>
+          <button class="chip" data-v="PC">PC</button>
+          <button class="chip" data-v="MOB">移动</button>
+          <button class="chip" data-v="BIG">大屏</button>
+        </div>
+        <div class="spacer"></div>
+        <input class="search" id="search" type="search" placeholder="搜索模块 / 功能 / 数据表…">
+      </div>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <!-- ROLES -->
+    <section id="view-roles" class="hidden">
+      <div class="page-head">
+        <h2>角色与数据权限</h2>
+        <p>角色 → 权限 → 数据范围三层。角色决定"能否进菜单"，数据范围决定"进去看到谁的数据"。</p>
+      </div>
+      <div class="sec-title" style="margin-top:0">数据范围枚举</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:150px">枚举</th><th>含义</th><th style="width:260px">典型角色</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">ALL</td><td>本租户全量数据</td><td>校级领导、财务</td></tr>
+            <tr><td class="mono">CAMPUS</td><td>本校区数据</td><td>校区总务、保卫</td></tr>
+            <tr><td class="mono">ORG_CHILD</td><td>本部门及下级组织</td><td>教务处、院系、德育处</td></tr>
+            <tr><td class="mono">ORG</td><td>本部门</td><td>教研组长、资产管理员</td></tr>
+            <tr><td class="mono">CLASS</td><td>本班 / 本年级</td><td>班主任、辅导员</td></tr>
+            <tr><td class="mono">TEACH_CLASS</td><td>我所授课程涉及的班级</td><td>任课教师</td></tr>
+            <tr><td class="mono">SELF</td><td>仅本人数据</td><td>学生、家长</td></tr>
+            <tr><td class="mono">CUSTOM</td><td>自定义组织集合</td><td>专项工作组、评估组</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="sec-title">角色清单</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:70px">编码</th><th style="width:180px">角色</th><th style="width:140px">归属</th><th>典型端</th></tr></thead>
+          <tbody id="roleList"></tbody>
+        </table>
+      </div>
+      <div class="sec-title">功能域 × 角色 权限矩阵</div>
+      <div class="mx-legend">
+        <span><i class="sw sw-full"></i> 全权</span>
+        <span><i class="sw sw-read"></i> 只读 / 受限</span>
+        <span><i class="sw sw-none"></i> 无权限</span>
+        <span style="color:var(--text-3)">横向滚动查看完整矩阵</span>
+      </div>
+      <div class="tbl-wrap"><table class="mx" id="matrix"></table></div>
+    </section>
+
+    <!-- DATA -->
+    <section id="view-data" class="hidden">
+      <div class="page-head">
+        <h2>数据模型设计</h2>
+        <p>表名规范 <code style="font-family:var(--mono)">&lt;域前缀&gt;_&lt;业务实体&gt;</code>，全小写下划线。所有业务表强制携带租户与组织字段。</p>
+      </div>
+      <div class="note"><b>学段差异的落地方式：</b>不为中学/大学建两套表。差异由三处承载 —— ① 租户级开关 <span style="font-family:var(--mono)">sys_tenant.stage</span>；② 字段级扩展 <span style="font-family:var(--mono)">ext_json</span>（如大学的 credit、中学的 homeroom_teacher_id）；③ 策略级实现（<span style="font-family:var(--mono)">GradeStrategy</span> / <span style="font-family:var(--mono)">AdmissionStrategy</span> 按 stage 注入不同 Bean）。</div>
+      <div class="sec-title" style="margin-top:0">核心表清单（按域）</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:130px">域前缀</th><th style="width:140px">业务域</th><th>核心表</th></tr></thead>
+          <tbody id="tables"></tbody>
+        </table>
+      </div>
+      <div class="sec-title">公共字段规范</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:170px">字段</th><th style="width:120px">类型</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">id</td><td class="mono">bigint</td><td>主键，雪花 ID</td></tr>
+            <tr><td class="mono">tenant_id</td><td class="mono">bigint</td><td>租户 ID，拦截器自动填充与追加条件</td></tr>
+            <tr><td class="mono">campus_id</td><td class="mono">bigint</td><td>所属校区</td></tr>
+            <tr><td class="mono">org_id</td><td class="mono">bigint</td><td>归属组织（院系/部门/班级）</td></tr>
+            <tr><td class="mono">create_by / create_time</td><td class="mono">bigint / datetime</td><td>创建人与时间，自动填充</td></tr>
+            <tr><td class="mono">update_by / update_time</td><td class="mono">bigint / datetime</td><td>更新人与时间，自动更新</td></tr>
+            <tr><td class="mono">del_flag</td><td class="mono">tinyint</td><td>逻辑删除，0 否 1 是</td></tr>
+            <tr><td class="mono">ext_json</td><td class="mono">json</td><td>扩展字段，承载学段特有属性</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="sec-title">统一响应契约</div>
+      <div class="note" style="font-family:var(--mono);font-size:12px">
+        { "code": <b>0</b>, "msg": "success", "data": { "records": [], "total": 100, "pageNum": 1, "pageSize": 20 } }<br>
+        <span style="font-family:inherit">约定：<b>code === 0</b> 为成功；<b>code === 1</b> 为业务失败（msg 可直接展示给用户）。前端禁止散落 <span style="font-family:var(--mono)">if (res.data)</span> 式判断，统一走拦截器。</span>
+      </div>
+    </section>
+
+    <!-- FLOWS -->
+    <section id="view-flows" class="hidden">
+      <div class="page-head">
+        <h2>关键跨域业务流程</h2>
+        <p>选取 7 条涉及多功能域的关键链路，标注每一步的归属域与联动副作用。</p>
+      </div>
+      <div id="flows"></div>
+    </section>
+
+    <!-- STAGE -->
+    <section id="view-stage" class="hidden">
+      <div class="page-head">
+        <h2>中学 / 大学 差异策略</h2>
+        <p>统一领域模型 + 三层差异承载，杜绝业务代码中散落 <code style="font-family:var(--mono)">if (stage === 'MIDDLE')</code> 式硬判断。</p>
+      </div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:170px">差异点</th><th style="width:220px">中学</th><th style="width:220px">大学</th><th>落地方式</th></tr></thead>
+          <tbody>
+            <tr><td><b>学段标识</b></td><td>初高中 / 预备年级</td><td>本科 / 专科 / 研究生</td><td class="mono">sys_tenant.stage</td></tr>
+            <tr><td><b>教学组织</b></td><td>固定班级 + 班主任制</td><td>选课学分 + 导师 + 课表选课</td><td class="mono">edu_class.homeroom_teacher_id</td></tr>
+            <tr><td><b>学分</b></td><td>无（按学考科目计）</td><td>必修/选修/限选 + 学分台账</td><td class="mono">edu_course.credit</td></tr>
+            <tr><td><b>招生</b></td><td>中考/学区派位/特色招生</td><td>高考统招/提前批/专升本</td><td class="mono">adm_plan.plan_type</td></tr>
+            <tr><td><b>毕业出口</b></td><td>初高中毕业证 + 学籍</td><td>学分修完 + 论文 + 学位</td><td class="mono">edu_graduation_check</td></tr>
+            <tr><td><b>德育量化</b></td><td>核心场景，日常加减分</td><td>一般不启用</td><td class="mono">stu_moral_score</td></tr>
+            <tr><td><b>导师制</b></td><td>无（班主任替代）</td><td>学术导师 + 毕业论文指导</td><td class="mono">res_supervisor</td></tr>
+            <tr><td><b>就业</b></td><td>无（升学导向）</td><td>核心场景，含派遣与档案转递</td><td class="mono">emp_* 系列表</td></tr>
+            <tr><td><b>宿舍</b></td><td>全员住校，统一分配</td><td>部分住校 + 校外住宿</td><td class="mono">stu_checkin.type</td></tr>
+            <tr><td><b>考勤场景</b></td><td>早读/晚自习/寝检/集会</td><td>选课课堂考勤为主</td><td class="mono">cal_attendance_period</td></tr>
+            <tr><td><b>成绩补考</b></td><td>一般不允许，记待及格</td><td>按学分重修</td><td class="mono">edu_score_rule.makeup_policy</td></tr>
+            <tr><td><b>家校沟通</b></td><td>核心场景，班主任主导</td><td>弱化，转为通知与公示</td><td class="mono">stu_guardian_relation.weight</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="sec-title">策略接口设计</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:230px">策略接口</th><th style="width:190px">中学实现</th><th style="width:190px">大学实现</th><th>职责</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">GradeStrategy</td><td>按学考科目、等级赋分</td><td>按学分绩点、GPA</td><td>成绩构成与换算</td></tr>
+            <tr><td class="mono">AdmissionStrategy</td><td>分数合成、平行志愿、调剂</td><td>计划类型匹配、预录取</td><td>录取与分班</td></tr>
+            <tr><td class="mono">CreditStrategy</td><td>空实现（不产出学分台账）</td><td>学分修读、毕业审核</td><td>学分与毕业资格</td></tr>
+            <tr><td class="mono">DutyStrategy</td><td>班主任 + 德育量化</td><td>导师 + 学业指导</td><td>学生归属责任人与跟进任务</td></tr>
+            <tr><td class="mono">ScheduleRuleStrategy</td><td>固定节次作息表</td><td>选课轮次 + 时间段冲突</td><td>排课约束集</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ROADMAP -->
+    <section id="view-roadmap" class="hidden">
+      <div class="page-head">
+        <h2>实施路线</h2>
+        <p>五期推进。P1 的空间主数据与流程引擎是所有后续期次的前置，必须最先冻结。</p>
+      </div>
+      <div class="road" id="road"></div>
+      <div class="sec-title">风险登记</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead><tr><th style="width:230px">风险</th><th style="width:80px">影响</th><th>应对</th></tr></thead>
+          <tbody>
+            <tr><td>排课规则过于灵活导致无法收敛</td><td class="nowrap"><span class="tag p0">高</span></td><td>硬约束先行、软约束可配置，保留手工干预与冲突清单</td></tr>
+            <tr><td>中学/大学需求差异持续扩大</td><td class="nowrap"><span class="tag p0">高</span></td><td>差异必须落在 ext_json 与策略层，禁止业务代码散落 stage 判断</td></tr>
+            <tr><td>门禁/一卡通厂商接口不稳定</td><td class="nowrap"><span class="tag p1">中高</span></td><td>设备层统一抽象 + 消息队列解耦 + 断网续传</td></tr>
+            <tr><td>跨部门数据口径不一致</td><td class="nowrap"><span class="tag p1">中</span></td><td>指标口径集中定义并评审，业务域不做二次统计</td></tr>
+            <tr><td>学籍与成绩等合规数据被随意改动</td><td class="nowrap"><span class="tag p0">高</span></td><td>关键表只增不改 + 操作日志 + 导出审批 + 定期审计</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="footer">
+      <span>智慧校园管理系统 · 交互式设计蓝图 v1.0</span>
+      <span>Vue3 + TypeScript + Element Plus + Tailwind ｜ Spring Boot + MyBatis-Plus + Nacos + MySQL 8 + Redis</span>
+    </div>
+  </main>
+</div>
+
+<script>
+/* ============================================================
+   DATA
+   ============================================================ */
+const DOMAINS=[
+{code:"D01",name:"门户与工作台",pri:"P0",stage:["M","U"],side:["PC","MOB"],en:"Common",
+ sum:"学校门户、栏目装修、个人工作台、待办中心、校历日程、消息聚合",
+ mods:[
+  {n:"学校门户",d:"Banner 轮播、通知公告、新闻要闻、专题入口、常用链接；支持中学版/大学版/院系版多套模板",tb:"sys_portal_page / sys_portal_block / sys_portal_content"},
+  {n:"个人工作台",d:"待办、消息、日程、课表、本周概览五卡片聚合；待办直接来自流程引擎实例任务",tb:"—"},
+  {n:"待办中心",d:"待我审批 / 待我处理 / 被催办 / 已办 四分类，支持同节点批量通过",tb:"wf_task"},
+  {n:"校历与学期",d:"学期起止周次、节假日调休、期中期末考试周；月/周/列表三视图",tb:"cal_holiday / cal_schedule"},
+  {n:"个人日程提醒",d:"自定义与循环日程，提醒复用统一推送通道",tb:"cal_schedule / msg_task"},
+  {n:"应用中心",d:"按角色聚合可用应用入口，支持置顶与自定义排序",tb:"sys_user_pref"}]},
+
+{code:"D02",name:"教务管理",pri:"P0",stage:["M","U"],side:["PC","MOB"],en:"Common",
+ sum:"学年学期、课程管理、排课引擎、调代课、考务、成绩、教材、工作量、听课评课、选课学分",
+ mods:[
+  {n:"学年学期与教学计划",d:"学期基准、教学周数、节假日；按院系编制开设课程与学时学分",tb:"edu_term / edu_plan / cal_holiday"},
+  {n:"课程与教学班",d:"课程主档（学分/学时/性质）、教学班（年级/专业/班主任/教室）、开课关系",tb:"edu_course / edu_class / edu_class_course"},
+  {n:"排课引擎",d:"硬约束（教师/教室/班级三重冲突）+ 软约束（容量/类型/均衡度）；启发式求解 + 拖拽半自动调整",tb:"edu_schedule / edu_schedule_change"},
+  {n:"调课代课停课",d:"调课需冲突校验与双边通知；代课保留来源痕迹；批量停课自动推送",tb:"edu_schedule_change / edu_substitution"},
+  {n:"考务管理",d:"考试计划、考场编排、考生座位、试卷结构；按班级整表录入批量事务写入",tb:"edu_exam_plan / edu_exam_room / edu_exam_arrange"},
+  {n:"成绩管理",d:"成绩构成规则可配置（平时/期中/期末占比）；补考重修策略分学段；统计分析与预警数据源",tb:"edu_score / edu_score_item / edu_score_rule"},
+  {n:"教材教辅",d:"按教学班统计征订、教材科确认发放、库存与退库，可对接财务收费",tb:"edu_textbook"},
+  {n:"教研组与工作量",d:"教研组与集体备课；任课/班主任/阅卷/答疑工作量折算，输出至绩效与经费核算",tb:"edu_workload"},
+  {n:"听课评课督导",d:"督导/同行/学生三类听课任务，结构化评课表归档形成教师教学质量画像",tb:"edu_lesson_visit / edu_course_eval"},
+  {n:"选课与学分（大学）",d:"学生选课、退课、学分台账、已获/在修/待修、毕业资格逐条审核",tb:"edu_enrollment / edu_credit_ledger / edu_program"}]},
+
+{code:"D03",name:"学工与学生管理",pri:"P0",stage:["M"],side:["PC","MOB"],en:"Middle",
+ sum:"学生档案、学籍异动、班级管理、考勤、奖惩、资助、心理普查、综合素质评价、宿舍、家校沟通",
+ mods:[
+  {n:"学生档案与家长关系",d:"学生主档（学号/证件/籍贯/年级/班级/状态）；家长多绑定、区分主监护人",tb:"stu_student / stu_guardian_relation"},
+  {n:"学籍异动",d:"转专业/转班/转学/休学复学/退学/降级/保留学籍/异地上学；先冻结旧记录再新增，不做覆盖",tb:"stu_status_change"},
+  {n:"班级管理",d:"班级建档、成员批量生成、班干部、座位表、班级日志、班费",tb:"edu_class / stu_class"},
+  {n:"考勤管理",d:"课堂点名、早读晚自习、寝检、会场签到、请假外出；门禁与课表比对判定迟到早退",tb:"stu_attendance / cal_attendance_period"},
+  {n:"奖惩管理",d:"荣誉与处分全流程；处分强制关联申诉入口与留校察看到期提醒",tb:"stu_award / stu_punish / stu_appeal"},
+  {n:"学生资助",d:"家庭困难认定、奖助学金、助学贷款、勤工助学岗位与打卡发放",tb:"stu_aid_family / stu_aid_grant / stu_aid_work"},
+  {n:"心理健康",d:"新生普查与年度普测、咨询记录、危机分级上报与转介；档案仅咨询师可见",tb:"stu_psych_assess / stu_psych_record"},
+  {n:"综合素质评价",d:"德智体美劳多维采集，来源含成绩、获奖、志愿时长、量化评价；归档导出 PDF",tb:"stu_evaluation / stu_moral_score"},
+  {n:"班主任工作台",d:"课表、出勤异常名单、成绩预警、德育量化、家校沟通、班务待办六合一聚合视图",tb:"—"},
+  {n:"宿舍管理",d:"楼栋房间床位三级；按班级分区批量分配、调宿校验、留宿退宿；设施报修联动 D07",tb:"drm_building / drm_room / drm_bed / stu_checkin"},
+  {n:"家校沟通",d:"分类通知与回执催办、家长会签到与评分、家长学校、沟通记录归档、家长端服务",tb:"cms_notice / stu_guardian_relation"}]},
+
+{code:"D04",name:"教学科研与就业",pri:"P1",stage:["U"],side:["PC"],en:"University",
+ sum:"科研项目与经费、成果登记、实验室平台、学术讲座、导师制、学位论文、就业全流程",
+ mods:[
+  {n:"科研项目与经费",d:"项目立项、成员、预算到账、支出报销关联流程、状态跟踪",tb:"res_project / res_fund / res_expense"},
+  {n:"科研成果登记",d:"论文、专利、著作、获奖；DOI/影响因子/检索状态，支持批量导入",tb:"res_achievement"},
+  {n:"实验室与科研平台",d:"平台档案、依托单位、场地关联空间、设备清单关联资产、开放共享规则",tb:"res_lab"},
+  {n:"学术讲座与会议",d:"申请审批发布、报名签到、学分认定、报告人库",tb:"evt_activity / res_achievement"},
+  {n:"导师制与学位论文",d:"导师库、选题申报、开题/中期/送审/答辩节点、查重记录、答辩考场冲突检测",tb:"res_supervisor / res_thesis_topic / res_defense"},
+  {n:"就业管理",d:"就业意向、落实登记、三方协议、派遣与档案转递、就业统计",tb:"emp_intention / emp_employment / emp_agreement / emp_dispatch"},
+  {n:"校园招聘",d:"企业入驻审核、岗位发布、学生投递、简历库、招聘会排期",tb:"emp_recruit / emp_resume"},
+  {n:"生涯规划",d:"测评、目标管理、咨询预约、导师匹配",tb:"emp_counsel"}]},
+
+{code:"D05",name:"招生与入学",pri:"P0",stage:["M","U"],side:["PC"],en:"Middle",
+ sum:"招生计划、报名志愿、录取分班、报到注册、迎新、通知书发放；大学侧复用框架",
+ mods:[
+  {n:"招生计划",d:"年度计划编制与分解、招生区域、计划数与班级数对应",tb:"adm_plan"},
+  {n:"报名与志愿",d:"考生信息采集、志愿填报、成绩录入、平行志愿与调剂规则",tb:"adm_enroll / adm_score"},
+  {n:"录取与分班",d:"按分数与志愿合成录取结果、生成班级名单、公示期与异议处理",tb:"adm_admit"},
+  {n:"报到注册",d:"录取新生报到确认、缴费状态核对、学籍建立",tb:"adm_checkin"},
+  {n:"通知书与防伪",d:"通知书打印邮寄/现场发放，含防伪二维码与扫码验真",tb:"adm_notice"},
+  {n:"迎新与入学教育",d:"入学教育、军训、家长会、新生礼包与资源包推送",tb:"evt_activity / cal_schedule"}]},
+
+{code:"D06",name:"人事与师资",pri:"P1",stage:["M","U"],side:["PC"],en:"Common",
+ sum:"教职工档案、人事异动、岗位编制、薪酬代发、考核评优、职称评审、培训发展、工作量核算",
+ mods:[
+  {n:"教职工档案",d:"工号、部门岗位、职称、入职日期、合同类型、学历学位、专兼职情况",tb:"hr_employee"},
+  {n:"岗位与编制",d:"岗位序列、职级、编制数、在编与超编统计",tb:"hr_position"},
+  {n:"合同管理",d:"合同起止与类型、续签提醒、到期预警",tb:"hr_contract"},
+  {n:"人事异动",d:"入职、调动、晋升、离职、退休；与账号权限开闭联动",tb:"hr_transfer"},
+  {n:"教职工考勤",d:"排班、刷卡、请假加班出差、异常统计",tb:"hr_attendance"},
+  {n:"薪酬代发",d:"明细按权限逐级脱敏：财务见明细、部门见汇总、个人见本人",tb:"hr_payroll"},
+  {n:"绩效考核评优",d:"考核周期、指标、评分、结果与申诉",tb:"hr_performance"},
+  {n:"职称评审",d:"申报、材料、评审、公示、结果归档",tb:"hr_title"},
+  {n:"培训发展",d:"培训计划、报名、学时记录、证书、与教师发展档案打通",tb:"hr_training"},
+  {n:"工作量核算",d:"任教/行政/班主任/论文指导折算，来源 D02，结果供绩效与经费使用",tb:"hr_workload / edu_workload"}]},
+
+{code:"D07",name:"总务与空间",pri:"P0",stage:["M","U"],side:["PC","MOB"],en:"Common",
+ sum:"空间主数据、教室分布、空间预约、资产采购、报修工单、餐饮交通、能耗、保洁绿化、基建消防",
+ mods:[
+  {n:"空间主数据（底座）",d:"校区-楼栋-楼层-房间四级模型；教学/宿舍/办公/通行属性组；统一空间编码与二维码",tb:"spc_campus / spc_building / spc_floor / spc_space"},
+  {n:"教室分布管理",d:"教室台账按楼栋楼层类型查询；占用来自排课、故障来自工单、清洁来自保洁",tb:"spc_space / spc_space_equip"},
+  {n:"空间预约",d:"教室、会议室、功能房、场馆、实验室预约；时间重叠/容量/停用/重复四维校验",tb:"spc_booking / spc_booking_apply"},
+  {n:"资产设备管理",d:"分类树、台账、事务（入库领用调拨维修报废）、盘点差异、保养计划、月度折旧",tb:"ast_category / ast_item / ast_transaction / ast_check"},
+  {n:"采购与供应商",d:"需求申请、预算校验、多级审批、询价比价（≥3 家）、订单到货验收、合同",tb:"proc_supplier / proc_requirement / proc_purchase / proc_receipt"},
+  {n:"报修工单",d:"六态状态机；按园区+技能+负载智能派单；SLA 超时升级；验收评价回写绩效",tb:"proc_repair_order / proc_repair_log"},
+  {n:"巡检保养",d:"巡检计划、路线、点位打卡、备件更换记录",tb:"proc_repair_plan / ast_maintain"},
+  {n:"餐饮管理",d:"食堂档口、菜品与每日菜单、食安留样与明厨亮灶、消费对接一卡通",tb:"cat_canteen / cat_stall / cat_dish / cat_menu"},
+  {n:"班车与交通",d:"线路站点时刻表、车辆档案、乘车记录、约车申请",tb:"traf_line / traf_stop / traf_vehicle / traf_trip"},
+  {n:"能耗管理",d:"水电煤表计接入、按空间楼栋月度统计、部门分摊、超额预警",tb:"spc_energy_reading / dwt_indicator"},
+  {n:"保洁与绿化",d:"保洁区域排班、验收评分、绿化养护台账",tb:"proc_clean / proc_green"},
+  {n:"基建与消防",d:"建设改造项目全流程、校舍维修台账、消防检查与隐患闭环",tb:"proc_contract / sec_hazard"}]},
+
+{code:"D08",name:"空间可视化",pri:"P1",stage:["M","U"],side:["PC","BIG"],en:"Common",
+ sum:"校园一张图、楼层平面图、教室分布检索、空教室查询、设备点位、人流热力、3D 孪生预留",
+ mods:[
+  {n:"校园一张图",d:"SVG 底图 + 楼栋图层；叠加教室占用、门禁点位、监控点位、报修热区、食堂人流",tb:"spc_floor_plan / spc_space"},
+  {n:"楼层平面图",d:"点选楼栋→楼层→房间高亮，按状态（空闲/使用中/待清洁/故障）着色过滤",tb:"spc_floor_plan / spc_space.bounding_box"},
+  {n:"空间检索",d:"按名称编号类型楼层容量查；找空教室、找有投影仪的大教室、找最近自习位",tb:"spc_space"},
+  {n:"设备点位分布",d:"摄像头、门禁、消防、电表在图上叠加与点击下钻",tb:"sec_device"},
+  {n:"人流热力",d:"基于门禁与签到的时段热力",tb:"sec_access_log"},
+  {n:"3D 孪生（预留）",d:"空间表预留 model_url 与 x/y/z 字段，本期不做模型制作",tb:"spc_space.ext_json"}]},
+
+{code:"D09",name:"校园社区与信息发布",pri:"P0",stage:["M","U"],side:["PC","MOB","BIG"],en:"Common",
+ sum:"公告栏、校园论坛、话题热榜、意见箱、校友会、大屏播报、推送编排、敏感词审核",
+ mods:[
+  {n:"公告栏",d:"分类、置顶、定时发布与自动失效；定向到校区/组织/班级/角色/名单；可要求回执并催办",tb:"cms_notice / cms_notice_target / cms_notice_read"},
+  {n:"校园论坛",d:"版块、话题、评论层级、点赞收藏举报；置顶加精精华与浏览回复计数",tb:"cms_board / cms_topic / cms_comment / cms_reaction"},
+  {n:"内容安全审核",d:"敏感词实时检测命中转人工审核；举报处置与累计违规自动禁言；后端强校验不可只靠前端",tb:"cms_sensitive / cms_report"},
+  {n:"意见箱",d:"匿名或实名投稿、流转归口部门、回访与满意度评价",tb:"cms_topic / wf_instance"},
+  {n:"校友会",d:"注册审核、班级通讯录、校友活动、捐赠、返校预约",tb:"cms_alumnus"},
+  {n:"大屏播报",d:"公告新闻滚动播放、多屏模板、内容审核流",tb:"cms_notice"},
+  {n:"推送编排",d:"多通道组合（站内/短信/企微/公众号）、定时与条件触发",tb:"msg_task / msg_template"}]},
+
+{code:"D10",name:"图书与文献",pri:"P2",stage:["M","U"],side:["PC"],en:"Common",
+ sum:"馆藏编目、借阅续借预约、座位预约、入馆闸机、读者证、荐购、电子资源",
+ mods:[
+  {n:"馆藏与副本",d:"编目（书号/作者/分类/索书号）、副本管理、库存盘点",tb:"lib_book / lib_copy"},
+  {n:"借阅服务",d:"借还、续借次数限制、预约队列、逾期提醒与罚金",tb:"lib_lend / lib_reserve"},
+  {n:"座位预约",d:"自习室座位图、时段预约、签到与违约处理",tb:"lib_seat / lib_seat_booking"},
+  {n:"入馆闸机",d:"读者证与学生卡绑定，对接门禁设备事件",tb:"sec_device / lib_reader"},
+  {n:"荐购与采购",d:"学生荐购提交、图书馆审核、转采购流程",tb:"lib_purchase / proc_requirement"},
+  {n:"电子资源",d:"数据库列表、访问授权、访问量统计",tb:"lib_book.ext_json"}]},
+
+{code:"D11",name:"一卡通与支付",pri:"P1",stage:["M","U"],side:["PC","MOB"],en:"Common",
+ sum:"卡账户、充值挂失、消费流水、食堂消费、补贴发放、消费限额、异常预警、商户对账",
+ mods:[
+  {n:"卡账户管理",d:"卡号、人员绑定、账户类型、余额、挂失补办与销卡",tb:"ecard_account"},
+  {n:"充值与挂失",d:"多渠道充值、订单对账、挂失与补办流程",tb:"ecard_topup"},
+  {n:"消费流水",d:"全渠道交易记录与余额快照；支撑资助预警与经营分析",tb:"ecard_txn"},
+  {n:"补贴发放",d:"批次管理、对象范围、有效期；与 D03 资助模块联动，打卡幂等",tb:"ecard_subsidy"},
+  {n:"消费限额",d:"按类别设置日/月限额与商户白名单",tb:"ecard_limit"},
+  {n:"商户管理",d:"食堂档口、超市、浴室、图书馆等商户档案与费率",tb:"ecard_merchant"},
+  {n:"对账结算",d:"账期、应结实结、差异处理",tb:"ecard_reconcile"},
+  {n:"异常预警",d:"短时大额、非常规时段高频、异常地点消费规则",tb:"dwt_warn_rule"}]},
+
+{code:"D12",name:"安防与应急",pri:"P1",stage:["M","U"],side:["PC","MOB"],en:"Common",
+ sum:"门禁点位、访客管理、视频监控、巡更值班、消防隐患、一键报警、应急预案、事件上报",
+ mods:[
+  {n:"设备与点位",d:"门禁/摄像/消防/电表/水表/烟感/报警柱统一注册，关联空间与厂商 SN",tb:"sec_device"},
+  {n:"门禁通行",d:"人行与车行通道、方向、凭证类型（人脸/卡/二维码）、通行记录查询",tb:"sec_access_log"},
+  {n:"访客管理",d:"被访人在线预约→访客填资料→审批→生成通行码→到访核验→离场核销",tb:"sec_visitor"},
+  {n:"视频监控对接",d:"厂商平台对接与实时预览回放入口（不在本系统存视频流）",tb:"sec_device.ext_json"},
+  {n:"巡更与值班",d:"巡更计划、路线、打卡点、执行记录与异常告警",tb:"sec_patrol"},
+  {n:"消防与隐患",d:"检查计划、隐患登记、整改责任人、期限与闭环提醒",tb:"sec_hazard"},
+  {n:"应急预案",d:"预案分类、附件、责任人、演练记录、一键下发（广播+短信+企微）",tb:"sec_emergency"},
+  {n:"事件处置",d:"治安/交通事故/伤病/舆情上报、流转、结案",tb:"sec_incident"}]},
+
+{code:"D13",name:"流程与 OA",pri:"P0",stage:["M","U"],side:["PC","MOB"],en:"Common",
+ sum:"流程引擎、请假外出、报销、用章、证明开具、合同审批、会议室、办公用品、出差、公文督办",
+ mods:[
+  {n:"流程引擎内核",d:"流程定义+节点+实例+任务+日志五表；审批人规则七类；并行网关、会签或签、驳回重提、加签转办委托",tb:"wf_definition / wf_node / wf_instance / wf_task / wf_log"},
+  {n:"可配置表单",d:"拖拽字段、必填、条件显示；表单与业务表解耦",tb:"wf_definition.form_json"},
+  {n:"请假与外出",d:"班主任/辅导员审批，超三天加签教务；通过后联动考勤豁免、课表标记、门禁权限临时关闭",tb:"stu_leave / wf_instance"},
+  {n:"报销管理",d:"多级审批与金额分级、超预算阻断、通过后推送财务",tb:"fin_reimburse / wf_task"},
+  {n:"用章与证明",d:"用章类型份数留痕；学生证明按学段策略自动或人工审核",tb:"wf_instance"},
+  {n:"采购申请",d:"接 D07 采购，含预算校验节点",tb:"proc_requirement"},
+  {n:"会议室与办公用品",d:"会议室预约联动空间；办公用品申领与库存",tb:"spc_booking / ast_item"},
+  {n:"出差与公文",d:"出差申请行程报销；公文拟稿会签印发；督办任务跟踪",tb:"wf_instance / fin_reimburse"}]},
+
+{code:"D14",name:"活动与组织",pri:"P2",stage:["M","U"],side:["PC","MOB"],en:"Common",
+ sum:"活动发布报名签到、社团管理招新、志愿服务、学生组织、竞赛讲座、评优评先",
+ mods:[
+  {n:"活动全流程",d:"发布、报名、审核、签到（带时效签名二维码防代签）、容量与随行人数控制",tb:"evt_activity / evt_signup / evt_checkin"},
+  {n:"社团管理",d:"社团档案、负责人、指导教师、成员、招新季管理",tb:"club_info / club_member"},
+  {n:"志愿服务",d:"服务时长记录、认证审核、证书编号生成；时长计入综合素质实践环节",tb:"vol_record"},
+  {n:"学生组织",d:"学生会、团委、年级会等组织架构与换届管理",tb:"stu_union"},
+  {n:"竞赛与讲座",d:"报名、赛程、获奖记录；讲座可关联学分认定",tb:"evt_award / evt_activity"},
+  {n:"评优评先",d:"奖项定义、参评人、结果公示、证书导出",tb:"evt_award"}]},
+
+{code:"D15",name:"财务与收费",pri:"P2",stage:["M","U"],side:["PC"],en:"Common",
+ sum:"收费项目、账单生成、缴费欠费、财务凭证、预算、经费报销、财务看板",
+ mods:[
+  {n:"收费项目与标准",d:"项目定义、金额、适用对象、是否必缴、减免规则与审批",tb:"fin_fee_item"},
+  {n:"账单与缴费",d:"收费项目→账单→缴费三段式；对接微信/支付宝；回调销账与幂等",tb:"fin_fee_bill / fin_payment"},
+  {n:"欠费管理",d:"欠费台账、催缴记录、分层催缴策略",tb:"fin_arrears"},
+  {n:"财务凭证",d:"记账、科目、金额、附件、状态与审核",tb:"fin_voucher"},
+  {n:"预算管理",d:"部门科目年度预算、已用额度、超支阻断",tb:"fin_budget"},
+  {n:"经费报销",d:"教学/科研经费报销，与流程引擎联动",tb:"fin_reimburse / res_expense"},
+  {n:"财务看板",d:"收入结构、预算执行率、缴费率、欠费分布",tb:"dwt_report"}]},
+
+{code:"D16",name:"数据中心与预警",pri:"P1",stage:["M","U"],side:["PC","BIG"],en:"Common",
+ sum:"指标体系、领导驾驶舱、六类预警引擎、报表中心、数据大屏",
+ mods:[
+  {n:"指标体系",d:"按教学/学工/总务/安全/财务/人事主题域定义口径、周期、维度、责任部门；口径集中评审",tb:"dwt_indicator"},
+  {n:"领导驾驶舱",d:"全校概览与关键趋势；教学/学工/总务多视图切换",tb:"dwt_dashboard"},
+  {n:"学业预警",d:"连续不及格、均分低于阈值、累计学分落后计划超 15%",tb:"dwt_warn_rule / dwt_warn_record"},
+  {n:"资助预警",d:"余额持续偏低 + 消费异常低 + 突发高额组合判定",tb:"dwt_warn_record"},
+  {n:"心理预警",d:"量表越线仅统计级推送，不带原始分与个体明细",tb:"dwt_warn_record"},
+  {n:"安全预警",d:"深夜未归、周末留校异常、门禁异常徘徊",tb:"dwt_warn_record"},
+  {n:"出勤预警",d:"一周旷课超阈值、连续缺勤自动推送班主任",tb:"dwt_warn_record"},
+  {n:"财务预警",d:"部门预算超支、缴费异常集中",tb:"dwt_warn_record"},
+  {n:"报表中心",d:"自定义维度与指标集、样式配置、行级权限",tb:"dwt_report"}]},
+
+{code:"D17",name:"移动端与消息",pri:"P1",stage:["M","U"],side:["MOB"],en:"Common",
+ sum:"移动工作台、统一推送中心（站内/短信/企微/钉钉/公众号）、扫码、消息中心、IM 集成",
+ mods:[
+  {n:"移动工作台",d:"待办、消息、审批、扫码（门禁/报修/签到/消费）、课表、考勤打卡",tb:"—"},
+  {n:"统一推送中心",d:"模板 + 通道 + 任务 + 记录 + 订阅五表；按优先级与订阅偏好选通道",tb:"msg_template / msg_channel / msg_task / msg_record / msg_subscription"},
+  {n:"防打扰机制",d:"普通/重要/紧急三级、免打扰时段、同事件多对象合并为一条",tb:"msg_task"},
+  {n:"送达追踪",d:"回执率统计、未达达自动升级与催办",tb:"msg_record"},
+  {n:"扫码路由",d:"统一 scanCode 封装，按二维码前缀路由到门禁/签到/报修/盘点",tb:"—"},
+  {n:"IM 集成",d:"企微/钉钉工作台嵌入、消息卡片跳转",tb:"msg_channel"}]},
+
+{code:"D18",name:"教学资源与在线学习",pri:"P2",stage:["M","U"],side:["PC","MOB"],en:"Common",
+ sum:"课件资源库、题库组卷、在线课程、作业提交批改、答疑、错题本、学习分析",
+ mods:[
+  {n:"资源库",d:"课件/文档/视频/音频，按课程章节归档，版本管理与可见范围",tb:"res_courseware"},
+  {n:"题库与组卷",d:"题型难度知识点标签、手动组卷与随机抽组卷",tb:"res_bank / res_exam_paper"},
+  {n:"在线课程",d:"章节视频、学习进度跟踪、完课证书；大学侧可对接慕课学分认定",tb:"res_online_course"},
+  {n:"作业管理",d:"布置、截止提醒、附件提交、批改与订正（中学侧重）",tb:"res_homework / res_submission"},
+  {n:"答疑与错题",d:"提问回答点赞采纳；错题本自动归集（中学侧重）",tb:"res_qa"},
+  {n:"学习分析",d:"进度与成绩相关性、章节掌握度、预警（大学侧重）",tb:"dwt_indicator"}]},
+
+{code:"D19",name:"平台治理",pri:"P0",stage:["M","U"],side:["PC"],en:"Common",
+ sum:"租户校区、组织用户、角色权限、字典参数、编码规则、定时任务、日志审计、附件、导入模板、监控",
+ mods:[
+  {n:"租户与校区",d:"学校租户开通、校区维护、跨校区数据可见范围配置",tb:"sys_tenant / sys_campus"},
+  {n:"组织架构",d:"院系/部门/年级/班级/教研组树形维护、调整与历史归档",tb:"sys_org"},
+  {n:"用户管理",d:"教师/学生/家长/后勤账号来源统一；学生来自 D03、教职工来自 D06",tb:"sys_user"},
+  {n:"角色与权限",d:"RBAC 角色-菜单-按钮-数据范围；角色复制、带失效期的临时授权",tb:"sys_role / sys_menu / sys_user_role / sys_data_scope"},
+  {n:"字典与参数",d:"统一码表（性别/民族/学历/课程性质/奖惩类型/资产分类…）与系统参数",tb:"sys_dict / sys_dict_item / sys_param"},
+  {n:"编码规则",d:"学号、工号、资产编号、空间编码、单据号的生成规则配置",tb:"sys_code_rule"},
+  {n:"定时任务",d:"考勤统计、折旧计提、预警扫描、推送任务调度与失败告警",tb:"sys_job"},
+  {n:"日志审计",d:"登录日志、操作日志、数据导出日志；导出需审批并留痕",tb:"sys_log"},
+  {n:"附件与模板",d:"统一文件服务（预览/转换/水印/病毒扫描）、导入导出模板与校验报告",tb:"sys_file / sys_template"}]},
+
+{code:"D20",name:"开放平台与集成",pri:"P1",stage:["M","U"],side:["API"],en:"Common",
+ sum:"SSO 统一认证、支付集成、消息通道、IoT 网关、开放 API 网关、数据交换 ETL、第三方对接",
+ mods:[
+  {n:"统一身份认证",d:"CAS / OAuth2 / OIDC / LDAP / 企微扫码 / 公众号，按租户配置",tb:"sys_user"},
+  {n:"支付集成",d:"微信支付、支付宝、聚合收银台；回调幂等与对账",tb:"fin_payment / ecard_topup"},
+  {n:"消息通道适配",d:"短信网关、企微机器人与应用、钉钉、公众号模板消息、邮件 SMTP",tb:"msg_channel"},
+  {n:"IoT 网关",d:"MQTT Broker + 协议适配（Modbus/TCP/HTTP）；设备统一注册，采集入时序存储",tb:"sec_device"},
+  {n:"开放 API 网关",d:"AppKey/Secret、签名、限流、Webhook 订阅、接口文档门户",tb:"—"},
+  {n:"数据交换 ETL",d:"库表直连视图、文件交换、增量同步",tb:"—"},
+  {n:"第三方对接",d:"财务系统、门禁厂商平台、教务厂商系统、实名认证、地图天气",tb:"—"}]}
+];
+
+const ROLES=[
+["R001","校级领导 / 校长","校领导"],["R002","教务处主任 / 教务员","教务处"],["R003","教研组长 / 教务主任","院系"],
+["R004","任课教师","教学单位"],["R005","班主任 / 主辅班主任","班级"],["R006","年级组长 / 德育处","学工"],
+["R007","辅导员 / 学工干事","学工"],["R008","学生","学生"],["R009","家长","家长"],["R010","宿管员","后勤"],
+["R011","食堂档口 / 餐饮管理员","后勤"],["R012","物业主管","后勤"],["R013","维修工 / 技工","后勤"],
+["R014","保卫处 / 门卫","安保"],["R015","财务人员","财务"],["R016","资产管理员","总务"],["R017","采购员 / 招标专员","总务"],
+["R018","图书管理员","图书馆"],["R019","一卡通管理员","财务"],["R020","心理咨询师","学工"],["R021","校友 / 毕业生","校友会"],
+["R022","系统管理员 / 信息中心","信息中心"]
+];
+
+const MATRIX_COLS=["D01 门户","D02 教务","D03 学工","D04 科研就业","D05 招生","D06 人事","D07 总务","D08 一张图","D09 社区","D11 一卡通","D12 安防","D13 流程","D16 数据","D19 平台"];
+const MATRIX_ROWS=[
+["R001 校领导"],["R002 教务"],["R003 教研组长"],["R004 任课教师"],["R005 班主任"],
+["R006 德育处/年级组"],["R007 辅导员"],["R008 学生"],["R009 家长"],["R010 宿管员"],
+["R011 餐饮管理员"],["R012 物业主管"],["R013 维修工"],["R014 保卫处"],["R015 财务"],
+["R016 资产管理员"],["R017 采购员"],["R018 图书管理员"],["R019 一卡通管理员"],["R020 心理咨询师"],
+["R021 校友"],["R022 系统管理员"]
+];
+/* 1=全权 2=只读 0=无 */
+const MATRIX_FILL=[
+/*R001*/[1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+/*R002*/[1,1,2,0,0,0,1,1,1,0,0,1,2,0],
+/*R003*/[1,1,1,0,0,0,1,0,1,0,0,1,0,0],
+/*R004*/[1,1,2,0,0,0,2,1,1,0,0,1,0,0],
+/*R005*/[1,1,2,0,0,0,1,1,1,0,0,1,2,0],
+/*R006*/[1,1,1,0,0,0,1,1,1,0,0,1,2,0],
+/*R007*/[1,1,1,1,0,0,1,1,1,0,0,1,2,0],
+/*R008*/[1,1,2,0,0,0,2,1,1,1,0,1,0,0],
+/*R009*/[1,0,2,0,0,0,0,0,1,1,0,0,0,0],
+/*R010*/[1,1,1,0,0,0,1,0,1,0,0,1,0,0],
+/*R011*/[1,0,0,0,0,0,1,0,1,1,0,1,0,0],
+/*R012*/[1,0,0,0,0,0,1,1,1,0,1,1,2,0],
+/*R013*/[1,0,0,0,0,0,1,0,0,0,0,1,0,0],
+/*R014*/[1,0,0,0,0,0,1,1,1,0,1,1,2,0],
+/*R015*/[1,0,2,1,0,1,1,0,1,1,0,1,1,0],
+/*R016*/[1,0,0,0,0,0,1,1,1,0,0,1,2,0],
+/*R017*/[1,0,0,0,0,0,1,0,1,0,0,1,2,0],
+/*R018*/[1,0,0,0,0,0,1,0,1,1,0,1,0,0],
+/*R019*/[1,0,0,0,0,0,1,0,1,1,0,1,2,0],
+/*R020*/[1,0,1,0,0,0,0,0,1,0,0,1,2,0],
+/*R021*/[1,0,0,0,0,0,0,0,1,0,0,0,0,0],
+/*R022*/[1,0,0,0,0,0,1,1,1,1,1,1,1,1]
+];
+
+const TABLES=[
+["sys_","平台治理","sys_tenant, sys_campus, sys_org, sys_user, sys_role, sys_menu, sys_user_role, sys_data_scope, sys_dict, sys_dict_item, sys_param, sys_code_rule, sys_job, sys_log, sys_file, sys_template"],
+["spc_","空间","spc_campus, spc_building, spc_floor, spc_space, spc_space_equip, spc_booking, spc_booking_apply, spc_floor_plan"],
+["edu_","教务","edu_term, edu_plan, edu_course, edu_class, edu_class_course, edu_schedule, edu_schedule_change, edu_substitution, edu_exam_plan, edu_exam_room, edu_exam_arrange, edu_score, edu_score_item, edu_score_rule, edu_textbook, edu_workload, edu_lesson_visit, edu_course_eval, edu_enrollment, edu_credit_ledger, edu_program, edu_graduation_check"],
+["stu_","学工","stu_student, stu_guardian_relation, stu_status_change, stu_class, stu_attendance, stu_leave, stu_award, stu_punish, stu_appeal, stu_aid_family, stu_aid_grant, stu_aid_work, stu_psych_record, stu_psych_assess, stu_moral_score, stu_evaluation"],
+["drm_","宿舍","drm_building, drm_room, drm_bed, stu_checkin, drm_leave_apply"],
+["res_","科研就业","res_project, res_fund, res_expense, res_achievement, res_lab, res_supervisor, res_thesis_topic, res_defense, emp_intention, emp_employment, emp_recruit, emp_agreement, emp_dispatch"],
+["adm_","招生","adm_plan, adm_enroll, adm_score, adm_admit, adm_checkin, adm_notice"],
+["hr_","人事","hr_employee, hr_position, hr_contract, hr_transfer, hr_attendance, hr_payroll, hr_performance, hr_title, hr_training, hr_workload"],
+["ast_","资产","ast_category, ast_item, ast_transaction, ast_check, ast_maintain"],
+["proc_","采购报修","proc_supplier, proc_requirement, proc_purchase, proc_receipt, proc_contract, proc_repair_order, proc_repair_log, proc_repair_plan, proc_clean, proc_green"],
+["traf_","交通班车","traf_line, traf_stop, traf_vehicle, traf_trip, traf_apply"],
+["cat_","餐饮","cat_canteen, cat_stall, cat_dish, cat_menu, cat_safety"],
+["cms_","社区信息","cms_notice, cms_notice_target, cms_notice_read, cms_board, cms_topic, cms_comment, cms_reaction, cms_report, cms_sensitive, cms_alumnus"],
+["lib_","图书","lib_book, lib_copy, lib_lend, lib_reserve, lib_seat, lib_seat_booking, lib_reader, lib_purchase"],
+["ecard_","一卡通","ecard_account, ecard_topup, ecard_txn, ecard_subsidy, ecard_limit, ecard_merchant, ecard_reconcile"],
+["sec_","安防","sec_device, sec_access_log, sec_visitor, sec_patrol, sec_hazard, sec_emergency, sec_incident"],
+["wf_","流程","wf_definition, wf_node, wf_instance, wf_task, wf_log"],
+["evt_","活动","evt_activity, evt_signup, evt_checkin, evt_award, vol_record, stu_union"],
+["club_","社团","club_info, club_member"],
+["fin_","财务","fin_fee_item, fin_fee_bill, fin_payment, fin_arrears, fin_voucher, fin_budget, fin_reimburse"],
+["dwt_","数据预警","dwt_indicator, dwt_report, dwt_warn_rule, dwt_warn_record, dwt_dashboard"],
+["msg_","消息","msg_template, msg_channel, msg_task, msg_record, msg_subscription"],
+["cal_","日历","cal_holiday, cal_schedule, cal_attendance_period"]
+];
+
+const FLOWS=[
+{t:"排课流程",d:["D02 教务","D07 空间","D08 一张图","D17 消息"],
+ s:[
+  ["教务员选择教学班","系统读取班级人数与课程类型，派发容量与类型匹配的教室候选"],
+  ["拖拽至节次网格","实时检测教师冲突 / 教室冲突 / 班级冲突三重约束"],
+  ["冲突处理","冲突不硬拦，以红框标记并给出冲突清单，用户调整或强制保存并留痕原因"],
+  ["保存课表","写入 edu_schedule，生成学生版 / 教师版 / 教室版三种视图"],
+  ["通知与同步","推送通知至教师与学生，同步一张图的占用状态"]]},
+{t:"学籍异动流程",d:["D03 学工","D13 流程","D02 教务","D12 安防"],
+ s:[
+  ["发起申请","学生、家长或学工发起异动申请"],
+  ["多级审批","辅导员 → 年级组长/院系 → 教务（涉班级与成绩）→ 校领导（转学与退学）"],
+  ["冻结旧记录","写入 stu_status_change 并记录操作日志，不做 in-place 覆盖"],
+  ["更新主档","同步班级成员、年级与在籍状态"],
+  ["课表联动","转班同步新班课表，休学停课，复学重新排班"],
+  ["住宿与权限","离寝则调宿；休学退学停用账号与门禁权限"],
+  ["通知本人与家长","推送异动结果与后续安排"]]},
+{t:"请假与外出流程",d:["D03 学工","D13 流程","D02 教务","D12 安防"],
+ s:[
+  ["学生提交","类型、起止时间、事由与附件"],
+  ["审批","班主任或辅导员审批；超过三天加签教务"],
+  ["考勤豁免","生成豁免记录，缺席不计缺勤，关联课程标记请假"],
+  ["门禁权限","外出多日临时关闭通行权限"],
+  ["销课恢复","到期自动恢复权限并归档"]]},
+{t:"报修工单流程",d:["D07 总务","D08 一张图","D16 数据"],
+ s:[
+  ["报修提交","PC、移动端或扫码，定位到空间并上传故障图片"],
+  ["智能派单","按园区归属 + 维修工技能标签 + 当前负载自动派单"],
+  ["接单处理","维修工接单，记录备件更换，备件关联资产台账"],
+  ["验收评价","报修人验收并评分，评分回写维修工绩效"],
+  ["状态恢复","空间恢复可用，一张图配色同步更新"],
+  ["升级与预防","超时未响应自动升级主管；同类故障重复发生触发预防性维护建议"]]},
+{t:"采购到资产流程",d:["D07 总务","D13 流程","D15 财务","D19 平台"],
+ s:[
+  ["需求申请","申请部门提交明细与预算金额"],
+  ["预算校验","超部门年度预算则阻断或要求特批"],
+  ["多级审批","院系 → 归口部门 → 财务 → 领导，按金额分级"],
+  ["比价下单","记录三家以上报价，生成采购订单与合同"],
+  ["到货验收","验收通过后入库并自动生成资产编号，关联存放空间"],
+  ["领用调拨","走审批流，确定使用人与责任人"],
+  ["盘点报废","扫码核对，差异处理，报废走审批"]]},
+{t:"消息通知闭环",d:["D17 消息","D01 门户"],
+ s:[
+  ["业务事件","公告发布、审批待办、缴费提醒、考勤异常、预警命中"],
+  ["匹配模板","按事件类型匹配模板并渲染变量"],
+  ["目标人群","按数据权限范围计算接收人"],
+  ["通道选择","按优先级与订阅偏好选择站内/短信/企微/公众号"],
+  ["送达追踪","统计回执率，未达达自动升级"],
+  ["统计复盘","到达率、打开率、响应时长进入运营报表"]]},
+{t:"学业预警干预闭环",d:["D16 数据","D02 教务","D03 学工"],
+ s:[
+  ["规则命中","成绩录入发布后由分析引擎命中学业预警规则"],
+  ["生成记录","写入预警记录并推送辅导员，生成待访名单"],
+  ["干预记录","辅导员登记谈话、家访、帮扶、选课调整等措施"],
+  ["跟踪评估","下学期复评是否解除"],
+  ["升级处置","连续两学期未解除则进入学业帮扶计划或留级建议台账"]]}
+];
+
+const ROAD=[
+{p:"P1",t:"地基",scope:"D19 D20 D07 D13",
+ goal:"打通组织、用户、权限、字典、编码等平台能力，冻结空间主数据模型，落地轻量流程引擎与统一响应契约。",
+ doms:["D19 平台治理","D20 开放集成","D07 空间主数据","D13 流程引擎"],dep:[],
+ ul:["租户与多校区模型落地，组织树（院系/部门/年级/班级/教研组）建档","RBAC 角色-菜单-按钮-数据范围四级配置，@DataScope 拦截器接入","统一码表与编码规则（学号、工号、资产编号、空间编码）","空间主数据四级模型 + 教室台账导入 + 楼层平面图坐标规范","流程引擎五表与表单引擎，支持请假/报销/用章三类流程试跑","SSO 对接与统一响应契约 code===0 全局落地"]},
+{p:"P2",t:"教学主线",scope:"D02 D01 D17",
+ goal:"打通教务核心链路：排课引擎、考务、成绩与工作量，并让教师与学生在移动端可用。",
+ doms:["D02 教务管理","D01 门户工作台","D17 移动消息"],dep:["D07 空间主数据","D13 流程引擎"],
+ ul:["学期与教学计划、课程与教学班建档","排课引擎：硬约束求解 + 拖拽半自动 + 全局冲突校验","调课代课停课与冲突拦截","考务计划、考场编排、成绩整表录入","成绩构成规则配置、统计分析、成绩单导出","教师端与学生端移动工作台、待办与消息推送"]},
+{p:"P3",t:"校园生活",scope:"D03 D07 D12 D09",
+ goal:"覆盖学生日常管理链路与校园生活服务，建立家校与社区两个高触点场景。",
+ doms:["D03 学工德育","D07 总务（资产/报修/采购）","D12 安防","D09 社区"],dep:["D02 教务","D12 门禁事件"],
+ ul:["学籍异动全链路与账号权限联动","考勤多场景（课堂/门禁/寝检/签到）与异常预警","奖惩资助与心理档案（最小授权、统计脱敏）","班主任工作台与综合素质评价","资产台账、采购审批、报修智能派单与 SLA 升级","访客预约审批与门禁核销","公告栏定向发布与回执催办、论坛版块与敏感词审核"]},
+{p:"P4",t:"运营与决策",scope:"D16 D08 D11 D15 D14",
+ goal:"用数据驱动运营决策，打通消费与缴费，落地空间可视化与移动签到。",
+ doms:["D16 数据预警","D08 一张图","D11 一卡通","D15 财务收费","D14 活动"],dep:["D02 成绩","D03 资助","D07 空间"],
+ ul:["指标体系与口径评审，驾驶舱多视图","六类预警规则与干预闭环、预警记录留痕","校园一张图与楼层平面图，教室状态实时着色","空教室检索与空间预约联动","卡账户、充值挂失、消费流水、补贴发放","收费项目-账单-缴费三段式与支付回调","活动报名签到、社团与志愿服务"]},
+{p:"P5",t:"深化",scope:"D04 D05 D06 D10 D18",
+ goal:"补齐大学特色业务与中学招生完整链路，并上线在线学习与题库。",
+ doms:["D04 科研就业","D05 招生入学","D06 人事师资","D10 图书","D18 在线资源"],dep:["D02 教务","D03 学工"],
+ ul:["科研项目经费与成果登记、实验室开放共享","导师制、学位论文全流程与答辩冲突检测","就业落实、派遣、档案转递、校园招聘","招生计划、录取分班、报到注册、迎新","教职工档案、人事异动、职称评审、薪酬脱敏","图书借还预约、座位预约、荐购","资源库题库作业与在线课程"]}
+];
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+const SIDE_TAG={PC:"pc",MOB:"mob",BIG:"big",API:"api"};
+const SIDE_CN={PC:"PC 端",MOB:"移动端",BIG:"大屏",API:"API"};
+
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+
+function renderDomains(){
+  const st=document.querySelector("#f-stage .chip.on").dataset.v;
+  const pr=document.querySelector("#f-prio .chip.on").dataset.v;
+  const si=document.querySelector("#f-side .chip.on").dataset.v;
+  const q=document.getElementById("search").value.trim().toLowerCase();
+  const grid=document.getElementById("grid");
+  let html="",n=0;
+  DOMAINS.forEach(d=>{
+    if(st!=="all"&&!d.stage.includes(st))return;
+    if(pr!=="all"&&d.pri!==pr)return;
+    if(si!=="all"&&!d.side.includes(si))return;
+    if(q){
+      const hay=(d.code+d.name+d.sum+d.mods.map(m=>m.n+m.d+m.tb).join(" ")).toLowerCase();
+      if(!hay.includes(q))return;
+    }
+    n++;
+    const stageTags=d.stage.includes("M")&&d.stage.includes("U")?'<span class="tag">通用</span>':(d.stage.includes("M")?'<span class="tag m">中学</span>':'<span class="tag u">大学</span>');
+    html+=`<div class="card" data-code="${d.code}">
+      <div class="card-head">
+        <span class="card-code">${d.code}</span>
+        <div class="card-title">
+          <h3>${esc(d.name)}</h3>
+          <p>${esc(d.sum)}</p>
+        </div>
+      </div>
+      <div class="card-body">
+        <div style="display:flex;gap:5px;flex-wrap:wrap;margin:12px 0 4px">
+          ${stageTags}
+          <span class="tag p${d.pri.slice(1)}">${d.pri}</span>
+          ${d.side.map(s=>`<span class="tag ${SIDE_TAG[s]}">${SIDE_CN[s]}</span>`).join("")}
+        </div>
+        ${d.mods.map((m,i)=>`<div class="mod">
+          <div class="mod-h"><span class="dot"></span>${esc(m.n)}<span class="n">${i+1}</span></div>
+          <p>${esc(m.d)}</p>
+          <div class="tables">${esc(m.tb)}</div>
+        </div>`).join("")}
+      </div>
+    </div>`;
+  });
+  grid.innerHTML=html||`<div style="column-span:all;text-align:center;padding:60px;color:var(--text-3)">没有匹配的功能域</div>`;
+  grid.querySelectorAll(".card-head").forEach(h=>{
+    h.addEventListener("click",()=>{
+      const c=h.parentElement;
+      const was=c.classList.contains("open");
+      grid.querySelectorAll(".card").forEach(x=>x.classList.remove("open"));
+      if(!was)c.classList.add("open");
+    });
+  });
+}
+
+function renderRoles(){
+  document.getElementById("roleList").innerHTML=ROLES.map(r=>
+    `<tr><td class="mono">${r[0]}</td><td><b>${esc(r[1])}</b></td><td>${esc(r[2])}</td></tr>`).join("");
+  let h="<thead><tr><th>角色 \\ 功能域</th>"+MATRIX_COLS.map(c=>`<th>${c}</th>`).join("")+"</tr></thead><tbody>";
+  MATRIX_ROWS.forEach((row,i)=>{
+    h+=`<tr><td class="nowrap"><b>${row[0]}</b></td>`;
+    MATRIX_FILL[i].forEach(v=>{
+      h+= v===1?`<td class="cell-ok">●</td>`:(v===2?`<td class="cell-read">○</td>`:`<td class="cell-no">—</td>`);
+    });
+    h+="</tr>";
+  });
+  document.getElementById("matrix").innerHTML=h+"</tbody>";
+}
+
+function renderTables(){
+  document.getElementById("tables").innerHTML=TABLES.map(t=>
+    `<tr><td class="mono"><b>${t[0]}*</b></td><td>${t[1]}</td><td class="mono" style="color:var(--text-2);font-size:11.5px">${t[2]}</td></tr>`).join("");
+}
+
+function renderFlows(){
+  document.getElementById("flows").innerHTML=FLOWS.map(f=>`
+    <div class="flow">
+      <div class="flow-h"><h3>${esc(f.t)}</h3>
+        <div class="dom">${f.d.map(d=>`<span class="dchip">${d}</span>`).join("")}</div>
+      </div>
+      ${f.s.map((s,i)=>`<div class="flow-step">
+        <div class="flow-num">${i+1}</div>
+        <div class="flow-body"><strong>${esc(s[0])}</strong><span>${esc(s[1])}</span></div>
+      </div>`).join("")}
+    </div>`).join("");
+}
+
+function renderRoad(){
+  document.getElementById("road").innerHTML=ROAD.map(r=>`
+    <div class="phase">
+      <div class="phase-h">
+        <span class="phase-badge">${r.p}</span>
+        <h3>${esc(r.t)}期</h3>
+        <span class="scope">覆盖域：${r.scope}</span>
+      </div>
+      <div class="phase-body">
+        <p class="phase-goal">${esc(r.goal)}</p>
+        <div class="phase-dom">
+          ${r.doms.map(d=>`<span class="dchip">${d}</span>`).join("")}
+          ${r.dep.map(d=>`<span class="dchip dep">依赖 ${d}</span>`).join("")}
+        </div>
+        <ul class="phase-ul">${r.ul.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>
+      </div>
+    </div>`).join("");
+}
+
+/* ============================================================
+   NAV & EVENTS
+   ============================================================ */
+document.querySelectorAll(".nav-item").forEach(b=>{
+  b.addEventListener("click",()=>{
+    document.querySelectorAll(".nav-item").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active");
+    document.querySelectorAll(".app > main > section").forEach(s=>s.classList.add("hidden"));
+    document.getElementById("view-"+b.dataset.view).classList.remove("hidden");
+    window.scrollTo({top:0,behavior:"smooth"});
+  });
+});
+
+document.querySelectorAll(".chipset").forEach(cs=>{
+  cs.querySelectorAll(".chip").forEach(c=>{
+    c.addEventListener("click",()=>{
+      cs.querySelectorAll(".chip").forEach(x=>x.classList.remove("on"));
+      c.classList.add("on");
+      renderDomains();
+    });
+  });
+});
+document.getElementById("search").addEventListener("input",renderDomains);
+
+renderDomains();renderRoles();renderTables();renderFlows();renderRoad();
+</script>
+</body>
+</html>
