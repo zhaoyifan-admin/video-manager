@@ -372,6 +372,25 @@ export const userImportTemplateUrl = (): string => '/api/system/users/template'
 export const listRoles = (params: Record<string, unknown>): Promise<PageResult<SystemRole>> =>
   request<PageResult<SystemRole>>({ url: `/system/roles${query(params)}`, method: 'GET' })
 
+/** 角色归属树：客户 → 该客户有权限的归属系统。 */
+export interface RoleScopeSystemNode {
+  subCode: string
+  subName: string
+  roleCount: number
+}
+
+/** 角色归属树的客户节点。 */
+export interface RoleScopeCustomerNode {
+  customerId: number
+  customerName: string
+  isPlatform: boolean
+  roleCount: number
+  children: RoleScopeSystemNode[]
+}
+
+export const listRoleScopeTree = (): Promise<{ items: RoleScopeCustomerNode[] }> =>
+  request<{ items: RoleScopeCustomerNode[] }>({ url: '/system/roles/scope-tree', method: 'GET' })
+
 export const createRole = (data: Record<string, unknown>): Promise<{ id: number; subCode: string }> =>
   request<{ id: number; subCode: string }>({ url: '/system/roles', method: 'POST', data })
 

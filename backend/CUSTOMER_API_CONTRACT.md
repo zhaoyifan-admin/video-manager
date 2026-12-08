@@ -82,6 +82,7 @@
 |---|---|---|
 | `core/modules/system/users.py` | `GET/POST/PUT /api/system/users` | 增 `customerId`（仅超管可改）；写入强制客户存在且启用；`sync_user_roles()` 同事务重建 `sys_user_role` 并同步 `users.role` 快照；角色归属必须等于用户客户归属或为平台模板（客户 1） |
 | `core/modules/system/roles.py` | `GET/POST/PUT/DELETE /api/system/roles*` | 增 `customerId` 与过滤；非超管只见本客户角色；`role_code` 唯一性按 `(customer_id, role_code)`；归属非法直接拒绝（**不再接受 0**）；`GET /roles/options` 缺省取本客户归属 |
+| `core/modules/system/roles.py` | `GET /api/system/roles/scope-tree` | **角色归属树**：客户 → 该客户有权限的归属系统，两级结构。平台超管见全部启用客户，客户方仅见本客户；平台运营方（`customer_id=1`）恒含 `main` 主系统节点；客户节点挂 `sys_customer_subsystem` 中 `enabled_flag=1` 的已订阅系统（暂无角色也保留，作为新建角色的落点）。角色可见性与 `GET /roles` 同一谓词（`sys_role.customer_id = X` ∪ 经 `sys_customer_role` 登记给 X），`UNION` 去重后按 `(customer_id, sub_code)` 计数，**节点计数与列表 `total` 严格一致** |
 | `core/modules/system/subsystems.py` | `GET /api/system/subsystems/active` | 委托第三节 `/active` 逻辑 |
 | `video/routes/auth.py`、`property/routes/auth.py` | `GET /api/auth/me` | 增 `customerId` 与 `subPermissions:{[subCode]:string[]}`；`permissions` 保持扁平数组兼容旧前端 |
 
@@ -119,7 +120,8 @@
 | 应用 | 位置 | 要点 |
 |---|---|---|
 | platform | `views/system/CustomerManagePage.vue` | 客户列表 + 订阅勾选 + 按子系统切片的授权树（三栏钻取、审计预览）；权限弹窗两 tab（菜单与按钮 / 数据权限）一次保存 |
-| platform | `api.ts` | 客户/订阅/授权树/审计预览接口；日志项 `customerId` 为 `number \| null`（归属未知） |
+| platform | `views/system/RoleManagePage.vue` | **角色管理左树右表**：左侧 `el-tree` 挂「客户 → 归属系统」两级归属树（节点带角色数），右侧 `tvue-crud` 列表。树选中态独立存 `scopeSelection`，**不写入 `v-model:search`**——`useCrudSearch` 的 `replaceSearch` 会用表单值整体替换 search 对象，写进去会被搜索/重置冲掉；请求时树选中态与搜索表单的 `keyword` 合并下发。搜索区**不再重复**「归属客户/归属系统」两列（筛选已由树承担，避免两处真源），但新增/编辑弹窗的归属选择与 `cascader`/`dicUrl` 联动完整保留 |
+| platform | `api.ts` | 客户/订阅/授权树/审计预览接口；日志项 `customerId` 为 `number \| null`（归属未知）；`listRoleScopeTree()` 返回 `RoleScopeCustomerNode[]`（含 `children: RoleScopeSystemNode[]`） |
 | platform | `views/system/{Operation,Login,Exception}LogPage.vue` | 客户/子系统/权限码搜索与展示列；共享审计总开关（`stores/audit.ts` + `composables/useAuditToggle.ts`） |
 | platform | `router/dynamic.ts` | 按菜单下发的 `componentPath` 解析，无手写 import/`componentMap` |
 | property / school | `layout/*` + `api.ts` | 侧栏消费各系统 `/api/system/menus`；硬编码定义仅作降级 |

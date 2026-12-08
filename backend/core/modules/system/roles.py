@@ -147,6 +147,107 @@ def list_roles():
     return ok({"items": [_role(row) for row in rows], "total": total,
                "page": page, "pageSize": size, "validRoles": list(VALID_ROLES)})
 
+@bp.get("/scope-tree")
+@require_login
+@require_perm("system:role:list")
+def role_scope_tree():
+    """角色归属树：客户 → 该客户有权限的归属系统，附可见角色数。
+
+    可见口径与 list_roles 完全一致：客户自建角色（sys_role.customer_id）
+    ∪ 登记给该客户的角色（sys_customer_role），因此树上的角色数与右侧
+    列表的 total 可逐条核对。
+
+    系统集合 = 该客户订阅启用的子系统 ∪ 其可见角色归属的系统；
+    平台运营方额外恒含主系统（平台自身的主系统角色归属）。
+    """
+    own = _own_customer_id()
+    if is_platform_admin(g.user):
+        customers = db.query(
+            "SELECT id, customer_name FROM sys_customer WHERE status = 1 ORDER BY id"
+        ) or []
+    else:
+        customers = db.query(
+            "SELECT id, customer_name FROM sys_customer WHERE id = %s", (own,)
+        ) or []
+    if not customers:
+        return ok({"items": []})
+
+    customer_ids = [int(row["id"]) for row in customers]
+    marks = ",".join(["%s"] * len(customer_ids))
+
+    # 可见角色按（可见客户, 归属系统）计数：自建 ∪ 登记，UNION 去重后与列表口径一致。
+    counted = db.query(
+        "SELECT v.customer_id, v.sub_code, COUNT(*) AS role_count FROM ("
+        "  SELECT r.id, r.customer_id, COALESCE(NULLIF(r.sub_code, ''), 'main') AS sub_code"
+        "  FROM sys_role r"
+        "  UNION"
+        "  SELECT r.id, cr.customer_id, COALESCE(NULLIF(r.sub_code, ''), 'main')"
+        "  FROM sys_role r JOIN sys_customer_role cr ON cr.role_id = r.id"
+        ") v GROUP BY v.customer_id, v.sub_code"
+    ) or []
+
+    # 客户订阅启用的子系统（全局启用才可见）。
+    subscribed = db.query(
+        "SELECT cs.customer_id, cs.sub_code, s.sub_name, s.sort_no "
+        "FROM sys_customer_subsystem cs JOIN sys_subsystem s ON s.sub_code = cs.sub_code "
+        f"WHERE cs.customer_id IN ({marks}) AND cs.enabled_flag = 1 AND s.enabled_flag = 1",
+        customer_ids,
+    ) or []
+
+    sub_names = {"main": "主系统"}
+    sub_rank: dict[str, tuple] = {"main": (0, 0, "main")}
+    for row in subscribed:
+        sub_names.setdefault(row["sub_code"], row["sub_name"])
+        sub_rank.setdefault(row["sub_code"], (1, int(row["sort_no"] or 0), row["sub_code"]))
+
+    counts: dict[tuple[int, str], int] = {}
+    for row in counted:
+        counts[(int(row["customer_id"]), row["sub_code"])] = int(row["role_count"])
+
+    subs_by_customer: dict[int, list[str]] = {}
+    for row in subscribed:
+        subs_by_customer.setdefault(int(row["customer_id"]), []).append(row["sub_code"])
+
+    items = []
+    for customer in customers:
+        customer_id = int(customer["id"])
+        systems: dict[str, dict] = {}
+
+        def ensure(code: str) -> dict:
+            if code not in systems:
+                systems[code] = {
+                    "subCode": code,
+                    "subName": sub_names.get(code, code),
+                    "roleCount": 0,
+                }
+            return systems[code]
+
+        # 可见角色归属的系统
+        for (cid, code), count in counts.items():
+            if cid != customer_id:
+                continue
+            ensure(code)["roleCount"] = count
+        # 订阅启用的系统（尚无角色也要列出，作为新建角色的落点）
+        for code in subs_by_customer.get(customer_id, []):
+            ensure(code)
+        # 平台运营方恒含主系统
+        if customer_id == 1:
+            ensure("main")
+
+        children = sorted(
+            systems.values(),
+            key=lambda item: sub_rank.get(item["subCode"], (2, 0, item["subCode"])),
+        )
+        items.append({
+            "customerId": customer_id,
+            "customerName": customer["customer_name"],
+            "isPlatform": customer_id == 1,
+            "roleCount": sum(item["roleCount"] for item in children),
+            "children": children,
+        })
+    return ok({"items": items})
+
+
 @bp.get("/options")
 @require_login
 @require_perm("system:role:list")

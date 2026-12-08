@@ -1,22 +1,58 @@
 <template>
   <div class="console-page">
-    <tvue-crud
-      :permission="permission"
-      :option="option"
-      :data="data"
-      :page="page"
-      v-model:search="search"
-      @on-load="onLoad"
-      @search-change="onSearchChange"
-      @search-reset="onSearchReset"
-      @row-save="onSave"
-      @row-update="onUpdate"
-      @row-del="onDelete"
-    >
-      <template #menu="{ row }">
-        <el-button v-permission="'system:role:assign'" link type="primary" @click="openAuth(row as SystemRole)">{{ t("分配权限") }}</el-button>
-      </template>
-    </tvue-crud>
+    <!-- 左树 + 右表：树按「客户 → 归属系统」两级组织，节点计数与列表口径一致 -->
+    <div class="flex h-full min-h-0 gap-2">
+      <aside class="flex w-56 shrink-0 flex-col overflow-hidden rounded-lg bg-[var(--nf-bg-card)]">
+        <div class="flex items-center justify-between px-3 py-2">
+          <span class="text-sm font-medium text-[var(--nf-text-primary)]">{{ t("归属范围") }}</span>
+          <el-button
+            v-if="scopeSelection.customerId"
+            link
+            type="primary"
+            size="small"
+            @click="clearScope"
+          >{{ t("清除") }}</el-button>
+        </div>
+        <el-tree
+          ref="scopeTreeRef"
+          :data="scopeTree"
+          node-key="key"
+          :props="{ label: 'label', children: 'children' }"
+          :expand-on-click-node="false"
+          highlight-current
+          default-expand-all
+          class="min-h-0 flex-1 overflow-auto px-1 pb-2"
+          @node-click="onScopeNodeClick"
+        >
+          <template #default="{ data }">
+            <span class="flex w-full items-center justify-between gap-2 pr-1">
+              <span class="truncate">{{ data.label }}</span>
+              <span class="text-xs text-[var(--nf-text-muted)]">{{ data.roleCount }}</span>
+            </span>
+          </template>
+        </el-tree>
+      </aside>
+
+      <section class="min-w-0 flex-1">
+        <tvue-crud
+          :permission="permission"
+          :option="option"
+          :data="data"
+          :page="page"
+          v-model:search="search"
+          @on-load="onLoad"
+          @search-change="onSearchChange"
+          @search-reset="onSearchReset"
+          @row-save="onSave"
+          @row-update="onUpdate"
+          @row-del="onDelete"
+        >
+          <template #menu="{ row }">
+            <el-button v-permission="'system:role:assign'" link type="primary" @click="openAuth(row as SystemRole)">{{ t("分配权限") }}</el-button>
+          </template>
+        </tvue-crud>
+      </section>
+    </div>
 
     <!-- 分配权限：菜单与按钮 + 数据权限，一个入口两个 Tab -->
     <el-dialog
@@ -122,7 +158,8 @@ import { useAuthStore } from '../../stores/auth'
 import { invalidateConsoleRoutes, syncConsoleRoutes } from '../../router/dynamic'
 import {
   assignRoleDepts, assignRoleMenus, createRole, deleteRole, getRoleDepts, getRoleMenus,
-  listCustomerSubscriptions, listCustomers, listDepartments, listMenus, listRoles, listSubsystems, updateRole,
+  listCustomerSubscriptions, listCustomers, listDepartments, listMenus, listRoleScopeTree,
+  listRoles, updateRole,
   type DeptItem, type MenuItem, type SystemRole,
 } from '../../api'
 
@@ -189,16 +226,16 @@ const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, index: true, searchSpan: 6, searchMenuSpan: 24,
   column: [
     {
-      // 归属系统随归属客户联动（tvue form 内置 cascader 机制）：
+      // 归属客户随归属系统联动（tvue form 内置 cascader 机制）：
       // 客户变化时按该客户订阅刷新归属系统字典，子字段值自动清空重选。
+      // 搜索区不再重复这两列——筛选已由左侧归属树承担，避免两处真源冲突。
       label: t("归属客户"), prop: 'customerId', type: 'select', cascader: ['subCode'],
       dicData: [], searchDicData: [], props: { label: 'name', value: 'id' },
-      search: true, searchSpan: 6, span: 12, minWidth: 120,
+      span: 12, minWidth: 120,
       rules: [{ required: true, message: t('请选择归属客户'), trigger: 'change' }],
     },
     {
-      // 字典走客户订阅接口：{{customerId}} 由 tvue cascader 从表单取值替换；
-      // 搜索区用 searchDicData 内置映射提供全量静态字典（search 组件无 cascader watcher）。
+      // 字典走客户订阅接口：{{customerId}} 由 tvue cascader 从表单取值替换。
       label: t("归属系统"), prop: 'subCode', type: 'select',
       dicUrl: '/api/system/customers/{{customerId}}/subsystems',
       dicFormatter: (res: { data?: { items?: Array<{ subCode: string; subName: string; enabled: boolean }> } }) => {
@@ -209,7 +246,7 @@ const option = reactive<Record<string, unknown>>({
         return list
       },
       dicData: [], searchDicData: [], props: { label: 'name', value: 'code' },
-      search: true, searchSpan: 6, span: 12, minWidth: 120,
+      span: 12, minWidth: 120,
       placeholder: t('请先选择归属客户'),
       rules: [{ required: true, message: t('请选择归属系统'), trigger: 'change' }],
     },
@@ -227,15 +264,12 @@ const option = reactive<Record<string, unknown>>({
   ],
 })
 
-/** 客户选项同时回填表单字典与搜索字典（searchDicData 是 tvue 搜索列的内置映射）。 */
+/** 客户选项同时回填表单字典（搜索区已由左侧归属树承担）。 */
 const applyCustomerChoices = (customers: Array<{ id: number; name: string }>): void => {
   customerOptions.value = asCustomerChoices(customers, t)
   const column = (option.column as Array<Record<string, unknown>>)
     .find((col) => col.prop === 'customerId')
-  if (column) {
-    column.dicData = customerOptions.value
-    column.searchDicData = customerOptions.value
-  }
+  if (column) column.dicData = customerOptions.value
 }
 
 const loadCustomers = async (): Promise<void> => {
@@ -250,34 +284,80 @@ const loadCustomers = async (): Promise<void> => {
 }
 void loadCustomers()
 
-/**
- * 归属系统搜索选项：主系统 + 各已启用子系统（静态字典，仅搜索区使用）。
- * 表单内的归属系统由 cascader 按所选客户订阅动态加载，不使用本字典。
- */
-const loadSubsystemOptions = async (): Promise<void> => {
-  const items = [{ code: 'main', name: t('主系统') }]
-  try {
-    const result = await listSubsystems({ pageNum: 1, pageSize: 50 })
-    result.items
-      .filter((item) => item.enabled)
-      .forEach((item) => items.push({ code: item.code, name: item.name }))
-  } catch {
-    // 无 system:subsystem:list 权限时仅保留主系统，归属校验由后端兜底。
-  }
-  const column = (option.column as Array<Record<string, unknown>>)
-    .find((item) => item.prop === 'subCode')
-  if (column) column.searchDicData = items
+// ===== 左侧归属树：客户 → 归属系统，两级结构 =====
+
+/** 树节点：客户节点带 children（系统），系统节点为叶子。 */
+interface ScopeTreeNode {
+  key: string
+  label: string
+  customerId: number
+  subCode?: string
+  roleCount: number
+  children?: ScopeTreeNode[]
 }
-void loadSubsystemOptions()
+
+const scopeTree = ref<ScopeTreeNode[]>([])
+const scopeTreeRef = ref<{ setCurrentKey: (key: string | null) => void } | null>(null)
+
+/**
+ * 树的选中态：客户节点选中表示「该客户全部系统」，系统节点选中表示精确到系统。
+ * 单独保存而非塞进 v-model:search，因为 useCrudSearch 的 onSearchChange 会用
+ * 表单值整体替换 search 对象，树选中必须在加载时另行合并。
+ */
+const scopeSelection = reactive<{ customerId: number | null; subCode: string | null }>({
+  customerId: null,
+  subCode: null,
+})
+
+const loadScopeTree = async (): Promise<void> => {
+  try {
+    const result = await listRoleScopeTree()
+    scopeTree.value = result.items.map((customer) => ({
+      key: `c-${customer.customerId}`,
+      label: customer.customerName,
+      customerId: customer.customerId,
+      roleCount: customer.roleCount,
+      children: customer.children.map((system) => ({
+        key: `c-${customer.customerId}-s-${system.subCode}`,
+        label: system.subName,
+        customerId: customer.customerId,
+        subCode: system.subCode,
+        roleCount: system.roleCount,
+      })),
+    }))
+  } catch {
+    // 无权限或接口异常时退化为空树，右侧列表仍可正常加载。
+    scopeTree.value = []
+  }
+}
+void loadScopeTree()
+
+/** 点击树节点：更新选中态并重新加载右侧列表。 */
+const onScopeNodeClick = async (node: ScopeTreeNode): Promise<void> => {
+  scopeSelection.customerId = node.customerId
+  scopeSelection.subCode = node.subCode ?? null
+  page.currentPage = 1
+  await onLoad(page, search)
+}
+
+/** 清除归属筛选：回到全量列表。 */
+const clearScope = async (): Promise<void> => {
+  scopeSelection.customerId = null
+  scopeSelection.subCode = null
+  scopeTreeRef.value?.setCurrentKey(null)
+  page.currentPage = 1
+  await onLoad(page, search)
+}
 
 const fetchRows = async (paged: { currentPage: number; pageSize: number }, params: Record<string, unknown>, done?: () => void): Promise<void> => {
   if (paged) { page.currentPage = paged.currentPage; page.pageSize = paged.pageSize }
   try {
+    // 归属筛选以左侧树选中态为准（与搜索表单不重复），keyword 仍来自搜索表单。
     const result = await listRoles({
       page: page.currentPage, pageSize: page.pageSize,
       keyword: queryValue(params, 'keyword', 'roleCode', 'roleName'),
-      customerId: queryValue(params, 'customerId'),
-      subCode: queryValue(params, 'subCode'),
+      customerId: scopeSelection.customerId ?? undefined,
+      subCode: scopeSelection.subCode ?? undefined,
     })
     data.value = result.items
     page.total = result.total

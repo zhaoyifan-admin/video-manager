@@ -89,7 +89,7 @@ const option = reactive<Record<string, unknown>>({
   saveBtnText: t('确定'), updateBtnText: t('确定'), cancelBtnText: t('取消'),
   addTitle: t('新增组件标识'), editTitle: t('编辑组件标识'),
   column: [
-    { label: 'ID', prop: 'id', width: 70, addDisplay: false, editDisplay: false, display: false },
+    { label: 'ID', prop: 'id', width: 70, addDisplay: false, editDisplay: false, display: false, index: 1 },
     {
       label: t('所属系统'), prop: 'subCode', width: 130, type: 'select', dicData: [],
       // tvue 内置级联：本值变化时清空组件路径，并按子列 dicUrl 重载本系统候选。
@@ -123,7 +123,7 @@ const option = reactive<Record<string, unknown>>({
       search: true, searchSpan: 6,
       rules: [{ required: true, message: t('请选择或填写组件路径'), trigger: 'blur' }],
     },
-    { label: t('显示名称'), prop: 'label', minWidth: 160, span: 12,
+    { label: t('显示名称'), prop: 'label', minWidth: 160, span: 12, index: 2,
       rules: [{ required: true, message: t('请输入显示名称'), trigger: 'blur' }] },
     { label: t('排序'), prop: 'sortNo', width: 90, span: 12, type: 'number' },
     {
