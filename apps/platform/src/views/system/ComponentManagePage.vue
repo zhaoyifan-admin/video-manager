@@ -39,10 +39,10 @@
 import { t } from '@/locales'
 import { crudPermission } from '@/utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
-import { onMounted, reactive, ref } from 'vue'
+import { reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  createComponent, deleteComponent, listComponents, updateComponent,
+  createComponent, deleteComponent, getComponentViewPaths, listComponents, updateComponent,
   type ComponentItem, type SubsystemChoice,
 } from '@/api'
 
@@ -64,12 +64,49 @@ const columnOf = (prop: string): Record<string, unknown> | undefined =>
   (option.column as Array<Record<string, unknown>>).find((item) => item.prop === prop)
 
 /** view-paths 返回「值即标签」的目录 / 文件列表，直接作为 tvue 字典。 */
-const formatViewPathDic = (
-  res: { data?: { items?: Array<{ label?: string; value?: string }> } },
+const toViewPathDic = (
+  items?: Array<{ label?: string; value?: string }>,
 ): Array<{ label: string; value: string }> =>
-  (res?.data?.items || []).flatMap((item) =>
+  (items || []).flatMap((item) =>
     item.value ? [{ label: item.label || item.value, value: item.value }] : [],
   )
+
+/** 组件路径候选本地缓存（按 subCode|pathType），control 回填用，避免弹窗逐次重复请求。 */
+const viewPathCache = new Map<string, Array<{ label: string; value: string }>>()
+const viewPathPending = new Map<string, Promise<Array<{ label: string; value: string }>>>()
+
+const ensureViewPathDic = (subCode: string, pathType: string): Promise<Array<{ label: string; value: string }>> => {
+  const key = `${subCode}|${pathType}`
+  const cached = viewPathCache.get(key)
+  if (cached) return Promise.resolve(cached)
+  let task = viewPathPending.get(key)
+  if (!task) {
+    task = getComponentViewPaths(subCode, pathType as 'DIR' | 'MENU')
+      .then((res) => {
+        const dic = toViewPathDic(res.items)
+        viewPathCache.set(key, dic)
+        return dic
+      })
+      .catch(() => [] as Array<{ label: string; value: string }>)
+      .finally(() => viewPathPending.delete(key))
+    viewPathPending.set(key, task)
+  }
+  return task
+}
+
+/** control 回调：所属系统 / 路径类型任一变化或表单初始化时，按当前表单值回填路径候选。 */
+const componentPathControl = (
+  _value: unknown,
+  form: Record<string, unknown>,
+): Record<string, { dicData: Array<{ label: string; value: string }> }>
+  | Promise<Record<string, { dicData: Array<{ label: string; value: string }> }>> => {
+  const subCode = String(form?.subCode || '')
+  const pathType = String(form?.pathType || '')
+  if (!subCode || !pathType) return { componentPath: { dicData: [] } }
+  const cached = viewPathCache.get(`${subCode}|${pathType}`)
+  if (cached) return { componentPath: { dicData: cached } }
+  return ensureViewPathDic(subCode, pathType).then((dic) => ({ componentPath: { dicData: dic } }))
+}
 
 const pathTypes = [
   { label: t('目录'), value: 'DIR' },
@@ -92,16 +129,18 @@ const option = reactive<Record<string, unknown>>({
     { label: 'ID', prop: 'id', width: 70, addDisplay: false, editDisplay: false, display: false, index: 1 },
     {
       label: t('所属系统'), prop: 'subCode', width: 130, type: 'select', dicData: [],
-      // tvue 内置级联：本值变化时清空组件路径，并按子列 dicUrl 重载本系统候选。
+      // tvue 内置级联：本值变化时清空组件路径；候选经 control 回填（本地缓存）。
       cascader: ['componentPath'],
+      control: componentPathControl,
       search: true, searchSpan: 6, span: 12,
       rules: [{ required: true, message: t('请选择所属系统'), trigger: 'change' }],
     },
     {
       label: t('路径类型'), prop: 'pathType', width: 110, span: 12, type: 'radio',
       dicData: pathTypes, search: true, searchSpan: 6,
-      // 与所属系统共用 cascader 子列：切换类型时由 tvue 清空路径并重载对应候选。
+      // 与所属系统共用 cascader 子列：切换类型时由 tvue 清空路径，并经 control 回填候选。
       cascader: ['componentPath'],
+      control: componentPathControl,
       rules: [{ required: true, message: t('请选择路径类型'), trigger: 'change' }],
     },
     {
@@ -115,9 +154,10 @@ const option = reactive<Record<string, unknown>>({
     {
       label: t('组件路径'), prop: 'componentPath', minWidth: 250, span: 12,
       type: 'select',
-      // {{subCode}} / {{pathType}} 从表单快照取值，两个 cascader 父列变化时都会重载。
-      dicUrl: '/api/system/components/view-paths?subCode={{subCode}}&pathType={{pathType}}',
-      dicFormatter: formatViewPathDic,
+      // 候选不再走 dicUrl：tvue 的 dicUrl 在弹窗每次打开与级联字段变更时都会重新
+      // 请求，造成大量重复调用（与菜单管理同先例）；由两个 cascader 父列的
+      // control 回调按本地缓存回填。
+      dicData: [],
       filterable: true, allowCreate: true,
       placeholder: t('选择或手动填写组件路径'),
       search: true, searchSpan: 6,
@@ -226,6 +266,4 @@ const onDelete = (row: ComponentItem, _i: number, done: () => void): void => {
     })
     .catch(() => { /* 取消 */ })
 }
-
-onMounted(() => { void onLoad(null, search) })
 </script>

@@ -72,7 +72,7 @@ import {reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import type {UploadFile} from 'element-plus'
 import {
-  createUser, deleteUser, exportUsersUrl, getFormOptions, importUsers, listCustomers, listUsers,
+  createUser, deleteUser, exportUsersUrl, getFormOptions, getRoleOptions, importUsers, listCustomers, listUsers,
   resetUserPassword, updateUser, userImportTemplateUrl,
   type CustomerItem, type DeptOption, type PasswordPolicy, type SystemUser, type UserPayload,
 } from '@/api'
@@ -104,6 +104,9 @@ const templateUrl = userImportTemplateUrl()
 const roleName = (code: string): string =>
     formOptions.roles.find((item) => item.code === code)?.name || code
 
+/** 角色候选本地缓存（按客户缓存），由 customerId 列 control 回填，避免弹窗重复请求。 */
+const roleOptionsCache = new Map<number, Array<{ label: string; value: string }>>()
+
 const option = reactive<Record<string, unknown>>({card: true, border: false, stripe: true, index: true, selection: false, searchMenuSpan: 24,
   column: [
     {label: t("用户名"), prop: 'username', search: true, editDisplay: false, width: 130, rules: [{ required: true, message: t('请输入用户名'), trigger: 'blur' }]},
@@ -116,12 +119,32 @@ const option = reactive<Record<string, unknown>>({card: true, border: false, str
         callback()
       }, trigger: 'blur' },
     ]},
-    {label: t("归属客户"), prop: 'customerId', type: 'select', dicData: [], props: {label: 'name', value: 'id'}, order: 1, search: true, minWidth: 130, cascader: ['roleCodes'], rules: [{ required: true, message: t('请选择归属客户'), trigger: 'change' }]},
+    {
+      label: t("归属客户"), prop: 'customerId', type: 'select', dicData: [], props: {label: 'name', value: 'id'},
+      order: 1, search: true, minWidth: 130, cascader: ['roleCodes'],
+      // 角色候选经 control 回填本地缓存（与菜单管理 control 先例同口径），替代子列 dicUrl
+      // 的弹窗每次打开 / 客户每次变化都重新请求；cascader 仍负责客户变化时清空已选角色。
+      control: (value: unknown): Record<string, { dicData: Array<{ label: string; value: string }> }>
+        | Promise<Record<string, { dicData: Array<{ label: string; value: string }> }>> => {
+        const customerId = Number(value)
+        if (!customerId) return { roleCodes: { dicData: [] } }
+        const cached = roleOptionsCache.get(customerId)
+        if (cached) return { roleCodes: { dicData: cached } }
+        return getRoleOptions(customerId)
+          .then((items) => {
+            const dic = items.map((item) => ({ label: item.name, value: item.code }))
+            roleOptionsCache.set(customerId, dic)
+            return { roleCodes: { dicData: dic } }
+          })
+          .catch(() => ({ roleCodes: { dicData: [] } }))
+      },
+      rules: [{ required: true, message: t('请选择归属客户'), trigger: 'change' }],
+    },
     {label: t("系统归属"), prop: 'subCode', addDisplay: false, editDisplay: false, width: 110},
     {label: t("管理账号"), prop: 'isSubsystemAdmin', type: 'switch', width: 90, value: false},
     {label: t("姓名"), prop: 'displayName', search: true},
     {label: t("部门"), prop: 'deptId', type: 'tree', dicData: [], props: {label: 'name', value: 'id'}, search: true, hide: true},
-    {label: t("角色"), prop: 'roleCodes', type: 'select', multiple: true, dicUrl: '/api/system/roles/options?customerId={{key}}', props: {label: 'name', value: 'code'}, order: 2, minWidth: 160},
+    {label: t("角色"), prop: 'roleCodes', type: 'select', multiple: true, dicData: [], props: {label: 'name', value: 'code'}, order: 2, minWidth: 160},
     {label: t("手机号"), prop: 'phone'},
     {label: t("邮箱"), prop: 'email'},
     {label: t("岗位"), prop: 'postIds', type: 'select', multiple: true, dicData: [], props: {label: 'name', value: 'id'}, hide: true},

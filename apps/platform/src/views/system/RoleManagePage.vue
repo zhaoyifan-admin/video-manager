@@ -261,6 +261,10 @@ const option = reactive<Record<string, unknown>>({
       // 顶层带 customerId 据此过滤）；客户只能建订阅子系统归属角色，后端强校验。
       // 归属不可迁移，编辑时锁定（editDisabled）。
       label: t("归属系统"), prop: 'subCode', type: 'select',
+      // 表格单元格显示改走本地映射 formatter，替代 dicInit('cascader') 的逐行请求；
+      // 候选仍由 dicUrl 供弹窗表单联动使用。
+      formatter: (_row: unknown, _col: unknown, value: unknown): string =>
+        systemNameMap.value.get(String(value)) || String(value ?? ''),
       dicUrl: '/api/system/customers/{{customerId}}/subsystems',
       dicFormatter: (res: { data?: { customerId?: number; items?: Array<{ subCode: string; subName: string; enabled: boolean }> } }) => {
         const items = res?.data?.items || []
@@ -273,7 +277,6 @@ const option = reactive<Record<string, unknown>>({
       dicData: [], props: {label: 'name', value: 'code'},
       span: 12, minWidth: 120,
       placeholder: t('请先选择归属客户'),
-      editDisabled: true,
     },
     {label: t("角色编码"), prop: 'roleCode', search: true, editDisabled: true, width: 130},
     {label: t("角色名称"), prop: 'roleName', search: true, span: 12},
@@ -324,6 +327,8 @@ interface ScopeTreeNode {
 }
 
 const scopeTree = ref<ScopeTreeNode[]>([])
+/** 归属系统 code → 名称映射：表格单元格 formatter 用，替代行级字典请求。 */
+const systemNameMap = ref(new Map<string, string>())
 const scopeTreeRef = ref<{ setCurrentKey: (key: string | null) => void } | null>(null)
 
 /** 归属系统 → 树节点图标映射（未知系统兜底 Folder）。 */
@@ -374,6 +379,7 @@ const loadScopeTree = async (): Promise<void> => {
       }
     }))
     applySystemChoices(systemNames)
+    systemNameMap.value = systemNames
     scopeTree.value = result.items.map((customer) => ({
       key: `c-${customer.customerId}`,
       label: customer.customerName,
@@ -432,7 +438,6 @@ const fetchRows = async (paged: {
     page.total = result.total
   } finally {
     done?.()
-    await crud.value.dicInit('cascader');
   }
 }
 
@@ -635,8 +640,9 @@ const submitAuth = async (): Promise<void> => {
     const affected = Boolean(authTarget.value)
         && (auth.user?.roles.includes(authTarget.value!.roleCode)
             || auth.user?.role === authTarget.value!.roleCode)
-    await auth.refreshMe()
     if (affected) {
+      // 仅当前账号持有该角色时才刷新身份，无关角色的授权保存不再多打一次 /api/auth/me。
+      await auth.refreshMe()
       auth.invalidateMenus()
       invalidateConsoleRoutes(router)
       await syncConsoleRoutes(router, auth.user)

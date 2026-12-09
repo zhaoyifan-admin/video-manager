@@ -145,7 +145,16 @@ def load_identity(user):
 
 
 def _component_paths():
-    """组件标识 -> 前端 views 相对路径（按系统隔离），供动态路由解析。"""
+    """组件标识 -> 前端 views 相对路径（按系统隔离），供动态路由解析。
+
+    缓存 key 纳入 permission_version（components.py 增删改时递增），改动后立即生效；
+    主系统 load_menus 的 loader 已在整树缓存内，这里主要让子系统菜单树等直调方免于每次全表查询。
+    """
+    version = _permission_version()
+    return cache.remember(f"menus:components:{version}", MENU_TTL, _query_component_paths)
+
+
+def _query_component_paths():
     rows = _safe_query(
         "SELECT sub_code, component_key, component_path FROM sys_menu_component "
         "WHERE status = 1"
@@ -241,42 +250,50 @@ def load_subtree_menus(user, sub_code):
         return []
     cid = _customer_id_of(user["id"])
     roles = _load_roles(user["id"], user.get("role") or "user")
-    fields = (
-        "m.id, m.menu_code, m.sub_code, m.parent_id, m.menu_type, m.title, "
-        "m.route_path, m.component_key, m.icon_key, m.permission_code, "
-        "m.link_url, m.cache_flag, m.sort_no, m.component_props, m.route_hidden"
-    )
-    if "admin" in roles and cid == PLATFORM_CUSTOMER_ID:
-        rows = _safe_query(
-            f"SELECT {fields} FROM sys_menu m "
-            f"WHERE m.sub_code = %s AND m.status = 1 AND m.visible_flag = 1 "
-            f"ORDER BY m.sort_no, m.id",
-            (sub_code,),
+    # 与 load_menus 同口径的版本号失效缓存：菜单/角色/授权/组件/子系统的增删改
+    # 都会递增 sys_config.permission_version，key 纳入版本号即自动失效、下次请求重查。
+    version = _permission_version()
+    key = f"menus:subtree:{user['id']}:{sub_code}:{version}"
+
+    def loader():
+        fields = (
+            "m.id, m.menu_code, m.sub_code, m.parent_id, m.menu_type, m.title, "
+            "m.route_path, m.component_key, m.icon_key, m.permission_code, "
+            "m.link_url, m.cache_flag, m.sort_no, m.component_props, m.route_hidden"
         )
-    else:
-        rows = _safe_query(
-            f"SELECT DISTINCT {fields} FROM sys_menu m "
-            "JOIN sys_role_menu rm ON rm.menu_id = m.id AND rm.customer_id = %s "
-            "JOIN sys_user_role ur ON ur.role_id = rm.role_id "
-            "JOIN sys_role r ON r.id = ur.role_id "
-            "WHERE ur.user_id = %s AND m.sub_code = %s AND m.status = 1 AND m.visible_flag = 1 "
-            "AND r.status = 1 ORDER BY m.sort_no, m.id",
-            (cid, user["id"], sub_code),
-        )
-        if rows is None:
-            # 旧库 sys_role_menu 缺 customer_id 列时回退不隔离语义。
+        if "admin" in roles and cid == PLATFORM_CUSTOMER_ID:
+            rows = _safe_query(
+                f"SELECT {fields} FROM sys_menu m "
+                f"WHERE m.sub_code = %s AND m.status = 1 AND m.visible_flag = 1 "
+                f"ORDER BY m.sort_no, m.id",
+                (sub_code,),
+            )
+        else:
             rows = _safe_query(
                 f"SELECT DISTINCT {fields} FROM sys_menu m "
-                "JOIN sys_role_menu rm ON rm.menu_id = m.id "
+                "JOIN sys_role_menu rm ON rm.menu_id = m.id AND rm.customer_id = %s "
                 "JOIN sys_user_role ur ON ur.role_id = rm.role_id "
                 "JOIN sys_role r ON r.id = ur.role_id "
                 "WHERE ur.user_id = %s AND m.sub_code = %s AND m.status = 1 AND m.visible_flag = 1 "
                 "AND r.status = 1 ORDER BY m.sort_no, m.id",
-                (user["id"], sub_code),
+                (cid, user["id"], sub_code),
             )
-    hidden = _disabled_subsystem_menu_codes()
-    visible_rows = [row for row in (rows or []) if row["menu_code"] not in hidden]
-    return _build_tree(visible_rows, _component_paths())
+            if rows is None:
+                # 旧库 sys_role_menu 缺 customer_id 列时回退不隔离语义。
+                rows = _safe_query(
+                    f"SELECT DISTINCT {fields} FROM sys_menu m "
+                    "JOIN sys_role_menu rm ON rm.menu_id = m.id "
+                    "JOIN sys_user_role ur ON ur.role_id = rm.role_id "
+                    "JOIN sys_role r ON r.id = ur.role_id "
+                    "WHERE ur.user_id = %s AND m.sub_code = %s AND m.status = 1 AND m.visible_flag = 1 "
+                    "AND r.status = 1 ORDER BY m.sort_no, m.id",
+                    (user["id"], sub_code),
+                )
+        hidden = _disabled_subsystem_menu_codes()
+        visible_rows = [row for row in (rows or []) if row["menu_code"] not in hidden]
+        return _build_tree(visible_rows, _component_paths())
+
+    return cache.remember(key, MENU_TTL, loader)
 
 
 def load_menus(user):

@@ -554,6 +554,12 @@ export const deleteSubsystem = (id: number): Promise<void> =>
 export const getFormOptions = (): Promise<FormOptions> =>
   request<FormOptions>({ url: '/system/options', method: 'GET' })
 
+/** 用户管理角色下拉候选：目标客户名下主系统建立 + 登记启用的角色（后端 role_options 口径）。 */
+export const getRoleOptions = (
+  customerId: number,
+): Promise<Array<{ code: string; name: string; subCode: string }>> =>
+  request({ url: `/system/roles/options${query({ customerId })}`, method: 'GET' })
+
 export const getSecurityPolicy = (): Promise<PasswordPolicy> =>
   request<PasswordPolicy>({ url: '/system/security-policy', method: 'GET' })
 
