@@ -54,6 +54,7 @@
 | 20 | `schema_school_system_admin.sql` | 校务账号/角色/菜单授权页 + `school-admin` 模板角色 | `rollback_school_system_admin.sql` |
 | 21 | `schema_school.sql` | 校务 188 张业务表（**生成物，勿手改**；重新生成：`cd backend && python3 -m school.gen_schema`） | `rollback_school.sql` |
 | 22 | 校务种子 | `python3 backend/school/seed.py`（菜单/角色/字典/i18n 种子；`seed_demo.py` 仅演示数据） | 无 |
+| 23 | `schema_role_created_scope.sql` | `sys_role.created_scope` 创建来源字段；存量客户×子系统角色回填为子系统自建 | `rollback_role_created_scope.sql` |
 
 **A+B 双向脚本（3 个）**：以下脚本的结构列已包含在基线 `video/schema.sql` 中，新装库执行时加列部分为 no-op，但仍携带基线没有的 seed 数据，**新装库与存量库都必须跑**：
 
@@ -84,6 +85,7 @@
 | 审计/日志清空功能 | `schema_audit_switch.sql` → `schema_log_clear.sql` |
 | 物业侧栏与路由 | `schema_property_menu.sql` → `schema_property_menu_dir.sql` → `schema_property_menu_children.sql` → `schema_property_route.sql` |
 | 子系统自有管理 / 校务账号权限 | `schema_subsystem_admin.sql` → `schema_subsystem_admin_v2.sql` → `schema_school_system_admin.sql` → `schema_school.sql` → `seed.py` |
+| 角色创建来源 / 子系统隐私隔离 | `schema_role_created_scope.sql`（存量客户×子系统角色回填为子系统自建，主系统不可见；幂等可复跑） |
 | 模板管理角色缺失或无授权 | `schema_subsystem_admin_v2.sql` → `schema_school_system_admin.sql`（幂等，可重复执行；v2 内部 §5 先于 §4.1，两条均需跑到） |
 
 ## 五、每次变更后的统一校验

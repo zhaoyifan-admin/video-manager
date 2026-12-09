@@ -647,12 +647,21 @@ const loadPermissionSlice = async (): Promise<void> => {
   try {
     const customerId = target.value.id
     const roleId = activeRoleId.value
-    const groups: MenuGroup[] = [
-      { code: 'main', name: t('主系统'), nodes: [] },
-      ...configurableSubsystems.value.map((item) => ({
-        code: item.subCode, name: item.subName, nodes: [],
-      })),
-    ]
+    // 分组双重收口：① 客户维度——主系统是平台运营方（customerId=1）专属范畴，
+    // 其他客户（含其登记的超级管理员）只允许订阅系统菜单，不出现主系统组；
+    // ② 角色维度——子系统归属角色（如校务管理员）仅显示其归属系统组。
+    const roleSub = activeRole.value?.subCode || 'main'
+    const isPlatformCustomer = customerId === 1
+    const groups: MenuGroup[] = roleSub === 'main'
+      ? [
+        ...(isPlatformCustomer ? [{ code: 'main', name: t('主系统'), nodes: [] }] : []),
+        ...configurableSubsystems.value.map((item) => ({
+          code: item.subCode, name: item.subName, nodes: [],
+        })),
+      ]
+      : configurableSubsystems.value
+        .filter((item) => item.subCode === roleSub)
+        .map((item) => ({ code: item.subCode, name: item.subName, nodes: [] }))
     await Promise.all(groups.map(async (group) => {
       const result = await getCustomerPermissions(customerId, group.code, roleId)
       group.nodes = result.items || []

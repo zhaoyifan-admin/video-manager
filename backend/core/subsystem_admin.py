@@ -94,12 +94,13 @@ def create_role(sub_code, customer_id, body):
     data, err = _validate_role(sub_code, customer_id, body)
     if err:
         return None, err
-    # 子系统自建角色归属本客户，不建平台模板（模板由主系统维护）。
+    # 子系统自建角色归属本客户，不建平台模板（模板由主系统维护）；
+    # created_scope 标记创建来源——子系统自建角色属子系统隐私数据，主系统不下发。
     result = db.execute(
         "INSERT INTO sys_role (customer_id, sub_code, role_code, role_name, data_scope, "
-        "sort_no, status, built_in, remark) VALUES (%s, %s, %s, %s, %s, %s, %s, 0, %s)",
+        "sort_no, status, built_in, remark, created_scope) VALUES (%s, %s, %s, %s, %s, %s, %s, 0, %s, %s)",
         (customer_id, sub_code, data["role_code"], data["role_name"], data["data_scope"],
-         data["sort_no"], data["status"], data["remark"]),
+         data["sort_no"], data["status"], data["remark"], sub_code),
     )
     bump_permission_version()
     return (result or {}).get("lastrowid"), None

@@ -9,7 +9,7 @@ import db
 from auth import require_login
 from responses import fail, ok
 from core.security import require_perm
-from core.customer_context import customer_id_of, is_platform_admin
+from core.customer_context import PLATFORM_CUSTOMER_ID, customer_id_of, is_platform_admin
 from .support import get_conn
 from .support import  bump_permission_version, page_args, VALID_ROLES
 
@@ -32,17 +32,34 @@ def _role(row):
     }
 
 
-def _resolve_sub_code(raw, customer_id):
-    """归一化角色归属系统：缺省 main；指定子系统时该客户必须已订阅。
+# ⚖️ 角色管理口径（2026-12-09 定，最高优先级）：
+# 主系统是角色唯一建档与管理入口，按「归属客户 × 归属系统」两级归属树分组管理；
+# 归属以 sys_role (customer_id, sub_code) 字段为唯一真源——树节点、列表筛选、
+# 计数三者严格同源；登记分配（sys_customer_role）只用于用户分配，不参与归属展示。
+# ⚖️ 子系统隐私红线：子系统管理员在其系统内自建的角色（created_scope=子系统编码）
+# 属子系统隐私数据，主系统一律不下发、不可经主系统 CRUD；主系统建立的角色
+# （created_scope='main'，含代客户建的子系统归属角色）均可见可管。
+MAIN_ROLE_SCOPE = "main"
 
-    客户自建角色可归属某个已订阅子系统（如「天津大学管理员」归属智慧校园平台），
-    归属后仍可在主系统统一 CRUD（归属系统支持修改并迁移授权）。
+
+def _resolve_sub_code(raw, customer_id):
+    """归一化角色归属系统：主系统归属仅平台运营方；子系统归属须该客户已订阅。
+
+    ⚖️ 归属口径封闭（2026-12-09）：sub_code='main' ⇔ customer_id=1——主系统是
+    平台运营方专属范畴，客户只能建立其订阅子系统归属的角色；主系统可代任意
+    已订阅客户建立子系统归属角色（如给天津大学建「智慧校园平台」管理员角色）。
     """
-    code = str(raw or "main").strip() or "main"
+    code = str(raw or "").strip()
     if customer_id <= 0:
         # 兜底：归属客户必须是真实客户（正常流程已被 _resolve_customer_id 拦截）。
         return "main", None
+    if not code:
+        if customer_id == PLATFORM_CUSTOMER_ID:
+            return "main", None
+        return None, "请选择归属系统"
     if code == "main":
+        if customer_id != PLATFORM_CUSTOMER_ID:
+            return None, "主系统归属角色仅平台运营方可建立"
         return "main", None
     if not db.query("SELECT id FROM sys_subsystem WHERE sub_code = %s", (code,), one=True):
         return None, "归属系统无效"
@@ -50,8 +67,23 @@ def _resolve_sub_code(raw, customer_id):
         "SELECT id FROM sys_customer_subsystem WHERE customer_id = %s AND sub_code = %s "
         "AND enabled_flag = 1", (customer_id, code), one=True,
     ):
-        return None, "该客户未订阅所选系统，不能创建其专属角色"
+        return None, "该客户未订阅所选系统，不能建立其专属角色"
     return code, None
+
+
+def _main_scope_where(alias="r"):
+    """主系统可见谓词：仅主系统建立的角色（created_scope='main'）。
+
+    子系统管理员自建的角色（created_scope=子系统编码）属子系统隐私，不下发。
+    """
+    return (f"COALESCE({alias}.created_scope, 'main') = %s", [MAIN_ROLE_SCOPE])
+
+
+def _ensure_main_role(row):
+    """按 role_id 直访时校验创建来源：子系统自建角色拒绝在主系统操作。"""
+    if (row.get("created_scope") or "main") != MAIN_ROLE_SCOPE:
+        return fail("子系统自建角色属子系统隐私数据，不在主系统管理范围内", 403)
+    return None
 
 
 def _own_customer_id():
@@ -99,33 +131,22 @@ def _can_manage(row):
 @require_perm("system:role:list")
 def list_roles():
     page, size = page_args()
-    # 主系统可见范围：平台模板角色 + 主系统归属角色 + 客户维度登记过的角色。
-    # 归属子系统但未登记到 sys_customer_role 的角色（子系统内自建）不在主系统出现，
-    # 由该子系统的超级管理员在其系统内 CRUD。
     args = []
     raw_customer = request.args.get("customerId")
     if is_platform_admin(g.user):
-        # 平台方按归属精确筛选；不传则看全部角色（每条数据真实客户归属，有迹可查）。
+        # 平台方按归属精确筛选（严格 customer_id 匹配——登记分配不改变角色归属，
+        # 分配给客户的模板角色仍挂在归属客户节点下）；不传则看全部角色。
+        conditions = []
         if raw_customer not in (None, ""):
             if not str(raw_customer).isdigit() or int(raw_customer) <= 0:
                 return fail("归属客户必须是真实客户")
-            conditions = [
-                "(r.customer_id = %s "
-                "OR EXISTS (SELECT 1 FROM sys_customer_role cr "
-                "  WHERE cr.role_id = r.id AND cr.customer_id = %s))",
-            ]
-            args.extend([int(raw_customer), int(raw_customer)])
-        else:
-            conditions = []
+            conditions.append("r.customer_id = %s")
+            args.append(int(raw_customer))
     else:
-        # 客户方只看本客户角色 + 登记给本客户的角色。
+        # 客户方只看本客户归属角色（严格匹配，登记分配不改变归属）。
         own = _own_customer_id()
-        conditions = [
-            "(r.customer_id = %s "
-            "OR EXISTS (SELECT 1 FROM sys_customer_role cr "
-            "  WHERE cr.role_id = r.id AND cr.customer_id = %s))",
-        ]
-        args.extend([own, own])
+        conditions = ["r.customer_id = %s"]
+        args.append(own)
         if raw_customer not in (None, ""):
             if not str(raw_customer).isdigit() or int(raw_customer) != own:
                 return fail("无权查看其他客户角色", 403)
@@ -133,6 +154,12 @@ def list_roles():
     if keyword:
         conditions.append("(r.role_code LIKE %s OR r.role_name LIKE %s)")
         args.extend([f"%{keyword}%", f"%{keyword}%"])
+    # ⚖️ 子系统隐私红线：仅下发主系统建立的角色（created_scope='main'）；
+    # 子系统管理员自建角色不下发。归属筛选（customerId/subCode）在其上叠加。
+    cond, params = _main_scope_where()
+    conditions.append(cond)
+    args.extend(params)
+    # subCode 为归属系统条件筛选参数（与归属树系统节点同口径）。
     raw_sub = (request.args.get("subCode") or "").strip()
     if raw_sub:
         conditions.append("COALESCE(NULLIF(r.sub_code, ''), 'main') = %s")
@@ -151,14 +178,13 @@ def list_roles():
 @require_login
 @require_perm("system:role:list")
 def role_scope_tree():
-    """角色归属树：客户 → 该客户有权限的归属系统，附可见角色数。
+    """角色归属树：客户 → 归属系统，附角色数。
 
-    可见口径与 list_roles 完全一致：客户自建角色（sys_role.customer_id）
-    ∪ 登记给该客户的角色（sys_customer_role），因此树上的角色数与右侧
-    列表的 total 可逐条核对。
-
-    系统集合 = 该客户订阅启用的子系统 ∪ 其可见角色归属的系统；
-    平台运营方额外恒含主系统（平台自身的主系统角色归属）。
+    ⚖️ 归属唯一真源：按 sys_role (customer_id, sub_code) 严格分组——登记分配
+    （sys_customer_role）不改变角色归属，不参与树计数；节点计数与列表
+    （customerId + subCode 严格匹配）逐条一致。主系统节点仅平台运营方恒保留
+    （主系统是其专属范畴）；客户节点只挂订阅启用的子系统（尚无角色也列出，
+    作为新建落点）。
     """
     own = _own_customer_id()
     if is_platform_admin(g.user):
@@ -174,75 +200,65 @@ def role_scope_tree():
 
     customer_ids = [int(row["id"]) for row in customers]
     marks = ",".join(["%s"] * len(customer_ids))
-
-    # 可见角色按（可见客户, 归属系统）计数：自建 ∪ 登记，UNION 去重后与列表口径一致。
     counted = db.query(
-        "SELECT v.customer_id, v.sub_code, COUNT(*) AS role_count FROM ("
-        "  SELECT r.id, r.customer_id, COALESCE(NULLIF(r.sub_code, ''), 'main') AS sub_code"
-        "  FROM sys_role r"
-        "  UNION"
-        "  SELECT r.id, cr.customer_id, COALESCE(NULLIF(r.sub_code, ''), 'main')"
-        "  FROM sys_role r JOIN sys_customer_role cr ON cr.role_id = r.id"
-        ") v GROUP BY v.customer_id, v.sub_code"
+        "SELECT customer_id, COALESCE(NULLIF(sub_code, ''), 'main') AS sub_code, "
+        f"COUNT(*) AS role_count FROM sys_role WHERE customer_id IN ({marks}) "
+        "AND COALESCE(created_scope, 'main') = 'main' "
+        "GROUP BY customer_id, COALESCE(NULLIF(sub_code, ''), 'main')",
+        customer_ids,
     ) or []
 
-    # 客户订阅启用的子系统（全局启用才可见）。
+    # 客户订阅启用的子系统（尚无角色也列出，作为新建角色落点）；
+    # 系统显示名一并从订阅行取——计数为 0 的系统（如 video）也要有正确名称，
+    # 不然 sub_names 缺项会兜底显示原始编码。
     subscribed = db.query(
-        "SELECT cs.customer_id, cs.sub_code, s.sub_name, s.sort_no "
+        "SELECT cs.customer_id, cs.sub_code, s.sub_name "
         "FROM sys_customer_subsystem cs JOIN sys_subsystem s ON s.sub_code = cs.sub_code "
         f"WHERE cs.customer_id IN ({marks}) AND cs.enabled_flag = 1 AND s.enabled_flag = 1",
         customer_ids,
     ) or []
 
     sub_names = {"main": "主系统"}
-    sub_rank: dict[str, tuple] = {"main": (0, 0, "main")}
     for row in subscribed:
         sub_names.setdefault(row["sub_code"], row["sub_name"])
-        sub_rank.setdefault(row["sub_code"], (1, int(row["sort_no"] or 0), row["sub_code"]))
+    # 计数中出现但不在可见订阅集合的系统（异常态兜底）也补齐名称。
+    codes = sorted({row["sub_code"] for row in counted} - set(sub_names))
+    if codes:
+        sub_marks = ",".join(["%s"] * len(codes))
+        rows = db.query(
+            f"SELECT sub_code, sub_name FROM sys_subsystem WHERE sub_code IN ({sub_marks})",
+            codes,
+        ) or []
+        sub_names.update({row["sub_code"]: row["sub_name"] for row in rows})
 
     counts: dict[tuple[int, str], int] = {}
     for row in counted:
         counts[(int(row["customer_id"]), row["sub_code"])] = int(row["role_count"])
-
-    subs_by_customer: dict[int, list[str]] = {}
+    subs_by_customer: dict[int, set[str]] = {}
     for row in subscribed:
-        subs_by_customer.setdefault(int(row["customer_id"]), []).append(row["sub_code"])
+        subs_by_customer.setdefault(int(row["customer_id"]), set()).add(row["sub_code"])
 
     items = []
     for customer in customers:
         customer_id = int(customer["id"])
-        systems: dict[str, dict] = {}
-
-        def ensure(code: str) -> dict:
-            if code not in systems:
-                systems[code] = {
-                    "subCode": code,
-                    "subName": sub_names.get(code, code),
-                    "roleCount": 0,
-                }
-            return systems[code]
-
-        # 可见角色归属的系统
-        for (cid, code), count in counts.items():
-            if cid != customer_id:
-                continue
-            ensure(code)["roleCount"] = count
-        # 订阅启用的系统（尚无角色也要列出，作为新建角色的落点）
-        for code in subs_by_customer.get(customer_id, []):
-            ensure(code)
-        # 平台运营方恒含主系统
-        if customer_id == 1:
-            ensure("main")
-
-        children = sorted(
-            systems.values(),
-            key=lambda item: sub_rank.get(item["subCode"], (2, 0, item["subCode"])),
-        )
+        codes_for_customer = {code for (cid, code) in counts if cid == customer_id}
+        # ⚖️ 归属口径封闭：主系统节点仅平台运营方恒保留（新建落点）；
+        # 客户节点只挂订阅子系统，计数中出现的 main（异常脏数据）不下发。
+        if customer_id == PLATFORM_CUSTOMER_ID:
+            codes_for_customer.add("main")
+        else:
+            codes_for_customer.discard("main")
+        codes_for_customer |= subs_by_customer.get(customer_id, set())
+        children = [{
+            "subCode": code,
+            "subName": sub_names.get(code, code),
+            "roleCount": counts.get((customer_id, code), 0),
+        } for code in sorted(codes_for_customer, key=lambda c: (c != "main", c))]
         items.append({
             "customerId": customer_id,
             "customerName": customer["customer_name"],
             "isPlatform": customer_id == 1,
-            "roleCount": sum(item["roleCount"] for item in children),
+            "roleCount": sum(child["roleCount"] for child in children),
             "children": children,
         })
     return ok({"items": items})
@@ -304,7 +320,7 @@ def create_role():
     customer_id, error = _resolve_customer_id(data.get("customerId"))
     if error:
         return fail(error, 403 if "无权" in error else 400)
-    # 归属系统：客户可把自建角色挂到已订阅子系统（如「天津大学管理员」归属智慧校园平台）。
+    # 归属系统：主系统可代任意已订阅客户建立子系统归属角色（客户方仅限本客户订阅范围）。
     sub_code, error = _resolve_sub_code(data.get("subCode"), customer_id)
     if error:
         return fail(error, 400)
@@ -314,10 +330,10 @@ def create_role():
         return fail("角色编码已存在")
     result = db.execute(
         "INSERT INTO sys_role (role_code, role_name, data_scope, sort_no, status, remark, "
-        "customer_id, sub_code, built_in) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 0)",
+        "customer_id, sub_code, created_scope, built_in) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 0)",
         (code, name, scope, int(data.get("sortNo") or 0), 1 if data.get("enabled", True) else 0,
-         str(data.get("remark") or ""), customer_id, sub_code),
+         str(data.get("remark") or ""), customer_id, sub_code, MAIN_ROLE_SCOPE),
     )
     role_id = result["lastrowid"]
     # 客户自建角色需登记到 sys_customer_role，才能被该客户的用户下拉与授权台选中。
@@ -346,19 +362,15 @@ def update_role(role_id):
         return fail("角色不存在", 404)
     if not _can_manage(row):
         return fail("无权修改该角色", 403)
+    # ⚖️ 子系统隐私红线：子系统自建角色不可经主系统操作。
+    guard = _ensure_main_role(row)
+    if guard is not None:
+        return guard
     if row["built_in"] and data.get("enabled") is False:
         return fail("内置角色不可停用")
-    # 归属系统允许修改（模板角色除外）：改归属后同事务迁移授权行，跨系统菜单授权丢弃。
-    current_sub = row.get("sub_code") or "main"
-    cust_id = int(row.get("customer_id") or 0)
-    new_sub = current_sub
-    raw_sub = data.get("subCode")
-    if raw_sub is not None and str(raw_sub).strip() and str(raw_sub).strip() != current_sub:
-        if cust_id <= 0:
-            return fail("平台模板角色仅可归属主系统")
-        new_sub, error = _resolve_sub_code(raw_sub, cust_id)
-        if error:
-            return fail(error, 400)
+    # 归属系统不可迁移（前端 editDisabled 锁定）：保持原 sub_code 不变，
+    # 避免迁移导致既有授权切片失效。
+    new_sub = row.get("sub_code") or MAIN_ROLE_SCOPE
     name = str(data.get("roleName") or row["role_name"]).strip()
     scope = str(data.get("dataScope") or row["data_scope"])
     if scope not in ("ALL", "DEPT", "DEPT_TREE", "SELF", "CUSTOM"):
@@ -372,13 +384,6 @@ def update_role(role_id):
             "remark = %s, sub_code = %s WHERE id = %s",
             (name, scope, sort_no, enabled, str(data.get("remark") or ""), new_sub, role_id),
         )
-        if new_sub != current_sub:
-            # 归属系统变更后，原系统菜单授权全部失效，统一清除；新系统授权由随后的 menuIds 重建。
-            conn.execute(
-                "DELETE rm FROM sys_role_menu rm JOIN sys_menu m ON m.id = rm.menu_id "
-                "WHERE rm.role_id = %s AND COALESCE(NULLIF(m.sub_code, ''), 'main') <> %s",
-                (role_id, new_sub),
-            )
         conn.commit()
     except Exception:
         conn.rollback()
@@ -404,11 +409,17 @@ def update_role(role_id):
 @require_login
 @require_perm("system:role:delete")
 def delete_role(role_id):
-    row = db.query("SELECT built_in, customer_id FROM sys_role WHERE id = %s", (role_id,), one=True)
+    row = db.query(
+        "SELECT built_in, customer_id, sub_code FROM sys_role WHERE id = %s", (role_id,), one=True,
+    )
     if not row:
         return fail("角色不存在", 404)
     if not _can_manage(row):
         return fail("无权删除该角色", 403)
+    # ⚖️ 子系统隐私红线：子系统自建角色不可经主系统删除。
+    guard = _ensure_main_role(row)
+    if guard is not None:
+        return guard
     if row["built_in"]:
         return fail("内置角色不可删除")
     db.execute("DELETE FROM sys_role WHERE id = %s", (role_id,))
@@ -475,11 +486,17 @@ def role_menus(role_id):
         return fail("角色不存在", 404)
     if not _can_manage(role):
         return fail("无权查看该角色", 403)
+    # ⚖️ 子系统隐私红线：子系统自建角色不可经主系统查看授权。
+    guard = _ensure_main_role(role)
+    if guard is not None:
+        return guard
     raw_customer = request.args.get("customerId")
     customer_id = int(raw_customer) if str(raw_customer or "").isdigit() else int(role["customer_id"] or 0)
     sub_code = role.get("sub_code") or "main"
-    # 回显范围与保存白名单一致：主系统 + 客户订阅启用的子系统（分组授权）。
-    allowed = _subscribed_sub_codes(customer_id)
+    # 回显范围与保存白名单一致，且按角色归属系统收口：main 归属角色 = 主系统 +
+    # 订阅系统（分组授权）；子系统归属角色（如校务管理员）仅其归属系统组——
+    # 主系统菜单不出现（主系统除外）。
+    allowed = _subscribed_sub_codes(customer_id) if sub_code == "main" else [sub_code]
     sub_marks = ",".join(["%s"] * len(allowed))
     rows = db.query(
         "SELECT m.id, m.menu_code, m.menu_type, m.title, m.parent_id, m.permission_code, "
@@ -506,13 +523,18 @@ def assign_menus(role_id):
         return fail("角色不存在", 404)
     if not _can_manage(role):
         return fail("无权授权该角色", 403)
+    # ⚖️ 子系统隐私红线：子系统自建角色不可经主系统授权。
+    guard = _ensure_main_role(role)
+    if guard is not None:
+        return guard
     body = request.get_json(silent=True) or {}
     raw_customer = body.get("customerId", request.args.get("customerId"))
     customer_id = int(raw_customer) if str(raw_customer or "").isdigit() else int(role["customer_id"] or 0)
     sub_code = role.get("sub_code") or "main"
-    # 分组授权范围：主系统 + 该客户订阅启用的子系统（与分配权限树分组一致）。
-    _replace_role_menus(customer_id, role_id, body.get("menuIds") or [],
-                        _subscribed_sub_codes(customer_id))
+    # 分组授权范围按角色归属系统收口：main 归属角色 = 主系统 + 订阅系统；
+    # 子系统归属角色仅其归属系统——主系统菜单不可经主系统授权给子系统角色。
+    allowed = _subscribed_sub_codes(customer_id) if sub_code == "main" else [sub_code]
+    _replace_role_menus(customer_id, role_id, body.get("menuIds") or [], allowed)
     bump_permission_version()
     return ok({"roleId": role_id, "customerId": customer_id, "subCode": sub_code})
 
@@ -521,11 +543,17 @@ def assign_menus(role_id):
 @require_login
 @require_perm("system:role:list")
 def role_depts(role_id):
-    role = db.query("SELECT customer_id FROM sys_role WHERE id = %s", (role_id,), one=True)
+    role = db.query(
+        "SELECT customer_id, sub_code FROM sys_role WHERE id = %s", (role_id,), one=True,
+    )
     if not role:
         return fail("角色不存在", 404)
     if not _can_manage(role):
         return fail("无权查看该角色", 403)
+    # ⚖️ 子系统隐私红线：子系统自建角色不可经主系统查看数据权限。
+    guard = _ensure_main_role(role)
+    if guard is not None:
+        return guard
     raw_customer = request.args.get("customerId")
     customer_id = int(raw_customer) if str(raw_customer or "").isdigit() else int(role["customer_id"] or 0)
     rows = db.query(
@@ -545,11 +573,17 @@ def role_depts(role_id):
 @require_login
 @require_perm("system:role:assign")
 def assign_depts(role_id):
-    role = db.query("SELECT customer_id FROM sys_role WHERE id = %s", (role_id,), one=True)
+    role = db.query(
+        "SELECT customer_id, sub_code FROM sys_role WHERE id = %s", (role_id,), one=True,
+    )
     if not role:
         return fail("角色不存在", 404)
     if not _can_manage(role):
         return fail("无权授权该角色", 403)
+    # ⚖️ 子系统隐私红线：子系统自建角色不可经主系统分配数据权限。
+    guard = _ensure_main_role(role)
+    if guard is not None:
+        return guard
     body = request.get_json(silent=True) or {}
     raw_customer = body.get("customerId", request.args.get("customerId"))
     customer_id = int(raw_customer) if str(raw_customer or "").isdigit() else int(role["customer_id"] or 0)

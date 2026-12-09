@@ -30,11 +30,16 @@ PLATFORM_ADMIN_SQL = "(r.customer_id = 1 AND r.role_code = 'admin' AND r.built_i
 
 
 def _customer_role(customer_id, role_id):
-    """目标客户可配置的角色：本客户自建角色，或登记启用给本客户的外部角色。"""
+    """目标客户可配置的角色：本客户自建角色，或登记启用给本客户的外部角色。
+
+    ⚖️ 子系统隐私红线：子系统管理员自建的角色（created_scope=子系统编码）
+    不在主系统可配置范围，即使被登记也一律不可见、不可操作。
+    """
     return db.query(
         "SELECT r.id, r.role_code, r.role_name, r.built_in, r.status, "
         "CASE WHEN r.customer_id = %s THEN 'own' ELSE 'template' END AS role_kind "
         "FROM sys_role r WHERE r.id = %s AND r.status = 1 "
+        "AND COALESCE(r.created_scope, 'main') = 'main' "
         "AND (r.customer_id = %s OR EXISTS "
         "  (SELECT 1 FROM sys_customer_role cr WHERE cr.customer_id = %s "
         "   AND cr.role_id = r.id AND cr.enabled_flag = 1))",
@@ -98,12 +103,13 @@ def customer_roles(customer_id):
         return fail("无权访问其他客户", 403)
     rows = db.query(
         "SELECT r.id, r.role_code, r.role_name, r.built_in, r.status, r.sort_no, "
+        "COALESCE(NULLIF(r.sub_code, ''), 'main') AS sub_code, "
         "CASE WHEN r.customer_id = %s THEN 'own' ELSE 'template' END AS role_kind, "
         "COALESCE(cr.data_scope, r.data_scope) AS data_scope "
         "FROM sys_role r "
         "JOIN sys_customer_role cr ON cr.role_id = r.id AND cr.customer_id = %s "
         "AND cr.enabled_flag = 1 "
-        "WHERE r.status = 1 "
+        "WHERE r.status = 1 AND COALESCE(r.created_scope, 'main') = 'main' "
         "ORDER BY (r.customer_id <> %s) DESC, r.sort_no, r.id",
         (customer_id, customer_id, customer_id),
     )
@@ -111,6 +117,7 @@ def customer_roles(customer_id):
         "id": row["id"],
         "code": row["role_code"],
         "name": row["role_name"],
+        "subCode": row["sub_code"],
         "dataScope": row["data_scope"],
         "builtIn": bool(row["built_in"]),
         "roleKind": row["role_kind"],
@@ -129,7 +136,8 @@ def available_customer_roles(customer_id):
         f"SELECT r.id, r.role_code, r.role_name, r.customer_id, "
         f"CASE WHEN r.customer_id = %s THEN 'own' ELSE 'template' END AS role_kind "
         f"FROM sys_role r "
-        f"WHERE r.status = 1 AND (r.customer_id = %s OR {PLATFORM_ADMIN_SQL}) "
+        f"WHERE r.status = 1 AND COALESCE(r.created_scope, 'main') = 'main' "
+        f"AND (r.customer_id = %s OR {PLATFORM_ADMIN_SQL}) "
         f"AND NOT EXISTS (SELECT 1 FROM sys_customer_role cr "
         f"  WHERE cr.customer_id = %s AND cr.role_id = r.id) "
         f"ORDER BY (r.customer_id <> %s) DESC, r.sort_no, r.id",
@@ -155,7 +163,8 @@ def add_customer_role(customer_id):
     role_id = int(role_id)
     role = db.query(
         f"SELECT r.data_scope, r.sort_no, r.customer_id FROM sys_role r WHERE r.id = %s "
-        f"AND r.status = 1 AND (r.customer_id = %s OR {PLATFORM_ADMIN_SQL})",
+        f"AND r.status = 1 AND COALESCE(r.created_scope, 'main') = 'main' "
+        f"AND (r.customer_id = %s OR {PLATFORM_ADMIN_SQL})",
         (role_id, customer_id), one=True,
     )
     if not role:
@@ -198,7 +207,7 @@ def remove_customer_role(customer_id, role_id):
         "SELECT r.id FROM sys_role r "
         "JOIN sys_customer_role cr ON cr.role_id = r.id AND cr.customer_id = %s "
         "AND cr.enabled_flag = 1 "
-        "WHERE r.id = %s AND r.status = 1",
+        "WHERE r.id = %s AND r.status = 1 AND COALESCE(r.created_scope, 'main') = 'main'",
         (customer_id, role_id), one=True,
     )
     if not role:
@@ -246,6 +255,9 @@ def customer_permissions(customer_id, sub_code):
     role_id = int(role_id)
     if not _customer_role(customer_id, role_id):
         return fail("角色不属于该客户", 404)
+    # ⚖️ 归属口径封闭：主系统菜单切片仅平台运营方可查看（与保存白名单一致）。
+    if sub_code == "main" and customer_id != 1:
+        return fail("主系统菜单仅平台运营方可配置", 403)
     rows = db.query(
         "SELECT m.id, m.menu_code, m.menu_type, m.title, m.parent_id, m.permission_code, "
         "CASE WHEN rm.role_id IS NULL THEN 0 ELSE 1 END AS granted "
@@ -277,6 +289,10 @@ def save_customer_permissions(customer_id, sub_code):
     """单事务替换该角色在目标子系统下的授权，其他子系统保持原样。"""
     if _guard(customer_id) is None:
         return fail("无权配置其他客户", 403)
+    # ⚖️ 归属口径封闭（2026-12-09）：主系统菜单是平台运营方（customer_id=1）专属
+    # 范畴——其他客户（含登记给客户的超级管理员）只允许配置订阅系统菜单。
+    if sub_code == "main" and customer_id != 1:
+        return fail("主系统菜单仅平台运营方可配置", 403)
     # 主系统不是订阅项（sys_subsystem 无 main 占位行），与分组授权树口径一致：始终可保存。
     if sub_code != "main":
         if not _subsystem_enabled(sub_code):

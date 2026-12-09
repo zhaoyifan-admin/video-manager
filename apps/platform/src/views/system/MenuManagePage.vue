@@ -117,17 +117,17 @@
 
 <script setup lang="ts">
 import { t } from '@/locales'
-import { crudPermission } from '../../utils/permission'
+import { crudPermission } from '@/utils/permission'
 import { useCrudSearch } from '@/utils/crud'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   createMenu, deleteMenu, listActiveSubsystems, listMenus, updateMenu,
   type MenuButton, type MenuItem,
-} from '../../api'
+} from '@/api'
 import AppIcon from '../../components/AppIcon.vue'
-import { useLocaleStore } from '../../stores/locale'
-import { iconList, normalizeIcon, resolveIcon } from '../../utils/icons'
+import { useLocaleStore } from '@/stores/locale'
+import { iconList, normalizeIcon, resolveIcon } from '@/utils/icons'
 
 type MenuType = MenuItem['type']
 type OperateType = 'add' | 'addChild' | 'edit'
@@ -163,6 +163,8 @@ const crudRef = ref<{
   tableForm?: Record<string, unknown>
   rowAdd?: () => void
   clearSelection?: () => void
+  /** tvue 实例方法：dicInit(type) 重载字典，'cascader' 触发级联字典加载（返回 Promise）。 */
+  dicInit?: (type?: string) => Promise<unknown>
 }>()
 const subsystemOptions = ref<Array<{ label: string; value: string }>>([])
 // 菜单管理按系统分栏：主系统固定第一栏，其余为当前客户已订阅且启用的子系统。
@@ -360,6 +362,7 @@ const fetchRows = async (_paged: unknown, params: Record<string, unknown>, done?
     void nextTick(() => crudRef.value?.clearSelection?.())
   } finally {
     loading.value = false
+    await crudRef.value?.dicInit?.('cascader')
     done?.()
   }
 }

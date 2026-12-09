@@ -947,6 +947,8 @@ export interface CustomerRole {
   id: number
   code: string
   name: string
+  /** 角色归属系统：main 主系统；子系统编码（如 school）表示子系统归属模板角色 */
+  subCode: string
   dataScope: string
   builtIn: boolean
   /** 角色来源：template 平台模板（客户引用） / own 客户自建 */
