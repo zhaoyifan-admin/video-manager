@@ -177,13 +177,9 @@ import {useCrudSearch} from '@/utils/crud'
 import {computed, nextTick, onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {
-  createMenu, deleteMenu, listMenuCounts, listMenus, updateMenu,
+  createMenu, deleteMenu, getComponentOptions, listActiveSubsystems, listMenus, updateMenu,
   type MenuButton, type MenuItem,
 } from '@/api'
-import { useRegistryStore } from '@/stores/registry'
-
-// 公共资源缓存：子系统/组件标识候选走会话级缓存；菜单写操作后失效授权树缓存。
-const registryStore = useRegistryStore()
 import AppIcon from '../../components/AppIcon.vue'
 import {Folder, House, Menu, Monitor, School, VideoPlay} from '@element-plus/icons-vue'
 import {useLocaleStore} from '@/stores/locale'
@@ -448,8 +444,8 @@ const fetchRows = async (_paged: unknown, params: Record<string, unknown>, done?
     // 组件标识候选映射：按当前 tab 并行拉取目录/页面两类标识，供表格行级解析名称。
     try {
       const [dirDic, menuDic] = await Promise.all([
-        registryStore.ensureComponentOptions(activeSubCode.value, 'DIR'),
-        registryStore.ensureComponentOptions(activeSubCode.value, 'MENU'),
+        getComponentOptions(activeSubCode.value, 'DIR'),
+        getComponentOptions(activeSubCode.value, 'MENU'),
       ])
       componentNameMap.clear()
       ;[...dirDic.items, ...menuDic.items].forEach((item) => {
@@ -518,12 +514,7 @@ const onSystemNodeClick = (node: SystemTreeNode): void => {
 /** 系统树数据源：主系统 + 当前客户已订阅且启用的子系统；并行统计各系统菜单数。 */
 const loadSystemTree = async (): Promise<void> => {
   try {
-    // 子系统列表走会话级缓存；计数改走后端聚合接口，替代按系统逐个拉菜单树。
-    const [res, countsResult] = await Promise.all([
-      registryStore.ensureActiveSubsystems(),
-      listMenuCounts().catch(() => ({counts: {} as Record<string, number>})),
-    ])
-    const counts = countsResult.counts || {}
+    const res = await listActiveSubsystems()
     const systems = [
       {code: 'main', name: t('主系统')},
       ...(res.items || [])
@@ -533,7 +524,14 @@ const loadSystemTree = async (): Promise<void> => {
     if (!systems.some(sys => sys.code === activeSubCode.value)) {
       activeSubCode.value = 'main'
     }
-    systemTree.value = systems.map((sys) => ({...sys, menuCount: counts[sys.code] ?? 0}))
+    const counts = await Promise.all(systems.map(async (sys) => {
+      try {
+        return countMenus((await listMenus(sys.code)).items)
+      } catch {
+        return null
+      }
+    }))
+    systemTree.value = systems.map((sys, index) => ({...sys, menuCount: counts[index]}))
     void nextTick(() => systemTreeRef.value?.setCurrentKey(activeSubCode.value))
   } catch {
     // 拉取失败时保留仅主系统节点，不阻塞菜单管理。
@@ -608,7 +606,6 @@ const buildPayload = (row: Record<string, unknown>): Record<string, unknown> => 
 const onRowSave = async (row: Record<string, unknown>, done: () => void, loading?: () => void): Promise<void> => {
   try {
     await createMenu(buildPayload(row))
-    registryStore.invalidatePrefix('menus-tree')
     ElMessage.success(t("菜单已创建"))
     done()
     await onLoad(null, search)
@@ -621,7 +618,6 @@ const onRowSave = async (row: Record<string, unknown>, done: () => void, loading
 const onRowUpdate = async (row: Record<string, unknown>, _index: number, done: () => void, loading?: () => void): Promise<void> => {
   try {
     await updateMenu(Number(row.id), buildPayload(row))
-    registryStore.invalidatePrefix('menus-tree')
     ElMessage.success(t("菜单已更新"))
     done?.()
     await onLoad(null, search)
@@ -636,10 +632,9 @@ const onRowDel = (row: MenuItem, _index: number, done: () => void): void => {
   ElMessageBox.confirm(t("确认删除该菜单？其下按钮会一并删除"), t("提示"),
       {type: 'warning', confirmButtonText: t("确认"), cancelButtonText: t("取消")})
       .then(async () => {
-      try {
-        await deleteMenu(row.id)
-        registryStore.invalidatePrefix('menus-tree')
-        ElMessage.success(t("菜单已删除"))
+        try {
+          await deleteMenu(row.id)
+          ElMessage.success(t("菜单已删除"))
           done()
           await onLoad(null, search)
         } catch (error) {
@@ -675,7 +670,6 @@ const doBatchDelete = async (): Promise<void> => {
     }
     if (failed) ElMessage.warning(`已删除 ${success} 项，${failed} 项删除失败（请先删除其子菜单）`)
     else ElMessage.success(`${t('已删除 ')}${success}${t(' 项菜单')}`)
-    registryStore.invalidatePrefix('menus-tree')
     await onLoad(null, search)
   } finally {
     deleting.value = false

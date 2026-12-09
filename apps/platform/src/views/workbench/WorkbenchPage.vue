@@ -193,10 +193,9 @@ import type { MenuNode } from '@video-manager/shared'
 import AppIcon from '../../components/AppIcon.vue'
 import {
   getSiteOverview, getStorageIntegrity, getUnreadNoticeCount,
-  listAuditVideos, listMyNotices,
+  listActiveSubsystems, listAuditVideos, listMyNotices,
   type MyNoticeItem, type SiteOverview, type SubsystemItem,
 } from '../../api'
-import { useRegistryStore } from '../../stores/registry'
 import { useAuthStore } from '../../stores/auth'
 import { can } from '../../utils/permission'
 import { openSubsystemInNewTab } from '@/utils/subsystem'
@@ -229,7 +228,7 @@ const heroSystems = computed(() => activeSystems.value.filter((s) => !isCurrentS
 
 const loadActiveSystems = async (): Promise<void> => {
   try {
-    const result = await useRegistryStore().ensureActiveSubsystems()
+    const result = await listActiveSubsystems()
     subsystems.value = result.items.filter((s) => s.enabled && !!s.path)
   } catch {
     subsystems.value = []

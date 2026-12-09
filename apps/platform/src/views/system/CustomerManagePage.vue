@@ -285,7 +285,9 @@ import {
   getCustomerRoleScope,
   listAvailableCustomerRoles,
   listCustomerRoles,
+  listCustomerSubscriptions,
   listCustomers,
+  listDepartments,
   listRoles,
   previewCustomerAuth,
   removeCustomerRole,
@@ -300,10 +302,6 @@ import {
   type CustomerSubscription,
   type DeptItem,
 } from '@/api'
-import { useRegistryStore } from '@/stores/registry'
-
-// 公共资源缓存实例：客户/订阅写操作后定向失效，供角色/用户管理等页面复用。
-const registryStore = useRegistryStore()
 
 const data = ref<CustomerItem[]>([])
 const search = reactive<Record<string, unknown>>({})
@@ -402,7 +400,6 @@ const onSave = async (
 ): Promise<void> => {
   try {
     await createCustomer(form)
-    registryStore.invalidate('customer-options')
     ElMessage.success(t('客户已创建'))
     done()
     await onLoad(page, search)
@@ -421,7 +418,6 @@ const onUpdate = async (
   try {
     const { id, ...payload } = form
     await updateCustomer(id, payload)
-    registryStore.invalidate('customer-options')
     ElMessage.success(t('客户已更新'))
     done?.()
     await onLoad(page, search)
@@ -434,8 +430,6 @@ const onUpdate = async (
 const onDelete = async (row: CustomerItem, index: number, done: () => void): Promise<void> => {
   try {
     await deleteCustomer(row.id)
-    registryStore.invalidate('customer-options')
-    registryStore.invalidatePrefix('subscriptions:')
     ElMessage.success(t('客户已删除'))
     done?.()
     await onLoad(page, search)
@@ -456,7 +450,7 @@ const openSubscriptions = async (row: CustomerItem): Promise<void> => {
   subVisible.value = true
   subLoading.value = true
   try {
-    const result = await registryStore.ensureSubscriptions(row.id)
+    const result = await listCustomerSubscriptions(row.id)
     // 副本而非直接绑定，避免用户取消时勾选状态污染列表数据源。
     subscriptions.value = (result.items || []).map((item) => ({ ...item }))
   } catch (error) {
@@ -481,9 +475,6 @@ const saveSubscriptions = async (): Promise<void> => {
         remark: item.remark || '',
       }))
     await assignCustomerSubscriptions(target.value.id, items)
-    // 订阅变化影响该客户的订阅缓存与「已启用子系统」全局缓存。
-    registryStore.invalidate(`subscriptions:c${target.value.id}`)
-    registryStore.invalidate('subsystems-active')
     ElMessage.success(t('订阅已保存'))
     subVisible.value = false
     await onLoad(page, search)
@@ -693,7 +684,7 @@ const loadRoleScope = async (roleId: number): Promise<void> => {
   scopeLoading.value = true
   try {
     const [depts, scopeResult] = await Promise.all([
-      registryStore.ensureDepartments(), getCustomerRoleScope(target.value.id, roleId),
+      listDepartments(), getCustomerRoleScope(target.value.id, roleId),
     ])
     deptOptions.value = flattenDepts(depts.items || [])
     scopeForm.dataScope = (scopeResult.dataScope || 'ALL') as ScopeValue
@@ -731,7 +722,7 @@ const openAuth = async (row: CustomerItem): Promise<void> => {
   activeRoleId.value = null
   try {
     const [subs, roles] = await Promise.all([
-      registryStore.ensureSubscriptions(row.id),
+      listCustomerSubscriptions(row.id),
       listCustomerRoles(row.id),
     ])
     authSubscriptions.value = subs.items || []

@@ -173,11 +173,11 @@ import {
 import {useLocaleStore} from '@/stores/locale'
 import {crudPermission} from '@/utils/permission'
 import {useAuthStore} from '@/stores/auth'
-import {useRegistryStore} from '@/stores/registry'
 import {invalidateConsoleRoutes, syncConsoleRoutes} from '@/router/dynamic'
 import {
   assignRoleDepts, assignRoleMenus, createRole, deleteRole, getRoleDepts, getRoleMenus,
-  listRoleScopeTree, listRoles, updateRole,
+  listCustomerSubscriptions, listCustomers, listDepartments, listMenus, listRoleScopeTree,
+  listRoles, updateRole,
   type DeptItem, type MenuItem, type SystemRole,
 } from '@/api'
 
@@ -300,8 +300,7 @@ const applyCustomerChoices = (customers: Array<{ id: number; name: string }>): v
 const loadCustomers = async (): Promise<void> => {
   try {
     await auth.ensureLoaded()
-    // 客户下拉走会话级缓存：客户管理页写操作后已定向失效。
-    const result = await useRegistryStore().ensureCustomerOptions()
+    const result = await listCustomers({pageNum: 1, pageSize: 200, status: 1})
     applyCustomerChoices(result.items)
   } catch {
     // 无 system:customer:list 权限时仅保留平台归属选项，后端按操作者归属兜底。
@@ -439,17 +438,9 @@ const fetchRows = async (paged: {
 
 const {onLoad, onSearchChange, onSearchReset} = useCrudSearch(fetchRows, page, search)
 
-/** 角色写操作后失效角色相关缓存：/system/options 的 roles 与按客户键控的角色下拉。 */
-const invalidateRoleCaches = (): void => {
-  const registryStore = useRegistryStore()
-  registryStore.invalidate('form-options')
-  registryStore.invalidatePrefix('role-options')
-}
-
 const onSave = async (form: Record<string, unknown>, done: () => void, loading?: () => void): Promise<void> => {
   try {
     await createRole(form)
-    invalidateRoleCaches()
     ElMessage.success(t("角色已创建"))
     done()
     await onLoad(page, search)
@@ -467,7 +458,6 @@ const onUpdate = async (
   try {
     const {id, ...payload} = form
     await updateRole(id, payload)
-    invalidateRoleCaches()
     ElMessage.success(t("角色已更新"))
     done?.()
     await onLoad(page, search)
@@ -480,7 +470,6 @@ const onDelete = async (row: SystemRole, index: number, done: () => void): Promi
   try {
     await ElMessageBox.confirm(`${t('确认删除角色「')}${row.roleName}」？`, t("提示"), {type: 'warning'})
     await deleteRole(row.id)
-    invalidateRoleCaches()
     ElMessage.success(t("角色已删除"))
     done?.()
     await onLoad(page, search)
@@ -592,8 +581,7 @@ const openAuth = async (row: SystemRole): Promise<void> => {
       ? [{code: 'main', name: t('主系统'), menus: []}]
       : []
   try {
-    // 订阅与菜单树均走会话级键控缓存：同一客户/系统的重复打开不再重复请求。
-    const subsResult = await useRegistryStore().ensureSubscriptions(row.customerId)
+    const subsResult = await listCustomerSubscriptions(row.customerId)
     if (roleSub === 'main') {
       subsResult.items
           .filter((item) => item.enabled && item.globalEnabled)
@@ -609,10 +597,10 @@ const openAuth = async (row: SystemRole): Promise<void> => {
   }
   const [, depts, grantedMenus, grantedDepts] = await Promise.all([
     Promise.all(groups.map(async (group) => {
-      const result = await useRegistryStore().ensureMenuTree(group.code)
+      const result = await listMenus(group.code)
       group.menus = result.items
     })),
-    useRegistryStore().ensureDepartments(), getRoleMenus(row.id), getRoleDepts(row.id),
+    listDepartments(), getRoleMenus(row.id), getRoleDepts(row.id),
   ])
   menuGroups.value = groups
   deptOptions.value = flattenDepts(depts.items)

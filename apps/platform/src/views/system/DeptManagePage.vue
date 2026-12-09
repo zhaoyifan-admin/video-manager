@@ -90,14 +90,6 @@ import {
 } from '../../api'
 import { iconList } from '../../utils/icons'
 import { useLocaleStore } from '../../stores/locale'
-import { useRegistryStore } from '../../stores/registry'
-
-// 部门写操作后失效部门树与打包表单选项缓存（用户管理/授权弹窗复用）。
-const registryStore = useRegistryStore()
-const invalidateDeptCaches = (): void => {
-  registryStore.invalidate('departments')
-  registryStore.invalidate('form-options')
-}
 
 type OperateType = 'add' | 'addChild' | 'edit'
 type ParentNode = { id: number; name: string; disabled: boolean; children: ParentNode[] }
@@ -350,7 +342,6 @@ const buildPayload = (row: Record<string, unknown>): Record<string, unknown> => 
 const onSave = async (form: Record<string, unknown>, done: () => void, loading?: () => void): Promise<void> => {
   try {
     await createDepartment(buildPayload(form))
-    invalidateDeptCaches()
     ElMessage.success(t("部门已创建"))
     done()
     await onLoad(null, {})
@@ -368,7 +359,6 @@ const onUpdate = async (
   try {
     const { id, ...rest } = form
     await updateDepartment(id, buildPayload(rest))
-    invalidateDeptCaches()
     ElMessage.success(t("部门已更新"))
     done?.()
     await onLoad(null, {})
@@ -381,7 +371,6 @@ const onDelete = async (row: DeptItem, index: number, done: () => void): Promise
   try {
     await ElMessageBox.confirm(`${t('确认删除部门「')}${row.name}」？`, t("提示"), { type: 'warning' })
     await deleteDepartment(row.id)
-    invalidateDeptCaches()
     ElMessage.success(t("部门已删除"))
     done?.()
     await onLoad(null, {})

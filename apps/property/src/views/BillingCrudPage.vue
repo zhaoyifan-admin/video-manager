@@ -5,16 +5,13 @@ import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   collectPayment, createBilling, deleteBilling, generateBills, listBilling,
-  updateBilling,
+  listBillingOptions, updateBilling,
 } from '../api'
 import { queryValue, useCrudSearch } from '../utils/crud'
 import { can, crudPermission } from '../utils/permission'
-import { useRegistryStore } from '../stores/registry'
+import { getPropertyDictOptions } from '../api'
 import type { BillingResource } from '../api'
 import type { DictOptionSet, OptionItem } from '../types'
-
-// 字典与收费候选走会话级缓存：收费写操作后定向失效。
-const registryStore = useRegistryStore()
 
 const route = useRoute()
 const { t } = useI18n()
@@ -93,9 +90,7 @@ const refreshColumns = (): void => { option.column = columns() }
 const loadOptions = async (): Promise<void> => {
   try {
     const [dictResult, communityRows, feeRows] = await Promise.all([
-      registryStore.ensureDictOptions(),
-      registryStore.ensureBillingOptions('communities'),
-      registryStore.ensureBillingOptions('feeItems'),
+      getPropertyDictOptions(), listBillingOptions('communities'), listBillingOptions('feeItems'),
     ])
     dictResult.items.forEach((group: DictOptionSet) => {
       if (group.code.startsWith('prop_')) {
@@ -111,9 +106,9 @@ const loadCascades = async (): Promise<void> => {
   if (resource.value === 'feeItems') return
   try {
     const [feeRows, billRows, roomRows, ownerRows] = await Promise.all([
-      registryStore.ensureBillingOptions('feeItems'),
-      resource.value === 'payments' ? registryStore.ensureBillingOptions('bills') : Promise.resolve([]),
-      registryStore.ensureBillingOptions('rooms'), registryStore.ensureBillingOptions('owners'),
+      listBillingOptions('feeItems'),
+      resource.value === 'payments' ? listBillingOptions('bills') : Promise.resolve([]),
+      listBillingOptions('rooms'), listBillingOptions('owners'),
     ])
     feeItems.value = feeRows
     bills.value = billRows
@@ -172,7 +167,6 @@ const removeId = (form: Record<string, unknown>): Record<string, unknown> => {
 const onSave = async (form: Record<string, unknown>, done: () => void, loading?: () => void): Promise<void> => {
   try {
     await createBilling(resource.value, removeId(form))
-    registryStore.invalidatePrefix('billing-options')
     ElMessage.success(t('已新增'))
     done()
     await onLoad(page, search)
@@ -187,7 +181,6 @@ const onUpdate = async (
 ): Promise<void> => {
   try {
     await updateBilling(resource.value, form.id, removeId(form))
-    registryStore.invalidatePrefix('billing-options')
     ElMessage.success(t('已更新'))
     done?.()
     await onLoad(page, search)
@@ -201,7 +194,6 @@ const onDelete = async (row: Record<string, unknown> & { id: number }, done: () 
   try {
     await ElMessageBox.confirm(`${t('确认删除「')}${row.billNo || row.feeName || row.paymentNo || row.id}${t('」？')}`, t('提示'), { type: 'warning' })
     await deleteBilling(resource.value, row.id)
-    registryStore.invalidatePrefix('billing-options')
     ElMessage.success(t('已删除'))
     done()
     await onLoad(page, search)
@@ -221,7 +213,6 @@ const submitGenerate = async (): Promise<void> => {
   generating.value = true
   try {
     const result = await generateBills({ ...generateForm })
-    registryStore.invalidatePrefix('billing-options')
     ElMessage.success(`${t('已生成账单')} ${result.created} ${t('条')}`)
     generateVisible.value = false
     await onLoad(page, search)
@@ -244,7 +235,6 @@ const submitCollect = async (): Promise<void> => {
   collecting.value = true
   try {
     await collectPayment({ ...collectForm })
-    registryStore.invalidatePrefix('billing-options')
     ElMessage.success(t('收费成功'))
     collectVisible.value = false
     await onLoad(page, search)

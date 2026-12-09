@@ -143,22 +143,6 @@ def list_menus():
     })
 
 
-@bp.get("/counts")
-@require_login
-@require_perm("system:menu:list")
-def menu_counts():
-    """按系统汇总菜单行数（目录/菜单；按钮聚合在菜单行内），供菜单管理左侧系统树计数。
-
-    单次聚合查询替代前端按系统逐个拉取菜单树统计，幂等只读。
-    """
-    rows = db.query(
-        "SELECT sub_code, COUNT(*) AS total FROM sys_menu "
-        "WHERE menu_type IN ('DIR','MENU') GROUP BY sub_code"
-    ) or []
-    counts = {normalize_sub_code(row["sub_code"]): int(row["total"]) for row in rows}
-    return ok({"counts": counts})
-
-
 def _validate(data, existing=None):
     menu_type = str(data.get("type") or (existing or {}).get("menu_type") or "MENU")
     if menu_type not in MENU_TYPES:

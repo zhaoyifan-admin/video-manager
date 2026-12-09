@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
 import { getMe, getSystemMenus } from '../api'
 import type { CurrentUser, MenuNode } from '@video-manager/shared'
-import { useRegistryStore } from './registry'
 
 // 仅首次调用时请求 /auth/me；后续路由守卫复用该 Promise。
 let readyPromise: Promise<CurrentUser | null> | null = null
@@ -28,7 +27,6 @@ export const useAuthStore = defineStore('auth', {
         // 角色授权变更后刷新身份时，必须同步 readyPromise，
         // 否则路由守卫会从旧的 Promise 拿到改动前的权限。
         readyPromise = Promise.resolve(this.user)
-        if (this.user) useRegistryStore().prewarm()
       } catch {
         this.user = null
         readyPromise = Promise.resolve(null)
@@ -48,7 +46,6 @@ export const useAuthStore = defineStore('auth', {
         this.user = user
         this.permissions = [...(user?.permissions || [])]
         readyPromise = Promise.resolve(user)
-        if (user) useRegistryStore().prewarm()
       } catch {
         // 保留当前 user 与 readyPromise，下一次导航仍按旧身份继续。
       }
@@ -97,8 +94,6 @@ export const useAuthStore = defineStore('auth', {
       this.permissions = []
       readyPromise = null
       menusPromise = null
-      // 公共资源缓存随登录态一起清空，切换账号后按新身份重新预热。
-      useRegistryStore().resetAll()
     },
 
     patchUser(patch: Partial<CurrentUser>): void {

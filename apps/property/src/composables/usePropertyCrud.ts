@@ -2,10 +2,10 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useI18n } from 'vue-i18n'
 import {
-  createAsset, createOwner, deleteAsset, deleteOwner, listAssets, listOwners,
+  createAsset, createOwner, deleteAsset, deleteOwner, getFormOptions,
+  getPropertyDictOptions, listAssetOptions, listAssets, listOwners,
   updateAsset, updateOwner,
 } from '../api'
-import { useRegistryStore } from '../stores/registry'
 import { queryValue, useCrudSearch } from '../utils/crud'
 import { crudPermission } from '../utils/permission'
 import type { DictOptionSet, FormOptions, OptionItem } from '../types'
@@ -44,8 +44,6 @@ const SEARCH_PARAMS = [
 export const usePropertyCrud = (resource: CrudResource) => {
   const { t } = useI18n()
   const translate = t as Translate
-  // 字典/部门/资产候选走会话级缓存：多个台账页共用，写操作后定向失效。
-  const registryStore = useRegistryStore()
   const data = ref<Record<string, unknown>[]>([])
   const search = reactive<Record<string, unknown>>({})
   const page = reactive({ currentPage: 1, pageSize: 10, total: 0 })
@@ -141,7 +139,7 @@ export const usePropertyCrud = (resource: CrudResource) => {
   const loadOptions = async (): Promise<void> => {
     try {
       const [dictResult, formOptions] = await Promise.all([
-        registryStore.ensureDictOptions(), registryStore.ensureFormOptions(),
+        getPropertyDictOptions(), getFormOptions(),
       ])
       dictResult.items.forEach((group: DictOptionSet) => {
         if (group.code.startsWith('prop_')) {
@@ -163,10 +161,10 @@ export const usePropertyCrud = (resource: CrudResource) => {
     if (resource === 'communities') return
     try {
       const [communities, buildings, units, rooms] = await Promise.all([
-        registryStore.ensureAssetOptions('communities'),
-        registryStore.ensureAssetOptions('buildings'),
-        (resource === 'rooms' || resource === 'owners') ? registryStore.ensureAssetOptions('units') : Promise.resolve([]),
-        resource === 'owners' ? registryStore.ensureAssetOptions('rooms') : Promise.resolve([]),
+        listAssetOptions('communities'),
+        listAssetOptions('buildings'),
+        (resource === 'rooms' || resource === 'owners') ? listAssetOptions('units') : Promise.resolve([]),
+        resource === 'owners' ? listAssetOptions('rooms') : Promise.resolve([]),
       ])
       options.communities = communities
       options.buildings = buildings
@@ -234,8 +232,6 @@ export const usePropertyCrud = (resource: CrudResource) => {
     try {
       if (resource === 'owners') await createOwner(removeId(form))
       else await createAsset(resource, removeId(form))
-      // 资产/业主写操作影响级联候选下拉，整体失效后由下一次加载重建。
-      registryStore.invalidatePrefix('asset-options')
       ElMessage.success(t('已新增'))
       done()
       await onLoad(page, search)
@@ -254,7 +250,6 @@ export const usePropertyCrud = (resource: CrudResource) => {
     try {
       if (resource === 'owners') await updateOwner(form.id, removeId(form))
       else await updateAsset(resource, form.id, removeId(form))
-      registryStore.invalidatePrefix('asset-options')
       ElMessage.success(t('已更新'))
       done?.()
       await onLoad(page, search)
@@ -269,7 +264,6 @@ export const usePropertyCrud = (resource: CrudResource) => {
       await ElMessageBox.confirm(`${t('确认删除「')}${row[Object.keys(row).find((key) => key.endsWith('Name') && key !== 'communityName') || 'id']}${t('」？')}`, t('提示'), { type: 'warning' })
       if (resource === 'owners') await deleteOwner(row.id)
       else await deleteAsset(resource, row.id)
-      registryStore.invalidatePrefix('asset-options')
       ElMessage.success(t('已删除'))
       done?.()
       await onLoad(page, search)

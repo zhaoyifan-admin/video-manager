@@ -1,20 +1,17 @@
 <template>
   <div class="console-page">
     <tvue-crud
-          ref="crudRef"
           :permission="permission"
           :option="option"
           :data="data"
           :page="page"
           v-model:search="search"
-          :before-open="onBeforeOpen"
           @on-load="onLoad"
           @row-save="onSave"
           @row-update="onUpdate"
           @row-del="onDelete"
           @search-change="onSearchChange"
           @search-reset="onSearchReset"
-          @change="onFormChange"
       >
         <template #top-menu>
           <div class="flex items-center gap-2 px-3 py-2">
@@ -75,11 +72,10 @@ import {reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import type {UploadFile} from 'element-plus'
 import {
-  createUser, deleteUser, exportUsersUrl, importUsers, listUsers,
+  createUser, deleteUser, exportUsersUrl, getFormOptions, importUsers, listCustomers, listUsers,
   resetUserPassword, updateUser, userImportTemplateUrl,
   type CustomerItem, type DeptOption, type PasswordPolicy, type SystemUser, type UserPayload,
 } from '@/api'
-import { useRegistryStore } from '@/stores/registry'
 
 // 前端权限码 → 后端操作映射由 store 提供；此处只装配 tvue-crud 的 option。
 const data = ref<SystemUser[]>([])
@@ -125,9 +121,7 @@ const option = reactive<Record<string, unknown>>({card: true, border: false, str
     {label: t("管理账号"), prop: 'isSubsystemAdmin', type: 'switch', width: 90, value: false},
     {label: t("姓名"), prop: 'displayName', search: true},
     {label: t("部门"), prop: 'deptId', type: 'tree', dicData: [], props: {label: 'name', value: 'id'}, search: true, hide: true},
-    // 候选由 syncRoleOptions 按归属客户从缓存注入；客户列的 cascader 已在 customerId 上声明，
-    // 变更时由 onFormChange 重新注入（原 dicUrl 改缓存联动，避免每次打开表单重复请求）。
-    {label: t("角色"), prop: 'roleCodes', type: 'select', multiple: true, dicData: [], props: {label: 'name', value: 'code'}, order: 2, minWidth: 160},
+    {label: t("角色"), prop: 'roleCodes', type: 'select', multiple: true, dicUrl: '/api/system/roles/options?customerId={{key}}', props: {label: 'name', value: 'code'}, order: 2, minWidth: 160},
     {label: t("手机号"), prop: 'phone'},
     {label: t("邮箱"), prop: 'email'},
     {label: t("岗位"), prop: 'postIds', type: 'select', multiple: true, dicData: [], props: {label: 'name', value: 'id'}, hide: true},
@@ -137,9 +131,7 @@ const option = reactive<Record<string, unknown>>({card: true, border: false, str
 })
 
 const loadOptions = async (): Promise<void> => {
-  // 表单选项与客户下拉走会话级缓存：部门/岗位/角色与客户数据写操作后由各管理页失效。
-  const registryStore = useRegistryStore()
-  const [options, result] = await Promise.all([registryStore.ensureFormOptions(), listUsers({page: 1, pageSize: 1})])
+  const [options, result] = await Promise.all([getFormOptions(), listUsers({page: 1, pageSize: 1})])
   formOptions.departments = options.departments
   formOptions.posts = options.posts
   formOptions.roles = options.roles
@@ -154,32 +146,12 @@ const loadOptions = async (): Promise<void> => {
   if (posts) posts.dicData = options.posts
   if (customer) customer.dicData = asCustomerChoices(formOptions.customers, t)
   try {
-    const customers = await registryStore.ensureCustomerOptions()
+    const customers = await listCustomers({pageNum: 1, pageSize: 200, status: 1})
     formOptions.customers = customers.items
     if (customer) customer.dicData = asCustomerChoices(customers.items, t)
   } catch {
     // 无 system:customer:list 权限时降级：客户选项为空，由后端按操作者归属兜底
   }
-}
-
-/** 按归属客户注入角色下拉候选：走会话级键控缓存，同一客户只请求一次。 */
-const syncRoleOptions = async (customerId: unknown): Promise<void> => {
-  const id = Number(customerId || 0)
-  const roles = id
-    ? await useRegistryStore().ensureRoleOptions(id).catch(() => formOptions.roles)
-    : formOptions.roles
-  const column = (option.column as Array<Record<string, unknown>>).find((item) => item.prop === 'roleCodes')
-  if (column) column.dicData = roles
-}
-
-const onFormChange = (form: Record<string, unknown>): void => {
-  if ('customerId' in form) void syncRoleOptions(form.customerId)
-}
-
-const crudRef = ref<{ tableForm?: Record<string, unknown> }>()
-const onBeforeOpen = (): void => {
-  const form = crudRef.value?.tableForm
-  if (form) void syncRoleOptions(form.customerId)
 }
 
 const fetchRows = async (paged: {
