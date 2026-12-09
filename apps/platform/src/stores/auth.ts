@@ -13,6 +13,9 @@ export const useAuthStore = defineStore('auth', {
     menus: [] as MenuNode[],
     homeCode: '',
     permissions: [] as string[],
+    // 会话内已确认无登录态（退出登录 / 401）：路由守卫据此跳过登录页的 /auth/me 探测，
+    // 避免退出后落在登录页时多发一次注定 401 的请求。
+    sessionEnded: false,
   }),
 
   getters: {
@@ -24,6 +27,7 @@ export const useAuthStore = defineStore('auth', {
       try {
         this.user = await getMe()
         this.permissions = [...(this.user?.permissions || [])]
+        this.sessionEnded = false
         // 角色授权变更后刷新身份时，必须同步 readyPromise，
         // 否则路由守卫会从旧的 Promise 拿到改动前的权限。
         readyPromise = Promise.resolve(this.user)
@@ -57,6 +61,7 @@ export const useAuthStore = defineStore('auth', {
       this.menus = []
       this.homeCode = ''
       this.permissions = [...(user?.permissions || [])]
+      this.sessionEnded = false
       readyPromise = Promise.resolve(user)
       menusPromise = null
     },
@@ -92,6 +97,7 @@ export const useAuthStore = defineStore('auth', {
       this.menus = []
       this.homeCode = ''
       this.permissions = []
+      this.sessionEnded = true
       readyPromise = null
       menusPromise = null
     },

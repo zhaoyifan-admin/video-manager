@@ -36,6 +36,7 @@
       <section class="min-w-0 flex-1">
         <tvue-crud
             ref="crudRef"
+            v-model="formModel"
             :option="option"
             :data="data"
             :permission="permission"
@@ -199,13 +200,48 @@ type FormColumn = {
   [key: string]: unknown
 }
 
-/** 组件标识候选：后端按 subCode + pathType 过滤，目录菜单只列目录标识。 */
-const formatComponentDic = (
-    res: { data?: { items?: Array<{ value?: string; label?: string }> } },
-): Array<{ label: string; value: string }> =>
-    (res?.data?.items || []).flatMap((item) =>
+/** 组件标识候选缓存（按系统缓存 DIR/MENU 两类），供弹窗下拉与表格行级解析共用。 */
+type ComponentDic = Array<{ label: string; value: string }>
+const componentDicCache = new Map<string, Record<'DIR' | 'MENU', ComponentDic>>()
+
+const toComponentDic = (items: Array<{ value?: string; label?: string }>): ComponentDic =>
+    (items || []).flatMap((item) =>
         item.value ? [{label: item.label || item.value, value: item.value}] : [],
     )
+
+/** 取指定系统的组件候选：已缓存直接复用，未缓存才请求一次（DIR/MENU 并行，去重并发）。 */
+const componentDicPending = new Map<string, Promise<Record<'DIR' | 'MENU', ComponentDic> | null>>()
+const ensureComponentDic = (
+    subCode: string,
+): Promise<Record<'DIR' | 'MENU', ComponentDic> | null> => {
+  const cached = componentDicCache.get(subCode)
+  if (cached) return Promise.resolve(cached)
+  let task = componentDicPending.get(subCode)
+  if (!task) {
+    task = Promise.all([
+      getComponentOptions(subCode, 'DIR'),
+      getComponentOptions(subCode, 'MENU'),
+    ])
+        .then(([dirDic, menuDic]) => {
+          const dic = {DIR: toComponentDic(dirDic.items), MENU: toComponentDic(menuDic.items)}
+          componentDicCache.set(subCode, dic)
+          return dic
+        })
+        .catch(() => null)
+        .finally(() => componentDicPending.delete(subCode))
+    componentDicPending.set(subCode, task)
+  }
+  return task
+}
+
+/** 组件标识 value → 名称映射：表格单元格行级解析用。 */
+const fillComponentNameMap = (dic: Record<'DIR' | 'MENU', ComponentDic> | null): void => {
+  if (!dic) return
+  componentNameMap.clear()
+  ;[...dic.DIR, ...dic.MENU].forEach((item) =>
+      componentNameMap.set(String(item.value), item.label),
+  )
+}
 
 const typeText: Record<MenuType, string> = {DIR: t("目录"), MENU: t("菜单"), BUTTON: t("按钮")}
 const typeTag: Record<MenuType, 'info' | 'primary' | 'warning'> = {
@@ -220,6 +256,10 @@ const crudRef = ref<{
   rowAdd?: () => void
   clearSelection?: () => void
 }>()
+/** 弹窗表单对象（tvue-crud 内置 v-model/modelValue）：新增/编辑/查看共用的表单数据源。
+ *  crud 在 rowEdit/rowCopy 时会主动 emit 快照到此对象，本地改动经组件内深度 watcher
+ *  回写内部 tableForm；弹窗回显一律以它为准，不再直接读写 crudRef.tableForm。 */
+const formModel = ref<Record<string, unknown>>({})
 const subsystemOptions = ref<Array<{ label: string; value: string }>>([])
 // 菜单管理左侧系统树：主系统固定首个节点，其余为当前客户已订阅且启用的子系统。
 const activeSubCode = ref('main')
@@ -283,8 +323,19 @@ const option = reactive<Record<string, unknown>>({
     // { label: 'ID', prop: 'id', width: 70, addDisplay: false, editDisplay: false, viewDisplay: false, display: false },
     {
       label: t("菜单类型"), prop: 'type', width: 150, type: 'radio', span: 12,
-      // tvue 内置级联：目录只可选目录标识，菜单只可选页面标识；切换类型时自动清空旧标识。
-      cascader: ['componentKey'],
+      // 组件标识候选由 tvue 官方 control 机制供给：表单初始化（dataFormat→setControl）
+      // 与类型变更时，control 回调同步把候选写入表单 DIC，不依赖列 dicData 的
+      // 异步 watcher 链路（该链路存在一拍延迟，曾导致首开不回显）；缓存未就绪时
+      // 返回 Promise 异步回填。切换类型清空旧标识由 onFormChange 手动完成。
+      control: (value: unknown): Record<string, { dicData: ComponentDic }> | Promise<Record<string, { dicData: ComponentDic }>> => {
+        const kind = value === 'MENU' ? 'MENU' : 'DIR'
+        const subCode = activeSubCode.value
+        const dic = componentDicCache.get(subCode)
+        if (dic) return {componentKey: {dicData: dic[kind]}}
+        return ensureComponentDic(subCode).then((loaded) => ({
+          componentKey: {dicData: loaded ? loaded[kind] : []},
+        }))
+      },
       dicData: [
         {label: t("目录"), value: 'DIR'}, {label: t("菜单"), value: 'MENU'},
       ],
@@ -316,12 +367,13 @@ const option = reactive<Record<string, unknown>>({
     {label: t("归属系统"), prop: 'subCode', width: 120, span: 12, type: 'select', dicData: [], clearable: false,},
     {
       label: t("组件标识"), prop: 'componentKey', width: 180, span: 12, type: 'select',
-      dicUrl: '/api/system/components/options?subCode={{subCode}}&pathType={{type}}',
-      dicFormatter: formatComponentDic,
+      // 候选不走 dicUrl：tvue 的 dicUrl 在弹窗每次打开与级联字段变更时都会重新请求，
+      // 造成大量重复调用。候选由上方 type 列的 control 回调写入表单 DIC（本地缓存），
+      // 列上仅保留空 dicData 占位；切换类型清空旧值由 onFormChange 手动完成。
+      dicData: [],
       filterable: true,
-      // 表格单元格行级解析：dicUrl 的 {{type}} 占位符按表单值加载（表格字典只加载
-      // 一次，MENU 行标识不在字典里会显示原始 value），改用 formatter 按候选映射
-      // 显示名称（与 subCode 列同先例）；表单内仍走 dicUrl + cascader 联动。
+      // 表格单元格行级解析：MENU 行标识不在下拉候选里时 select 只显原始 value，
+      // 改用 formatter 按候选映射显示名称（与 subCode 列同先例）。
       formatter: (_row: unknown, _col: unknown, value: unknown) => {
         const key = String(value || '')
         return key ? (componentNameMap.get(key) || key) : ''
@@ -346,6 +398,10 @@ const columns = option.column as FormColumn[]
 const columnOf = (prop: string): FormColumn | undefined => columns.find(c => c.prop === prop)
 
 const operateType = ref<OperateType>('add')
+/** 弹窗当前打开时的菜单类型：null 表示弹窗未打开。crud 的 rowEdit/rowCopy 会在
+ *  beforeOpen 之前同步 emit 一次 change（初始化快照），若不区分该阶段，类型清空
+ *  逻辑会把待回显的 componentKey 误清掉（正是「首次打开不回显」的根因）。 */
+const dialogOpenType = ref<MenuType | null>(null)
 const editingData = ref<MenuItem | null>(null)
 const parentPathText = ref(t("顶级（无父级）"))
 
@@ -359,7 +415,10 @@ const allowedTypes = computed<MenuType[]>(() => {
 })
 
 /** 只改表单字段的 display/rules，不影响表格列（表格列用 hide） */
+// 当前表单的菜单类型：候选缓存异步回填时按它取对应类别，避免竞态写入错误候选。
+const formType = ref<MenuType>('DIR')
 const applyFormConfig = (type: MenuType, subCode = activeSubCode.value): void => {
+  formType.value = type
   const setDisplay = (prop: string, display: boolean): void => {
     const col = columnOf(prop)
     if (col) col.display = display
@@ -379,7 +438,8 @@ const applyFormConfig = (type: MenuType, subCode = activeSubCode.value): void =>
 
   const component = columnOf('componentKey')
   if (component) {
-    // 候选由 dicUrl 按 {{subCode}} + {{type}} 从后端加载，此处只管必填规则。
+    // 候选由 type 列的 control 回调写入表单 DIC（同步、随表单初始化与类型变更触发），
+    // 列上不再维护 dicData；此处只管必填规则。
     component.rules = type === 'MENU'
         ? [{required: true, message: t("请选择页面组件"), trigger: 'change'}] : []
   }
@@ -391,7 +451,7 @@ const applyFormConfig = (type: MenuType, subCode = activeSubCode.value): void =>
 }
 
 const resetFormDefaults = (): void => {
-  Object.assign(crudRef.value?.tableForm || {}, {
+  Object.assign(formModel.value, {
     parentId: 0, type: 'DIR', code: '', title: '', path: '', subCode: activeSubCode.value, componentKey: '',
     icon: '', permission: '', sortNo: 0, visible: true, cache: false, enabled: true, isHome: false,
     i18n: {}, buttons: [],
@@ -399,7 +459,8 @@ const resetFormDefaults = (): void => {
 }
 
 const onBeforeOpen = (callback: () => void, boxType: string): void => {
-  const form = crudRef.value?.tableForm || {}
+  // 弹窗表单对象走内置 v-model：rowEdit 已先把行数据快照 emit 到 formModel。
+  const form = formModel.value
   if (boxType === 'edit') {
     operateType.value = 'edit'
     editingData.value = {...form} as unknown as MenuItem
@@ -418,6 +479,7 @@ const onBeforeOpen = (callback: () => void, boxType: string): void => {
   // 归属系统强制取左侧系统树当前节点，防止编辑历史跨系统数据时把菜单挂到别的系统。
   form.subCode = activeSubCode.value
   applyFormConfig((form.type as MenuType) || 'DIR', activeSubCode.value)
+  dialogOpenType.value = (form.type as MenuType) || 'DIR'
   callback()
 }
 
@@ -426,13 +488,23 @@ const onBeforeClose = (callback: () => void): void => {
   option.editTitle = t("编辑菜单")
   operateType.value = 'add'
   editingData.value = null
+  dialogOpenType.value = null
   callback()
 }
 
 const onFormChange = (form: Record<string, unknown>): void => {
   const type = form?.type as MenuType | undefined
   if (!type || !['DIR', 'MENU'].includes(type)) return
-  // 组件标识的清空与重载由 tvue cascader 处理，此处只同步字段显隐与必填规则。
+  if (dialogOpenType.value === null) {
+    // 弹窗未打开阶段的 change：rowEdit/rowCopy 打开前的初始化快照，
+    // 显隐与必填规则由 beforeOpen 统一设置，此处绝不能清空字段（否则首开不回显）。
+    return
+  }
+  // 替代原 cascader 联动的清空行为：类型实际变化时清空旧组件标识，防止目录/页面标识错挂。
+  if (formType.value !== type) {
+    formModel.value.componentKey = ''
+  }
+  // 组件标识候选按新类型从本地缓存切换，并同步字段显隐与必填规则。
   applyFormConfig(type, activeSubCode.value)
 }
 
@@ -441,18 +513,9 @@ const fetchRows = async (_paged: unknown, params: Record<string, unknown>, done?
   try {
     const res = await listMenus(activeSubCode.value)
     subsystemOptions.value = (res.subsystems || []).map(s => ({label: s.name, value: s.code}))
-    // 组件标识候选映射：按当前 tab 并行拉取目录/页面两类标识，供表格行级解析名称。
-    try {
-      const [dirDic, menuDic] = await Promise.all([
-        getComponentOptions(activeSubCode.value, 'DIR'),
-        getComponentOptions(activeSubCode.value, 'MENU'),
-      ])
-      componentNameMap.clear()
-      ;[...dirDic.items, ...menuDic.items].forEach((item) => {
-        if (item.value) componentNameMap.set(String(item.value), item.label || String(item.value))
-      })
-    } catch { /* 映射缺失时单元格回落显示原始 value，不阻塞列表 */
-    }
+    // 组件标识候选：按系统缓存 DIR/MENU 两类（已缓存不重复请求），
+    // 同时构建 value→名称映射供表格行级解析；缺失时单元格回落显示原始 value。
+    fillComponentNameMap(await ensureComponentDic(activeSubCode.value))
     const subCol = columnOf('subCode')
     if (subCol) subCol.dicData = subsystemOptions.value
     // 归属系统列在表格里仍可读：显示当前系统树节点名称。
@@ -569,7 +632,7 @@ const openAddChild = (row: MenuItem): void => {
   operateType.value = 'addChild'
   editingData.value = {...row}
   parentPathText.value = pathMap.get(row.id) || row.title
-  Object.assign(crudRef.value?.tableForm || {}, {
+  Object.assign(formModel.value, {
     id: undefined, parentId: row.id, type: 'MENU',
     code: '', title: '', path: '', subCode: activeSubCode.value, componentKey: '',
     icon: '', permission: '',

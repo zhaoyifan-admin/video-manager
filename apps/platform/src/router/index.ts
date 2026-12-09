@@ -14,12 +14,16 @@ router.addRoute(globalFallbackRoute)
 
 router.beforeEach(async (to: RouteLocationNormalized) => {
   const auth = useAuthStore()
-  const user = await auth.ensureLoaded()
-  const isPublic = to.meta?.public === true
-
+  // 登录页：会话内已确认无登录态（退出登录 / 401）时不再请求 /auth/me，
+  // 避免登录页多发一次注定 401 的探测；首次进入（可能带有效会话）仍探测一次，
+  // 用于自动跳回控制台。
   if (to.name === 'login') {
+    if (auth.sessionEnded) return true
+    const user = await auth.ensureLoaded()
     return user ? { name: 'main' } : true
   }
+  const user = await auth.ensureLoaded()
+  const isPublic = to.meta?.public === true
   if (!user && !isPublic) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }

@@ -278,6 +278,9 @@ const doLogin = async (captchaVerification: string): Promise<void> => {
   try {
     const user = await login(form.username, form.password, captchaVerification || undefined)
     auth.setUser(user)
+    // 登录成功后显式请求一次 /auth/me 对齐权威身份（权限码/客户维度以服务端为准）；
+    // 失败时 refreshMe 保留登录响应中的身份，不阻断进入控制台。
+    await auth.refreshMe()
     captchaDialogVisible.value = false
     goAfterLogin(String(route.query.redirect || '/main'))
   } catch (err) {

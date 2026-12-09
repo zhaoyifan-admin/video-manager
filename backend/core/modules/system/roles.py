@@ -268,10 +268,11 @@ def role_scope_tree():
 @require_login
 @require_perm("system:role:list")
 def role_options():
-    """用户管理页角色下拉：目标客户自建角色 + 登记启用给该客户的角色。
+    """用户管理页角色下拉：目标客户名下「主系统建立」的角色 + 登记启用给该客户的角色。
 
-    已取消平台模板(customer_id=0)归属；跨客户复用一律走 sys_customer_role
-    登记启用，每条角色数据都有真实客户归属可查。
+    ⚖️ 子系统隐私红线：仅下发 created_scope='main'（主系统建立，含代客建的
+    子系统归属角色与登记引入的角色）；子系统自建角色（created_scope=子系统
+    编码）为子系统私有数据，主系统账号分配一律不可见。
     """
     raw = request.args.get("customerId")
     # 有迹可查铁律：不传 customerId 时缺省取本客户归属（平台方即 customer_id=1），
@@ -281,10 +282,17 @@ def role_options():
     )
     if not is_platform_admin(g.user) and customer_id != _own_customer_id():
         return fail("无权查看其他客户角色", 403)
+    # ⚖️ 归属口径封闭：main 归属角色仅平台运营方（customer 1）可见可用，其他
+    # 客户的账号分配下拉不得出现任何主系统归属角色（含登记引入的平台模板）。
+    main_excluded = (
+        "" if customer_id == PLATFORM_CUSTOMER_ID
+        else " AND COALESCE(NULLIF(r.sub_code, ''), 'main') <> 'main'"
+    )
     rows = db.query(
         "SELECT r.role_code, r.role_name, r.customer_id, "
         "COALESCE(NULLIF(r.sub_code, ''), 'main') AS sub_code FROM sys_role r "
-        "WHERE r.status = 1 AND ("
+        "WHERE r.status = 1 AND COALESCE(NULLIF(r.created_scope, ''), 'main') = 'main'"
+        f"{main_excluded} AND ("
         "  r.customer_id = %s "
         "  OR EXISTS (SELECT 1 FROM sys_customer_role cr0 "
         "    WHERE cr0.customer_id = %s AND cr0.role_id = r.id AND cr0.enabled_flag = 1)"
@@ -292,7 +300,10 @@ def role_options():
         (customer_id, customer_id, customer_id),
     )
     options = {}
-    system_names = {"main": "主系统", "property": "物业", "school": "校务"}
+    # 系统前缀名以 sys_subsystem 登记名为准（与归属树同口径，避免新增子系统漏配显示原始编码）。
+    system_names = {"main": "主系统"}
+    for row in db.query("SELECT sub_code, sub_name FROM sys_subsystem WHERE enabled_flag = 1") or []:
+        system_names[row["sub_code"]] = row["sub_name"]
     for row in rows:
         # 客户自建排在模板之前，setdefault 保证同编码不被模板覆盖。
         sub_code = row["sub_code"] or "main"

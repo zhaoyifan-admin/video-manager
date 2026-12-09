@@ -13,7 +13,7 @@ import db
 from auth import hash_password, require_login
 from responses import fail, ok
 from core.security import can_access_user, can_assign_dept, data_scope, require_perm
-from core.customer_context import customer_id_of, is_platform_admin
+from core.customer_context import PLATFORM_CUSTOMER_ID, customer_id_of, is_platform_admin
 from .support import get_conn
 from .support import  (
     VALID_ROLES, like, page_args, pwd_policy, sync_user_posts, sync_user_roles,
@@ -79,6 +79,8 @@ def _role_sources(codes, customer_id):
 
     已取消平台模板(customer_id=0)归属；同一编码可由 sys_customer_role 登记
     引入到多个客户，这里按「本客户自建 > 登记引入」取唯一来源。
+    ⚖️ 子系统隐私红线：仅解析 created_scope='main'（主系统建立）的角色；
+    子系统自建私有角色不参与来源解析，相关编码经 ensure_role_codes 拒绝绑定。
     """
     codes = list(dict.fromkeys(codes or []))
     if not codes:
@@ -87,6 +89,7 @@ def _role_sources(codes, customer_id):
     rows = db.query(
         f"SELECT role_code, sub_code, customer_id FROM sys_role "
         f"WHERE role_code IN ({marks}) AND status = 1 "
+        f"AND COALESCE(NULLIF(created_scope, ''), 'main') = 'main' "
         f"AND (customer_id = %s OR EXISTS (SELECT 1 FROM sys_customer_role cr "
         f"WHERE cr.customer_id = %s AND cr.role_id = sys_role.id AND cr.enabled_flag = 1)) "
         f"ORDER BY (customer_id <> %s) DESC, id",
@@ -108,6 +111,16 @@ def _sync_account_roles(conn, user_id, codes, customer_id, old_sub_code=None):
     """
     codes = list(dict.fromkeys(codes or []))
     subs = _role_sources(codes, customer_id)
+    # ⚖️ 子系统隐私红线 + 归属口径封闭：不在可见来源集内的编码（子系统自建
+    # 私有角色等）与 main 归属角色（仅平台运营方可用）都禁止经主系统账号分配；
+    # 显式拒绝而非默认归 main 组，防止经 ensure_role_codes 的登记通道绕过绑回。
+    denied = [
+        code for code in codes
+        if code not in subs
+        or (subs[code] == "main" and customer_id != PLATFORM_CUSTOMER_ID)
+    ]
+    if denied:
+        raise ValueError(f"包含无权分配的角色：{', '.join(denied)}")
     groups = {}
     for code in codes:
         groups.setdefault(subs.get(code, "main"), []).append(code)
