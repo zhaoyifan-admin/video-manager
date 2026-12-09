@@ -66,6 +66,10 @@ import { queryValue, useCrudSearch } from '@/utils/crud'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AppIcon from '../../components/AppIcon.vue'
+import { useRegistryStore } from '../../stores/registry'
+
+// 子系统写操作后失效「已启用子系统」缓存（切换器/工作台/菜单管理复用）。
+const registryStore = useRegistryStore()
 import { iconList, normalizeIcon, resolveIcon } from '../../utils/icons'
 import {
   createSubsystem,
@@ -173,6 +177,7 @@ const onSave = async (
   try {
     form.icon = normalizeIcon(form.icon) || String(form.icon ?? '')
     await createSubsystem(form)
+    registryStore.invalidate('subsystems-active')
     ElMessage.success(t('子系统已创建'))
     done()
     await onLoad(page, search)
@@ -192,6 +197,7 @@ const onUpdate = async (
     const { id, ...payload } = form
     payload.icon = normalizeIcon(payload.icon) || String(payload.icon ?? '')
     await updateSubsystem(id, payload)
+    registryStore.invalidate('subsystems-active')
     ElMessage.success(t('子系统已更新'))
     done?.()
     await onLoad(page, search)
@@ -205,6 +211,7 @@ const onDelete = async (row: SubsystemItem, index: number, done: () => void): Pr
   try {
     await ElMessageBox.confirm(`${t('确认删除子系统「')}${row.name}」？`, t('提示'), { type: 'warning' })
     await deleteSubsystem(row.id)
+    registryStore.invalidate('subsystems-active')
     ElMessage.success(t('子系统已删除'))
     done?.()
     await onLoad(page, search)

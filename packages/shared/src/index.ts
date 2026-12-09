@@ -85,4 +85,44 @@ export const withHomeFirst = (nodes: MenuNode[], homeCode: string): MenuNode[] =
       ? { ...node, children: withHomeFirst(node.children, homeCode) }
       : node))
 
+/**
+ * 通用资源缓存工厂：会话级 Promise 缓存，同一接口跨页面只请求一次。
+ * - ensure：首次调用 loader 并缓存 Promise；失败不缓存，下次调用自动重试
+ * - invalidate / invalidatePrefix：写操作成功后定向失效（单个 key 或前缀）
+ * - resetAll：登出时整体清空
+ */
+export interface ResourceRegistry {
+  ensure<T>(key: string, loader: () => Promise<T>): Promise<T>
+  invalidate(key: string): void
+  invalidatePrefix(prefix: string): void
+  resetAll(): void
+}
+
+export const createResourceRegistry = (): ResourceRegistry => {
+  const cache = new Map<string, Promise<unknown>>()
+  return {
+    ensure<T>(key: string, loader: () => Promise<T>): Promise<T> {
+      const cached = cache.get(key) as Promise<T> | undefined
+      if (cached) return cached
+      const promise = loader().catch((error: unknown) => {
+        cache.delete(key)
+        throw error
+      })
+      cache.set(key, promise)
+      return promise
+    },
+    invalidate(key: string): void {
+      cache.delete(key)
+    },
+    invalidatePrefix(prefix: string): void {
+      for (const key of [...cache.keys()]) {
+        if (key.startsWith(prefix)) cache.delete(key)
+      }
+    },
+    resetAll(): void {
+      cache.clear()
+    },
+  }
+}
+
 export * from './locales'

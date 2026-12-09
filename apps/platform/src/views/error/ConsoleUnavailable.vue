@@ -26,7 +26,8 @@
 import { t } from '@/locales'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { listActiveSubsystems, logout, type SubsystemItem } from '../../api'
+import { logout, type SubsystemItem } from '../../api'
+import { useRegistryStore } from '../../stores/registry'
 import { useAuthStore } from '../../stores/auth'
 import { resetDynamicRoutes } from '../../router/dynamic'
 import { openSubsystemInNewTab } from '@/utils/subsystem'
@@ -43,7 +44,7 @@ const description = computed(() => availableSystems.value.length
 
 onMounted(async () => {
   try {
-    const result = await listActiveSubsystems()
+    const result = await useRegistryStore().ensureActiveSubsystems()
     systems.value = result.items
   } catch {
     systems.value = []

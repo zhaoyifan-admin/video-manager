@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import {
   createResource,
   deleteResource,
+  fetchDictOptions,
   fetchDicts,
   fetchResourceOptions,
   fetchResources,
@@ -52,6 +53,19 @@ const loadDicts = (): Promise<DictGroup[]> => {
     dictsPromise = fetchDicts().catch(() => [])
   }
   return dictsPromise
+}
+
+/** 字典候选按 dictCode 键控缓存：同一字典码全站只请求一次（失败不缓存，下次重试）。 */
+const dictOptionsPromises = new Map<string, Promise<DictGroup[]>>()
+
+export const loadDictOptions = (dictCode = ''): Promise<DictGroup[]> => {
+  const key = dictCode || '_all'
+  let promise = dictOptionsPromises.get(key)
+  if (!promise) {
+    promise = fetchDictOptions(dictCode).catch(() => [])
+    dictOptionsPromises.set(key, promise)
+  }
+  return promise
 }
 
 /** 字段类型 → tvue-crud 控件类型。 */

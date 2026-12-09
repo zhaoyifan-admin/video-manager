@@ -41,6 +41,10 @@ import { crudPermission } from '@/utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useRegistryStore } from '@/stores/registry'
+
+// 组件标识写操作后失效候选缓存（菜单管理表单/表格解析复用）。
+const registryStore = useRegistryStore()
 import {
   createComponent, deleteComponent, listComponents, updateComponent,
   type ComponentItem, type SubsystemChoice,
@@ -182,6 +186,7 @@ const onSave = async (row: Record<string, unknown>, done: () => void, loading?: 
       sortNo: Number(row.sortNo) || 0,
       enabled: row.enabled !== false,
     })
+    registryStore.invalidatePrefix('component-options')
     ElMessage.success(t('组件标识已创建'))
     done()
     await reload()
@@ -202,6 +207,7 @@ const onUpdate = async (row: Record<string, unknown>, _i: number, done: () => vo
       sortNo: Number(row.sortNo) || 0,
       enabled: row.enabled !== false,
     })
+    registryStore.invalidatePrefix('component-options')
     ElMessage.success(t('组件标识已更新'))
     done()
     await reload()
@@ -217,6 +223,7 @@ const onDelete = (row: ComponentItem, _i: number, done: () => void): void => {
     .then(async () => {
       try {
         await deleteComponent(row.id)
+        registryStore.invalidatePrefix('component-options')
         ElMessage.success(t('组件标识已删除'))
         done()
         await reload()

@@ -554,6 +554,16 @@ export const deleteSubsystem = (id: number): Promise<void> =>
 export const getFormOptions = (): Promise<FormOptions> =>
   request<FormOptions>({ url: '/system/options', method: 'GET' })
 
+/** 角色分配下拉选项：按客户过滤（账号表单「角色」字段用）。 */
+export const listRoleOptions = (customerId?: number): Promise<Array<{ code: string; name: string }>> =>
+  request<Array<{ code: string; name: string }>>({
+    url: `/system/roles/options${query({ ...(customerId ? { customerId } : {}) })}`, method: 'GET',
+  })
+
+/** 各系统菜单行数汇总（目录/菜单，按钮聚合在菜单行内），供菜单管理左侧系统树计数。 */
+export const listMenuCounts = (): Promise<{ counts: Record<string, number> }> =>
+  request<{ counts: Record<string, number> }>({ url: '/system/menus/counts', method: 'GET' })
+
 export const getSecurityPolicy = (): Promise<PasswordPolicy> =>
   request<PasswordPolicy>({ url: '/system/security-policy', method: 'GET' })
 

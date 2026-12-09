@@ -97,7 +97,8 @@ import { t } from '@/locales'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { openSubsystemInNewTab } from '@/utils/subsystem'
 import AppIcon from './AppIcon.vue'
-import { listActiveSubsystems, type SubsystemItem } from '../api'
+import type { SubsystemItem } from '../api'
+import { useRegistryStore } from '../stores/registry'
 
 const GROUP_ORDER = ['接入系统', '规划中'] as const
 
@@ -139,10 +140,10 @@ const isCurrent = (s: SubsystemItem): boolean => {
   return !!prefix && window.location.pathname.startsWith(prefix)
 }
 
-/** 每次打开都重新拉取，保证管理页新增/改启用后立即可见。 */
+/** 走会话级缓存：子系统管理页写操作后已定向失效，打开切换器无需重复请求。 */
 const load = async (): Promise<void> => {
   try {
-    const result = await listActiveSubsystems()
+    const result = await useRegistryStore().ensureActiveSubsystems()
     systems.value = result.items.filter((s) => s.enabled && !!s.path)
   } catch {
     systems.value = []
