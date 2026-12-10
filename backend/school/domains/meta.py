@@ -21,6 +21,8 @@ from __future__ import annotations
 from flask import Blueprint
 
 from ..auth import require_login
+from ..core.crud import permission_segments
+from ..core.governance import write_permission_map
 from ..core.responses import ok
 from ..core.routing import DOMAIN_ROUTES, _segment
 from ..core.tenant import current_tenant
@@ -214,7 +216,14 @@ def _widget_of(column) -> str:
 @bp.get("/meta/resources")
 @require_login  # 豁免读权限：catalog 元数据，页面渲染依赖
 def resources():
-    """资源目录：全部业务资源的 URL、标题与字段元数据。"""
+    """资源目录：全部业务资源的 URL、标题、字段元数据与写按钮权限码映射。
+
+    `permissions` 与通用 CRUD 的 `guard_write` 判定同源
+    （`governance.write_permission_map`，共用 sys_menu 登记事实）：
+    - ``None``：资源未登记功能权限码，前端按钮不做显隐限制；
+    - 各动作为显式写码：前端按用户持有码逐按钮判定；
+    - 各动作为 `:list` 码：代理写能力，持页面权限即显示按钮。
+    """
     items = []
     for table in ALL_TABLES:
         fields = []
@@ -230,6 +239,9 @@ def resources():
                 "ref": _ref_of(table, col.name),
                 "options": [{"value": v, "label": lb} for v, lb in col.options],
             })
+        # 前缀口径与 catalog 注册（domains/__init__.py）完全一致：
+        # 未在 DOMAIN_ROUTES 的域 catalog 不注册，permissions 给 None。
+        prefix = DOMAIN_ROUTES.get(table.domain)
         items.append({
             "name": table.name,
             "label": table.label,
@@ -237,6 +249,10 @@ def resources():
             "url": _resource_url(table),
             "defaultSort": table.default_sort,
             "fields": fields,
+            "permissions": (
+                write_permission_map(prefix, permission_segments(table.name))
+                if prefix else None
+            ),
         })
     return ok(items)
 

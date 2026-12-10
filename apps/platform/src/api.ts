@@ -277,6 +277,8 @@ export interface SubsystemItem {
   code: string
   name: string
   shortName: string
+  /** 名称/简称译文：语言代码 → 译文，中文源仍在 name/shortName 字段。 */
+  i18n?: { name?: Record<string, string>; shortName?: Record<string, string> }
   description: string
   path: string
   icon: string

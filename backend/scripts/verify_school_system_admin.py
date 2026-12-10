@@ -274,6 +274,16 @@ def main():
     r = admin.get("/api/fin/overview")
     check("管理账号全量可读：财务总览 200", r.status_code == 200, f"HTTP {r.status_code}")
 
+    # catalog 读收敛（期 1 补全，走查 E 组发现的漏网）：已登记资源的 list/detail 挂码
+    r = stu.get("/api/hr/payrolls?pageSize=1")
+    d = j(r)
+    check("catalog 读收敛：学生无码读薪酬列表 403",
+          r.status_code == 403 and d.get("code") == 1,
+          f"HTTP {r.status_code} msg={d.get('msg')}")
+    r = stu.get("/api/ecard/transactions?pageSize=1")
+    check("catalog 读收敛：学生持码读本人流水列表 200",
+          r.status_code == 200, f"HTTP {r.status_code}")
+
     show("11. 写收敛：业务 POST/PUT 路由按写动作码校验（期 2）")
     # 学生（R008）：stu:leave:create 有；attendance/topup 写码无 → 403
     r = stu.post("/api/stu/attendance", json={"student_id": 1, "attend_type": "PRESENT"})
@@ -321,6 +331,224 @@ def main():
     r = admin.post("/api/fin/bills/generate", json={})
     check("管理账号全量可写：生成账单（非 403）", r.status_code != 403,
           f"HTTP {r.status_code}")
+
+    show("12. 数据范围行级过滤（期 3a：hr/finance 两域）")
+    # 夹具：临时 ORG 范围角色（授 fin:bill:list / fin:arrears:list / hr:attendance:list）
+    # + 临时用户（sys_user_ext.org_id = 账单最集中的组织）；
+    # 断言：范围角色的列表/统计与 SQL 直算口径一致，且严格小于全量。
+    import db
+
+    ds_role_id = None
+    ds_user_id = None
+    try:
+        org_row = db.query(
+            "SELECT s.org_id_ref, COUNT(*) c FROM stu_student s "
+            "JOIN fin_fee_bill b ON b.student_id = s.id AND b.del_flag = 0 "
+            "WHERE s.customer_id = %s AND s.del_flag = 0 AND s.org_id_ref > 0 "
+            "GROUP BY s.org_id_ref ORDER BY c DESC LIMIT 1",
+            (36,), one=True)
+        check("夹具：存在带账单的组织", bool(org_row and org_row["c"] > 0),
+              f"org={org_row and org_row['org_id_ref']} bills={org_row and org_row['c']}")
+        if org_row:
+            org_id = int(org_row["org_id_ref"])
+            menu_rows = db.query(
+                "SELECT id, permission_code FROM sys_menu WHERE sub_code = 'school' "
+                "AND permission_code IN ('school:fin:bill:list','school:fin:arrears:list',"
+                "'school:hr:attendance:list','school:hr:payroll:list')", [])
+            check("夹具：四张页面菜单已登记", len(menu_rows) == 4,
+                  f"实际 {len(menu_rows)}")
+
+            # 平台 dataScope 枚举为 DEPT/DEPT_TREE（school 侧 _SCOPE_MAP 归一为 ORG/ORG_CHILD）
+            r = admin.post("/api/system-admin/roles", json={
+                "roleCode": "VERIFY_DS", "roleName": "验证-数据范围", "dataScope": "DEPT"})
+            d = j(r)
+            ds_role_id = (d.get("data") or {}).get("id")
+            check("夹具：创建 ORG 范围角色", r.status_code == 200 and d.get("code") == 0 and ds_role_id,
+                  f"HTTP {r.status_code} {d.get('msg')}")
+
+            r = admin.post("/api/system-admin/users", json={
+                "username": "verify_ds01", "password": "Verify123456",
+                "displayName": "验证-范围财务", "phone": "13900003333"})
+            d = j(r)
+            ds_user_id = (d.get("data") or {}).get("id")
+            check("夹具：创建临时用户", r.status_code == 200 and d.get("code") == 0 and ds_user_id,
+                  f"HTTP {r.status_code} {d.get('msg')}")
+
+            if ds_role_id and ds_user_id and len(menu_rows) == 4:
+                r = admin.put(f"/api/system-admin/roles/{ds_role_id}/menus", json={
+                    "menuIds": [m["id"] for m in menu_rows]})
+                check("夹具：授权四张页面", r.status_code == 200 and d.get("code") == 0,
+                      f"HTTP {r.status_code} {d.get('msg')}")
+                r = admin.put(f"/api/system-admin/users/{ds_user_id}/roles",
+                              json={"roleIds": [ds_role_id]})
+                check("夹具：用户绑定角色", r.status_code == 200, f"HTTP {r.status_code}")
+                conn = db.get_conn()
+                try:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "INSERT INTO sys_user_ext (customer_id, user_id, org_id, "
+                            "person_no, person_type, stage, status) "
+                            "VALUES (36, %s, %s, 'EXTverify_ds01', 'STAFF', '', 1)",
+                            (ds_user_id, org_id))
+                    conn.commit()
+                finally:
+                    conn.close()
+
+                ds = app.test_client()
+                with ds.session_transaction() as s:
+                    s["user_id"] = ds_user_id
+                me = (ds.get("/api/auth/me").get_json() or {}).get("data") or {}
+                perms = set(me.get("permissions") or [])
+                expect_perms = {"school:fin:bill:list", "school:fin:arrears:list",
+                                "school:hr:attendance:list", "school:hr:payroll:list"}
+                check("夹具：范围用户持四张页面码",
+                      expect_perms <= perms,
+                      f"缺失={sorted(expect_perms - perms)}")
+
+                # 12.1 财务总览：billCount 与 SQL 直算一致，且严格小于全量
+                # （overview 响应结构：data.stats.billCount）
+                full_data = (admin.get("/api/fin/overview").get_json() or {}).get("data") or {}
+                scoped_data = (ds.get("/api/fin/overview").get_json() or {}).get("data") or {}
+                full = full_data.get("stats") or {}
+                scoped = scoped_data.get("stats") or {}
+                expect_bills = db.query(
+                    "SELECT COUNT(*) c FROM fin_fee_bill b JOIN stu_student s "
+                    "ON s.id = b.student_id WHERE b.customer_id = 36 AND b.del_flag = 0 "
+                    "AND s.org_id_ref = %s", (org_id,), one=True)["c"]
+                check("范围角色：billCount 与直算一致",
+                      scoped.get("billCount") == expect_bills,
+                      f"接口={scoped.get('billCount')} 直算={expect_bills}")
+                check("范围角色：billCount 不超过全量",
+                      scoped.get("billCount", 0) <= full.get("billCount", -1),
+                      f"范围={scoped.get('billCount')} 全量={full.get('billCount')}")
+                check("范围角色：arrears 聚合同步收口",
+                      scoped.get("arrears", 0) <= full.get("arrears", -1),
+                      f"范围={scoped.get('arrears')} 全量={full.get('arrears')}")
+
+                # 12.2 hr 域：薪酬统计按 employee 归属收口
+                # 演示数据 payroll 跨 org 分布（147/149），范围角色应只见本 org 条数
+                r = ds.get("/api/hr/payroll/statistics")
+                check("范围角色：hr 薪酬统计 200", r.status_code == 200, f"HTTP {r.status_code}")
+                scoped_pay = (r.get_json() or {}).get("data") or []
+                full_pay = (admin.get("/api/hr/payroll/statistics").get_json()
+                            or {}).get("data") or []
+                n_scoped = sum(int(x["cnt"]) for x in scoped_pay)
+                n_full = sum(int(x["cnt"]) for x in full_pay)
+                expect_pay = db.query(
+                    "SELECT COUNT(*) c FROM hr_payroll p JOIN hr_employee e "
+                    "ON e.id = p.employee_id WHERE p.customer_id = 36 AND p.del_flag = 0 "
+                    "AND e.org_id_ref = %s", (org_id,), one=True)["c"]
+                check("范围角色：薪酬条数与直算一致",
+                      n_scoped == expect_pay, f"接口={n_scoped} 直算={expect_pay}")
+                check("范围角色：薪酬条数严格小于全量",
+                      n_scoped < n_full, f"范围={n_scoped} 全量={n_full}")
+
+                # 12.3 catalog 列表：/api/fin/bills 全部落在夹具组织内
+                r = ds.get("/api/fin/bills", query_string={"pageSize": 200})
+                rows = ((r.get_json() or {}).get("data") or {}).get("records") or []
+                off = [x for x in rows if x.get("student_id")] and db.query(
+                    "SELECT COUNT(*) c FROM fin_fee_bill b LEFT JOIN stu_student s "
+                    "ON s.id = b.student_id WHERE b.id IN (%s) AND s.org_id_ref <> %s"
+                    % (",".join(str(x["id"]) for x in rows) or "0", org_id), [], one=True)["c"]
+                check("范围角色：catalog 账单列表无越权行", not off, f"越权行={off}")
+
+                # 12.4 hr 域：考勤统计按 employee 归属收口
+                r = ds.get("/api/hr/attendance/statistics")
+                check("范围角色：hr 考勤统计 200", r.status_code == 200, f"HTTP {r.status_code}")
+                scoped_att = (r.get_json() or {}).get("data") or {}
+                total_scoped = sum(int(x["cnt"]) for x in (scoped_att.get("byType") or []))
+                full_att = (admin.get("/api/hr/attendance/statistics").get_json()
+                            or {}).get("data") or {}
+                total_full = sum(int(x["cnt"]) for x in (full_att.get("byType") or []))
+                check("范围角色：hr 考勤条数 <= 全量", total_scoped <= total_full,
+                      f"范围={total_scoped} 全量={total_full}")
+    finally:
+        # 夹具回收：user_ext / user_role / role_menu / users / role
+        if ds_user_id:
+            conn = db.get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM sys_user_ext WHERE user_id = %s", (ds_user_id,))
+                    cur.execute("DELETE FROM sys_user_role WHERE user_id = %s", (ds_user_id,))
+                    cur.execute("DELETE FROM users WHERE id = %s", (ds_user_id,))
+                conn.commit()
+            finally:
+                conn.close()
+        if ds_role_id:
+            conn = db.get_conn()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM sys_role_menu WHERE role_id = %s", (ds_role_id,))
+                    cur.execute("DELETE FROM sys_role WHERE id = %s", (ds_role_id,))
+                conn.commit()
+            finally:
+                conn.close()
+
+    show("13. 审计留痕（期 3b：敏感写接 core/audit）")
+    # 开 audit_enabled 总开关 → 触发成功/失败的敏感写 → 查 sys_operate_log
+    # 断言：留痕含 module/action/权限码/主体快照 → 还原开关。
+    import time as _time
+    orig_audit = db.query(
+        "SELECT config_value FROM sys_config WHERE config_key = 'audit_enabled'", [], one=True)
+    orig_value = orig_audit["config_value"] if orig_audit else "0"
+    try:
+        conn = db.get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE sys_config SET config_value = '1' WHERE config_key = 'audit_enabled'")
+                cur.execute(
+                    "UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1 "
+                    "WHERE config_key = 'config_version'")
+            conn.commit()
+        finally:
+            conn.close()
+        _time.sleep(0.2)
+
+        marker = f"verify_audit_{int(_time.time())}"
+        # 成功写（* 全量管理员，catalog 路由）：guard 无审计码则 permission_code 为空
+        r = admin.post("/api/fin/bills/generate", json={"marker": marker})
+        check("审计：成功写放行", r.status_code != 403, f"HTTP {r.status_code}")
+        # 失败写（学生无码 403）：失败留痕 success_flag=0（与 §11 同款 catalog DELETE 路由）
+        r = stu.delete("/api/edu/scores/999999999")
+        check("审计：失败写被拒 403", r.status_code == 403, f"HTTP {r.status_code}")
+        _time.sleep(0.2)
+
+        logs = db.query(
+            "SELECT module_code, action_code, permission_code, request_path, success_flag, "
+            "operator_snapshot FROM sys_operate_log "
+            "WHERE request_path LIKE %s ORDER BY id DESC LIMIT 10", ["%bills/generate%"])
+        ok_log = [x for x in logs if x["success_flag"] == 1]
+        check("审计：成功写已留痕", bool(ok_log), f"命中 {len(ok_log)}/{len(logs)}")
+        if ok_log:
+            check("审计：留痕带权限码",
+                  ok_log[0]["permission_code"] == "school:fin:bill:create",
+                  f"permission_code={ok_log[0]['permission_code']!r}")
+            check("审计：留痕带主体快照",
+                  "school_admin" in str(ok_log[0]["operator_snapshot"]),
+                  f"snapshot={ok_log[0]['operator_snapshot'][:80]}")
+        fail_logs = db.query(
+            "SELECT success_flag, permission_code FROM sys_operate_log "
+            "WHERE request_path LIKE %s AND success_flag = 0 ORDER BY id DESC LIMIT 5",
+            ["%edu/scores%"])
+        check("审计：失败写留痕 success_flag=0", bool(fail_logs), f"命中 {len(fail_logs)}")
+        if fail_logs:
+            check("审计：拒绝留痕带判定码",
+                  fail_logs[0]["permission_code"] == "school:edu:score:delete",
+                  f"permission_code={fail_logs[0]['permission_code']!r}")
+    finally:
+        conn = db.get_conn()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE sys_config SET config_value = %s WHERE config_key = 'audit_enabled'",
+                    (str(orig_value),))
+                cur.execute(
+                    "UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1 "
+                    "WHERE config_key = 'config_version'")
+            conn.commit()
+        finally:
+            conn.close()
 
     print("\n================ 汇总 ================")
     if not ISSUES:

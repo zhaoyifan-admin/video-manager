@@ -1,11 +1,12 @@
 """执行 schema_school_system_admin.sql（幂等迁移）。
 
 用法：cd backend && ../.venv/bin/python scripts/run_school_system_admin_migration.py
-执行前把受影响的关键行导出到 backend/scripts/_backup_school_admin_<ts>.json 便于回溯。
+执行前把受影响的关键行导出到临时目录 <tmpdir>/video-manager-school-admin/_backup_school_admin_<ts>.json 便于回溯。
 """
 import json
 import os
 import sys
+import tempfile
 import time
 
 BACKEND = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -14,7 +15,11 @@ sys.path.insert(1, os.path.join(BACKEND, "video"))
 import db  # noqa: E402
 
 SQL_FILE = os.path.join(BACKEND, "schema_school_system_admin.sql")
-BACKUP = os.path.join(BACKEND, "scripts", f"_backup_school_admin_{time.strftime('%Y%m%d_%H%M%S')}.json")
+# 备份输出到系统临时目录（一次性回溯保险，不进项目目录、不入版本库）。
+# 旧快照可随手清理；临时目录由操作系统按自身策略回收。
+BACKUP_DIR = os.path.join(tempfile.gettempdir(), "video-manager-school-admin")
+os.makedirs(BACKUP_DIR, exist_ok=True)
+BACKUP = os.path.join(BACKUP_DIR, f"_backup_school_admin_{time.strftime('%Y%m%d_%H%M%S')}.json")
 
 
 def snapshot():

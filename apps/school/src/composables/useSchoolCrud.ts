@@ -15,7 +15,7 @@ import {
   type ResourceMeta,
 } from '../api'
 import { useCrudSearch } from '../utils/crud'
-import { crudPermission } from '../utils/permission'
+import { hasPermission } from '../utils/permission'
 
 /** tvue-crud 的列描述（组件内部为宽松类型，此处只声明本项目用到的键）。 */
 export interface CrudColumn {
@@ -102,11 +102,22 @@ export const useSchoolCrud = (resourceName: string) => {
   const dictMap = ref<Record<string, Array<{ value: string; label: string }>>>({})
   const refOptions = ref<Record<string, OptionItem[]>>({})
 
-  const permission = crudPermission({
-    addBtn: 'school:resource:create',
-    editBtn: 'school:resource:update',
-    delBtn: 'school:resource:delete',
-  })
+  /**
+   * tvue-crud 按钮显隐判定：权限码来自后端资源元数据 `permissions`
+   * （`/meta/resources` 随目录下发，与 `guard_write` 服务端判定同源）。
+   * - 元数据未返回（资源未登记功能权限码）：按钮不做限制；
+   * - 各动作为 `:list` 码：代理写能力，持页面权限即显示按钮；
+   * - 各动作为显式写码：按当前用户持有码判定，`*` 全量放行。
+   */
+  const permission = (key: string): boolean => {
+    const codes = meta.value?.permissions
+    if (!codes) return true
+    const code =
+      key === 'addBtn' ? codes.create :
+      key === 'editBtn' ? codes.update :
+      key === 'delBtn' ? codes.delete : null
+    return code ? hasPermission(code) : true
+  }
 
   const url = (): string => meta.value?.url || ''
 

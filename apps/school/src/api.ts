@@ -78,6 +78,18 @@ export interface ResourceField {
   options: Array<{ value: string; label: string }>
 }
 
+/**
+ * 资源的写按钮权限码映射，后端按 governance 登记状态下发（与 guard_write 判定同源）。
+ * - 整体为 null：资源未登记功能权限码，按钮不做显隐限制；
+ * - 各动作为页面级 `:list` 码：代理写能力，持页面权限即显示按钮；
+ * - 各动作为显式写码（`school:<mod>:<res>:<action>`）：按当前用户持有码判定。
+ */
+export interface ResourceWritePermissions {
+  create: string | null
+  update: string | null
+  delete: string | null
+}
+
 /** 资源目录项：一张表对应的可访问资源。 */
 export interface ResourceMeta {
   name: string
@@ -86,6 +98,7 @@ export interface ResourceMeta {
   url: string
   defaultSort: string
   fields: ResourceField[]
+  permissions: ResourceWritePermissions | null
 }
 
 export interface DictItem {

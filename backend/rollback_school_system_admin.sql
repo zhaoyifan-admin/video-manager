@@ -16,8 +16,9 @@ DELETE FROM sys_role_menu WHERE menu_id IN (
   )
 );
 
--- §3.2 业务写动作按钮派生行（期 2 写收敛）：按派生 menu_code 后缀反推，
+-- §3.2 写动作按钮派生行（期 2 写收敛 + 治理按钮种子）：按派生 menu_code 后缀反推，
 -- 排除 school-system-% 前缀（那是 §3 的系统管理按钮，随上面段落清理）。
+-- 治理按钮（school-sys-<res>-create 等）命中 school-%-<action> 模式，随本段一并清理。
 DELETE FROM sys_role_menu WHERE menu_id IN (
   SELECT id FROM sys_menu WHERE sub_code = 'school' AND menu_type = 'BUTTON' AND (
     menu_code LIKE 'school-%-create'

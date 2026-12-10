@@ -9,7 +9,3 @@ export const hasPermission = (value: string | string[]): boolean => {
 }
 
 export const can = hasPermission
-
-/** tvue-crud 的 :permission 需要函数，不能直接传权限码字符串。 */
-export const crudPermission = (map: Record<string, string | string[]>): ((key: string) => boolean) =>
-  (key: string): boolean => (map[key] ? hasPermission(map[key]) : true)

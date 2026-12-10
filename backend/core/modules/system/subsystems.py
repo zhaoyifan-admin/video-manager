@@ -8,9 +8,9 @@ from flask import Blueprint, request
 import db
 from auth import current_user, require_login
 from responses import fail, ok
-from core import captcha_config, customer_context
+from core import captcha_config, customer_context, i18n_store
 from core.security import require_perm
-from .support import bump_permission_version, page_args
+from .support import bump_permission_version, get_conn, page_args
 
 bp = Blueprint("system_subsystems", __name__)
 
@@ -26,12 +26,33 @@ COLUMNS = (
 )
 
 
-def _subsystem(row, user=None):
+def _i18n_maps(rows):
+    """名称/简称的译文映射（sys_i18n_<lang>_other，module=subsystem）。
+
+    与菜单 title 译文同一机制：中文源存业务表，译文按语言分表，
+    ref_id = sys_subsystem.id，field = name / shortName。
+    """
+    ids = [row["id"] for row in rows]
+    if not ids:
+        return {}
+    name_map = i18n_store.load_map("other", ids, "name", sub_module="subsystem")
+    short_map = i18n_store.load_map("other", ids, "shortName", sub_module="subsystem")
+    return {
+        row["id"]: {
+            "name": name_map.get(row["id"], {}),
+            "shortName": short_map.get(row["id"], {}),
+        }
+        for row in rows
+    }
+
+
+def _subsystem(row, user=None, i18n=None):
     return {
         "id": row["id"],
         "code": row["sub_code"],
         "name": row["sub_name"],
         "shortName": row.get("short_name") or "",
+        "i18n": i18n or {},
         "description": row.get("description") or "",
         "path": row.get("sub_path") or "",
         "icon": row.get("icon_key") or DEFAULT_ICON,
@@ -105,7 +126,8 @@ def active_subsystems():
         f"SELECT * FROM sys_subsystem WHERE sub_code IN ({marks}) "
         "ORDER BY sort_no, id", tuple(codes),
     )
-    return ok({"items": [_subsystem(row, user) for row in rows]})
+    i18n_maps = _i18n_maps(rows)
+    return ok({"items": [_subsystem(row, user, i18n_maps.get(row["id"])) for row in rows]})
 
 
 @bp.get("")
@@ -124,27 +146,38 @@ def list_subsystems():
         args + [size, (page - 1) * size],
     )
     user = current_user()
-    return ok({"items": [_subsystem(row, user) for row in rows], "total": total,
-               "page": page, "pageSize": size})
+    i18n_maps = _i18n_maps(rows)
+    return ok({"items": [_subsystem(row, user, i18n_maps.get(row["id"])) for row in rows],
+               "total": total, "page": page, "pageSize": size})
 
 
 @bp.post("")
 @require_login
 @require_perm("system:subsystem:create")
 def create_subsystem():
-    data = request.get_json(silent=True) or {}
-    values, error = _payload(data)
+    body = request.get_json(silent=True) or {}
+    values, error = _payload(body)
     if error:
         return fail(error)
     if db.query("SELECT id FROM sys_subsystem WHERE sub_code = %s", (values["sub_code"],), one=True):
         return fail("子系统编码已存在")
-    result = db.execute(
-        "INSERT INTO sys_subsystem (" + ", ".join(COLUMNS) + ") VALUES ("
-        + ", ".join(["%s"] * len(COLUMNS)) + ")",
-        tuple(values[column] for column in COLUMNS),
-    )
-    bump_permission_version()
-    return ok({"id": result["lastrowid"]})
+    conn = get_conn()
+    try:
+        conn.execute(
+            "INSERT INTO sys_subsystem (" + ", ".join(COLUMNS) + ") VALUES ("
+            + ", ".join(["%s"] * len(COLUMNS)) + ")",
+            tuple(values[column] for column in COLUMNS),
+        )
+        subsystem_id = conn.lastrowid
+        _save_i18n(conn, subsystem_id, body.get("i18n"))
+        bump_permission_version(conn)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return ok({"id": subsystem_id})
 
 
 @bp.put("/<int:subsystem_id>")
@@ -154,7 +187,8 @@ def update_subsystem(subsystem_id):
     existing = db.query("SELECT * FROM sys_subsystem WHERE id = %s", (subsystem_id,), one=True)
     if not existing:
         return fail("子系统不存在", 404)
-    values, error = _payload(request.get_json(silent=True) or {}, existing)
+    body = request.get_json(silent=True) or {}
+    values, error = _payload(body, existing)
     if error:
         return fail(error)
     if db.query(
@@ -162,13 +196,34 @@ def update_subsystem(subsystem_id):
         (values["sub_code"], subsystem_id), one=True,
     ):
         return fail("子系统编码已存在")
-    db.execute(
-        "UPDATE sys_subsystem SET " + ", ".join(f"{column} = %s" for column in COLUMNS)
-        + " WHERE id = %s",
-        tuple(values[column] for column in COLUMNS) + (subsystem_id,),
-    )
-    bump_permission_version()
+    conn = get_conn()
+    try:
+        conn.execute(
+            "UPDATE sys_subsystem SET " + ", ".join(f"{column} = %s" for column in COLUMNS)
+            + " WHERE id = %s",
+            tuple(values[column] for column in COLUMNS) + (subsystem_id,),
+        )
+        if "i18n" in body:
+            _save_i18n(conn, subsystem_id, body.get("i18n"))
+        bump_permission_version(conn)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
     return ok({"id": subsystem_id})
+
+
+def _save_i18n(conn, subsystem_id, i18n):
+    """写入名称/简称译文；空文本表示删除该条译文（与菜单 title 词条同口径）。"""
+    i18n = i18n or {}
+    if "name" in i18n:
+        i18n_store.save_map(conn, "other", subsystem_id, "name", i18n.get("name"),
+                            sub_module="subsystem")
+    if "shortName" in i18n:
+        i18n_store.save_map(conn, "other", subsystem_id, "shortName", i18n.get("shortName"),
+                            sub_module="subsystem")
 
 
 @bp.delete("/<int:subsystem_id>")
@@ -177,6 +232,15 @@ def update_subsystem(subsystem_id):
 def delete_subsystem(subsystem_id):
     if not db.query("SELECT id FROM sys_subsystem WHERE id = %s", (subsystem_id,), one=True):
         return fail("子系统不存在", 404)
-    db.execute("DELETE FROM sys_subsystem WHERE id = %s", (subsystem_id,))
-    bump_permission_version()
+    conn = get_conn()
+    try:
+        conn.execute("DELETE FROM sys_subsystem WHERE id = %s", (subsystem_id,))
+        i18n_store.delete_refs(conn, "other", [subsystem_id], sub_module="subsystem")
+        bump_permission_version(conn)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
     return ok({"id": subsystem_id})

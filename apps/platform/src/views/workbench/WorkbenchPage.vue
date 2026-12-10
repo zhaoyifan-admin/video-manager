@@ -10,7 +10,7 @@
           <p>{{ today }} · {{ weekday }} · 今天也把内容打理得井井有条</p>
           <div class="wb-hero-actions flex flex-wrap">
             <el-button v-for="sys in heroSystems" :key="sys.code" type="primary" @click="openSubsystem(sys)">
-              <el-icon><AppIcon :name="sys.icon" :size="15" /></el-icon><span>{{ t(sys.name) }}</span>
+              <el-icon><AppIcon :name="sys.icon" :size="15" /></el-icon><span>{{ localizedMenu(sys.name, sys.i18n?.name, locale.locale) }}</span>
             </el-button>
             <el-button @click="go('/main/notices')">
               <el-icon><Bell /></el-icon><span>{{ t("查看通知") }}</span></el-button>
@@ -185,7 +185,7 @@
 </template>
 
 <script setup lang="ts">
-import { t } from '@/locales'
+import { localizedMenu, t } from '@/locales'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowRight, Bell, DataAnalysis } from '@element-plus/icons-vue'
@@ -197,11 +197,13 @@ import {
   type MyNoticeItem, type SiteOverview, type SubsystemItem,
 } from '../../api'
 import { useAuthStore } from '../../stores/auth'
+import { useLocaleStore } from '../../stores/locale'
 import { can } from '../../utils/permission'
 import { openSubsystemInNewTab } from '@/utils/subsystem'
 
 const router = useRouter()
 const auth = useAuthStore()
+const locale = useLocaleStore()
 const user = computed(() => auth.user)
 const loading = ref(true)
 const overview = ref<SiteOverview | null>(null)
@@ -213,6 +215,7 @@ const chart = ref<'views' | 'tags' | 'storage'>('views')
 
 // 子系统入口与运营信息统一由登记表驱动：未启用的系统不展示入口，也不展示其运营数据。
 const subsystems = ref<SubsystemItem[]>([])
+console.log(subsystems)
 const activeSystems = computed(() => subsystems.value.filter((s) => s.enabled && !!s.path))
 const hasVideo = computed(() => activeSystems.value.some((s) => s.code === 'video'))
 
@@ -293,7 +296,8 @@ const subsystemShortcuts = computed<ShortcutItem[]>(() => activeSystems.value
   .filter((s) => !isCurrentSubsystem(s))
   .map((s, i) => ({
     code: `subsystem-${s.code}`,
-    title: t(s.shortName || s.name),
+    // 简称译文走 sys_i18n 词条（module=subsystem），缺失显中文源，与侧栏菜单同口径
+    title: localizedMenu(s.shortName || s.name, s.i18n?.shortName, locale.locale),
     icon: s.icon || 'Menu',
     accent: [
       s.accent || ACCENTS[i % ACCENTS.length][0],
@@ -305,7 +309,8 @@ const shortcutItems = computed<ShortcutItem[]>(() => [
   ...subsystemShortcuts.value,
   ...shortcuts.value.map((n, i) => ({
     code: n.code,
-    title: n.title,
+    // 菜单卡标题走 sys_i18n_<lang>_menu 词条，与侧栏/页签同一份译文
+    title: localizedMenu(n.title, n.i18n, locale.locale),
     icon: n.icon || 'Menu',
     accent: ACCENTS[i % ACCENTS.length],
     run: () => go(n.path),

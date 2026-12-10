@@ -23,12 +23,13 @@ from flask import Blueprint, request
 from ..auth import require_login
 from ..core.meta import Column, Table
 from ..core.responses import fail, page, ok
+from ..core.datascope import catalog_entity_clauses
 from ..core.tenant import current_tenant, scope_clause, tenant_clause
 from ..db import execute, query
 from .routing import _segment as _segment_of
 
 
-def _permission_segments(table_name: str) -> list[str]:
+def permission_segments(table_name: str) -> list[str]:
     """表名 → 权限码资源段的**候选列表**。
 
     平台 `sys_menu.permission_code` 的资源段登记口径并不完全统一，
@@ -41,6 +42,9 @@ def _permission_segments(table_name: str) -> list[str]:
 
     因此这里给出多个候选，由权限校验层逐个尝试；全部候选都未登记时，
     该资源视为「未受功能权限约束」，不做收口（详见 governance 模块说明）。
+
+    公开导出：`meta.py` 下发按钮权限码映射时复用同一推导，
+    保证前端显隐与服务端判定使用同一口径。
     """
     parts = [part for part in str(table_name or "").split("_") if part]
     if len(parts) <= 1:
@@ -82,15 +86,32 @@ class Resource:
         #: 用于推导功能权限码 `school:<prefix>:<segment>:<action>`。
         #: 资源段口径与平台 `sys_menu.permission_code` 保持一致。
         self.prefix = prefix
-        self.segments = _permission_segments(table.name)
+        self.segments = permission_segments(table.name)
+
+    def _read_guard(self) -> str | None:
+        """读权限守卫（期 1 读收敛在 catalog 侧的补全）。
+
+        list/detail 挂码：资源已登记页面级码时要求持码，未登记子表放行
+        （与写侧「未登记不收口」口径一致）。options 子路由豁免——外键下拉
+        候选是页面渲染依赖，与 meta.py 的豁免同理由。
+        """
+        from .governance import check_read_permission
+
+        return check_read_permission(self.prefix, self.segments)
 
     def _guard(self, method: str) -> str | None:
         """写权限守卫：功能权限 + 治理特权 + 不可做清单三段判定。
 
         返回 ``None`` 表示放行；返回字符串表示拒绝原因。
+        判定码统一写审计上下文（期 3b）：拒绝留痕同样要记录「缺什么码」。
         """
-        from .governance import check_write_permission
+        from .governance import check_write_permission, effective_write_code
 
+        code = effective_write_code(self.name, self.prefix, self.segments, method)
+        if code:
+            from flask import g
+
+            g.audit_permission_code = code
         return check_write_permission(self.name, self.prefix, self.segments, method)
 
     # ---------------- 字段处理 ----------------
@@ -130,6 +151,12 @@ class Resource:
         if scope_sql:
             where.append(f"AND {scope_sql.strip()}")
             params.extend(scope_params)
+
+        # 实体锚点数据范围（期 3a）：hr/finance 两域表的 employee_id/student_id
+        # 锚点与 org_id_ref 直锚，scope_clause 覆盖不到的行级缺口由 datascope 补齐。
+        for entity_sql, entity_params in catalog_entity_clauses(self.table.domain, self._columns):
+            where.append(f"AND {entity_sql.strip()}")
+            params.extend(entity_params)
 
         # 通用业务过滤：xxxList 逗号分隔多值，xxx 单值
         for key, value in (args or {}).items():
@@ -177,7 +204,14 @@ class Resource:
 
     @require_login
     def list(self):
-        """列表查询（分页 + 过滤 + 关键词 + 排序）。"""
+        """列表查询（分页 + 过滤 + 关键词 + 排序）。
+
+        读权限守卫（期 1 读收敛 catalog 侧补全）：已登记页面级码的资源
+        要求持码；未登记子表与 options 豁免。
+        """
+        reason = self._read_guard()
+        if reason:
+            return fail(reason, status=403)
         args = request.args.to_dict()
         page_num = max(1, _to_int(args.get("pageNum"), 1))
         page_size = min(500, max(1, _to_int(args.get("pageSize"), 20)))
@@ -225,6 +259,9 @@ class Resource:
     @require_login
     def detail(self, record_id: int):
         """详情查询。"""
+        reason = self._read_guard()
+        if reason:
+            return fail(reason, status=403)
         where, params = self._build_where({})
         row = query(
             f"SELECT * FROM `{self.name}` WHERE {where} AND id = %s",

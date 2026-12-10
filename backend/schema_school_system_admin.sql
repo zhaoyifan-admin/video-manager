@@ -16,11 +16,9 @@
 -- 1) 校务「权限管理」相关页面挂在既有「平台治理」目录下
 --    （不新建独立 DIR，避免多一层无内容分组）
 -- ---------------------------------------------------------------------------
--- 2) 两个管理页面（账号管理 / 角色管理）
---    放在「平台治理」目录下，与既有业务配置页并列。
---    ⚖️ 历史说明：曾有第三个页面「菜单授权」（school-system-menu →
---    MenuGrantPage），其功能与角色管理页「分配菜单」弹窗完全重叠，
---    已下线（2026-12-10）；菜单树勾选统一收敛到角色管理页内完成。
+-- 2) 两个管理页面（账号管理 / 角色管理），放在「平台治理」目录下。
+--    曾有的第三个页面「菜单授权」（school-system-menu）已下线——功能与
+--    角色管理页「分配菜单」弹窗完全重叠，菜单树勾选统一收敛到角色管理页内完成。
 -- ---------------------------------------------------------------------------
 INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
                       visible_flag, cache_flag, sort_no, status, sub_code, component_key, icon_key)
@@ -133,14 +131,16 @@ WHERE p.menu_code = 'school-system-role' AND p.sub_code = 'school'
   AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role-menu-assign');
 
 -- ---------------------------------------------------------------------------
--- 3.2) 业务写动作按钮派生（期 2 写收敛，与 school/seed_def.py WRITE_BUTTON_SOURCES 同源）
---      源：26 个业务资源的 :list MENU 行；派生：create/update/delete 三按钮各一段。
+-- 3.2) 写动作按钮派生（与 school/seed_def.py 同源，过程记录见
+--      design/school-api-permission-hardening.md §7.5）
+--      源：26 个业务资源（WRITE_BUTTON_SOURCES）+ 8 个治理资源
+--      （GOVERNANCE_BUTTON_SOURCES）；派生 create/update/delete 三按钮各一段。
 --      派生规则：menu_code = <源 MENU 行 code>-<action>；
 --                permission_code = 源码去掉 ':list' 尾换 <action>（LEFT(len-4) + action）。
---      注意：governance._deny_reason 对已登记任意写码的资源取消 :list 代理回落，
---      登记动作必须覆盖该资源全部写入口（catalog C/UD + 业务域路由），故整套登记。
---      演示角色（built_in=0）的授权重刷由 scripts/run_school_system_admin_migration.py
---      的 Python 段完成（授权串在 seed_def，SQL 无法重刷），见其第 3 步。
+--      约束：登记任意写码即取消 :list 代理回落（governance._deny_reason），
+--      故每个资源必须整套登记三动作，不得只派生其中一部分。
+--      演示角色（built_in=0）的授权重刷在 run_school_system_admin_migration.py
+--      第 3 步（授权串在 seed_def，SQL 无法重刷）。
 -- ---------------------------------------------------------------------------
 INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
                       visible_flag, cache_flag, sort_no, status, sub_code)
@@ -160,7 +160,10 @@ WHERE m.sub_code = 'school' AND m.menu_type = 'MENU' AND m.status = 1
     'school:ecard:txn:list',
     'school:hr:payroll:list','school:hr:contract:list','school:adm:admit:list',
     'school:proc:purchase:list','school:proc:requirement:list',
-    'school:proc:supplier:list','school:proc:repair:list')
+    'school:proc:supplier:list','school:proc:repair:list',
+    'school:sys:campus:list','school:sys:org:list','school:sys:user:list',
+    'school:sys:scope:list','school:sys:code:list','school:sys:job:list',
+    'school:sys:file:list','school:sys:template:list')
   AND NOT EXISTS (SELECT 1 FROM sys_menu x WHERE x.menu_code = CONCAT(m.menu_code, '-create'));
 
 INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
@@ -181,7 +184,10 @@ WHERE m.sub_code = 'school' AND m.menu_type = 'MENU' AND m.status = 1
     'school:ecard:txn:list',
     'school:hr:payroll:list','school:hr:contract:list','school:adm:admit:list',
     'school:proc:purchase:list','school:proc:requirement:list',
-    'school:proc:supplier:list','school:proc:repair:list')
+    'school:proc:supplier:list','school:proc:repair:list',
+    'school:sys:campus:list','school:sys:org:list','school:sys:user:list',
+    'school:sys:scope:list','school:sys:code:list','school:sys:job:list',
+    'school:sys:file:list','school:sys:template:list')
   AND NOT EXISTS (SELECT 1 FROM sys_menu x WHERE x.menu_code = CONCAT(m.menu_code, '-update'));
 
 INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
@@ -202,7 +208,10 @@ WHERE m.sub_code = 'school' AND m.menu_type = 'MENU' AND m.status = 1
     'school:ecard:txn:list',
     'school:hr:payroll:list','school:hr:contract:list','school:adm:admit:list',
     'school:proc:purchase:list','school:proc:requirement:list',
-    'school:proc:supplier:list','school:proc:repair:list')
+    'school:proc:supplier:list','school:proc:repair:list',
+    'school:sys:campus:list','school:sys:org:list','school:sys:user:list',
+    'school:sys:scope:list','school:sys:code:list','school:sys:job:list',
+    'school:sys:file:list','school:sys:template:list')
   AND NOT EXISTS (SELECT 1 FROM sys_menu x WHERE x.menu_code = CONCAT(m.menu_code, '-delete'));
 
 -- ---------------------------------------------------------------------------

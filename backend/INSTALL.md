@@ -51,7 +51,7 @@
 | 17 | `schema_property_route.sql` | `sys_menu.component_props`/`route_hidden`；物业路由后端化 | `rollback_property_route.sql` |
 | 18 | `schema_subsystem_admin.sql` | `sys_role.sub_code`；物业侧管理菜单与权限码（`property-system-*`）；校务仅建 `school-system` 目录并清理早期死编码菜单 | `rollback_subsystem_admin.sql` |
 | 19 | `schema_subsystem_admin_v2.sql` | `users.sub_code`/`is_subsystem_admin`；`property-admin`/`school-admin` 模板角色（归属客户 1） | `rollback_subsystem_admin_v2.sql` |
-| 20 | `schema_school_system_admin.sql` | 校务账号/角色管理页 + 全套按钮权限码（与后端 `school:system:account:*`/`role:*`/`menu:*` 校验对齐）+ `school-admin` 模板角色 | `rollback_school_system_admin.sql` |
+| 20 | `schema_school_system_admin.sql` | 校务账号/角色管理页 + 全套按钮权限码（期 2 业务写码 26 资源 + 治理写码 8 资源，§3.2 SQL 派生与 `seed_def` 同源；与后端 `school:system:account:*`/`role:*`/`menu:*` 校验对齐）+ `school-admin` 模板角色 | `rollback_school_system_admin.sql` |
 | 21 | `schema_school.sql` | 校务 188 张业务表（**生成物，勿手改**；重新生成：`cd backend && python3 -m school.gen_schema`） | `rollback_school.sql` |
 | 22 | 校务种子 | `python3 backend/school/seed.py`（校务菜单/按钮/组件唯一事实源 `school/seed_def.py`；保留 built_in 模板角色并重灌其授权；字典/演示数据另见 `seed_demo.py`） | 无 |
 | 23 | `schema_role_created_scope.sql` | `sys_role.created_scope` 创建来源字段；存量客户×子系统角色回填为子系统自建 | `rollback_role_created_scope.sql` |

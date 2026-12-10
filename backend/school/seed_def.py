@@ -266,8 +266,8 @@ _WRITE_ACTION_TITLES = {
     "delete": "删除",
 }
 
-def _derive_write_buttons(tree: list) -> list:
-    """按 WRITE_BUTTON_SOURCES 从 MENU_TREE 的 :list 行派生 BUTTON 行。
+def _derive_write_buttons(tree: list, sources: list) -> list:
+    """按源清单从 MENU_TREE 的 :list 行派生 BUTTON 行。
 
     派生失败（源码无 MENU 行 / 码重复）直接抛错：种子同源不允许静默漂移。
     """
@@ -276,7 +276,7 @@ def _derive_write_buttons(tree: list) -> list:
     perms = {r[6] for r in rows if r[6]}
     derived: list = []
     next_sort = 5000
-    for source in WRITE_BUTTON_SOURCES:
+    for source in sources:
         assert source in perms, f"写码源 {source} 在 MENU_TREE 无登记行（漂移）"
         host = next(r for r in rows if r[6] == source and r[3] == "MENU")
         assert host[0] in codes
@@ -292,7 +292,20 @@ def _derive_write_buttons(tree: list) -> list:
             next_sort += 1
     return derived
 
-MENU_TREE.extend(_derive_write_buttons(MENU_TREE))
+MENU_TREE.extend(_derive_write_buttons(MENU_TREE, WRITE_BUTTON_SOURCES))
+
+#: 治理域按钮源：school-system 段的 8 个治理元数据资源（GOVERNANCE_TABLES）。
+#: 与 schema_school_system_admin.sql §3.2 SQL 派生同源（来历见该设计文档 §7.5）。
+#: 治理语义：governance.check_write_permission 对治理资源的派驻管理员
+#: 治理特权旁路优先，这批按钮码使其余角色对治理元数据的写能力显式化
+#: （登记后 :list 代理回落取消，与业务写码资源同一机制）。
+GOVERNANCE_BUTTON_SOURCES = [
+    "school:sys:campus:list", "school:sys:org:list", "school:sys:user:list",
+    "school:sys:scope:list", "school:sys:code:list", "school:sys:job:list",
+    "school:sys:file:list", "school:sys:template:list",
+]
+
+MENU_TREE.extend(_derive_write_buttons(MENU_TREE, GOVERNANCE_BUTTON_SOURCES))
 
 #: 组件键 → 前端组件路径
 COMPONENT_PATHS = {

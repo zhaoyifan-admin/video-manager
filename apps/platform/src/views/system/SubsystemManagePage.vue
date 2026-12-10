@@ -55,6 +55,32 @@
         />
         <span v-else class="text-[var(--el-text-color-placeholder)]">—</span>
       </template>
+
+      <!-- 名称/简称译文：中文源在上面的「系统名称/简称」录入，译文列由「国际化管理」的语言注册表驱动 -->
+      <template #nameI18n-form="{ value, size }">
+        <div class="flex w-full flex-col gap-2">
+          <div v-for="lang in locale.translateOptions" :key="lang.code" class="flex items-center gap-3">
+            <el-tag type="primary" :size="size"
+                    class="w-20 shrink-0 truncate text-xs text-[var(--el-text-color-secondary)]">{{ lang.label }}
+            </el-tag>
+            <el-input class="flex-1" :model-value="String(value?.[lang.code] || '')"
+                      :placeholder="t('选填，留空则显示中文')"
+                      @update:model-value="setI18nField(value, lang.code, $event)"/>
+          </div>
+        </div>
+      </template>
+      <template #shortNameI18n-form="{ value, size }">
+        <div class="flex w-full flex-col gap-2">
+          <div v-for="lang in locale.translateOptions" :key="lang.code" class="flex items-center gap-3">
+            <el-tag type="primary" :size="size"
+                    class="w-20 shrink-0 truncate text-xs text-[var(--el-text-color-secondary)]">{{ lang.label }}
+            </el-tag>
+            <el-input class="flex-1" :model-value="String(value?.[lang.code] || '')"
+                      :placeholder="t('选填，留空则显示中文')"
+                      @update:model-value="setI18nField(value, lang.code, $event)"/>
+          </div>
+        </div>
+      </template>
     </tvue-crud>
   </div>
 </template>
@@ -66,6 +92,7 @@ import { queryValue, useCrudSearch } from '@/utils/crud'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AppIcon from '../../components/AppIcon.vue'
+import { useLocaleStore } from '../../stores/locale'
 import { iconList, normalizeIcon, resolveIcon } from '../../utils/icons'
 import {
   createSubsystem,
@@ -76,6 +103,14 @@ import {
   updateSubsystem,
   type SubsystemItem,
 } from '../../api'
+
+const locale = useLocaleStore()
+
+/** 词条对象按语言写值（i18n 表单插槽通用，与菜单管理同口径）。 */
+const setI18nField = (value: Record<string, string> | undefined, lang: string, text: unknown): void => {
+  if (!value) return
+  value[lang] = String(text ?? '')
+}
 
 const groupOptions = [
   { label: t('接入系统'), value: '接入系统' },
@@ -128,6 +163,8 @@ const option = reactive<Record<string, unknown>>({
     { label: t('子系统编码'), prop: 'code', search: true, width: 140, rules: [{ required: true, message: t('请输入子系统编码'), trigger: 'blur' }] },
     { label: t('系统名称'), prop: 'name', search: true, span: 12, rules: [{ required: true, message: t('请输入系统名称'), trigger: 'blur' }] },
     { label: t('简称'), prop: 'shortName', span: 12, width: 80 },
+    { label: t('名称词条'), prop: 'nameI18n', hide: true, span: 24, value: {} },
+    { label: t('简称词条'), prop: 'shortNameI18n', hide: true, span: 24, value: {} },
     { label: t('一句话描述'), prop: 'description', span: 24 },
     { label: t('跳转地址'), prop: 'path', span: 24, placeholder: t('例如 /main/workbench 或 https://example.com'),},
     { label: t('图标'), prop: 'icon', width: 100, span: 12, type: 'icon', iconList, clearable: true, placeholder: t('请选择图标'),},
@@ -156,7 +193,12 @@ const fetchRows = async (
       pageSize: page.pageSize,
       keyword: queryValue(params, 'keyword', 'code', 'name'),
     })
-    data.value = result.items
+    // 表格行内平铺词条对象：名称/简称译文各占一个表单字段，保存时再合并回 i18n
+    data.value = result.items.map((it) => ({
+      ...it,
+      nameI18n: { ...(it.i18n?.name || {}) },
+      shortNameI18n: { ...(it.i18n?.shortName || {}) },
+    }))
     page.total = result.total
   } finally {
     done?.()
@@ -165,6 +207,12 @@ const fetchRows = async (
 
 const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(fetchRows, page, search)
 
+/** 词条平铺字段 → 后端 i18n 结构；未录入语言不传，留空语言按删除处理（同菜单口径）。 */
+const extractI18n = (form: Record<string, unknown>): Record<string, unknown> => ({
+  name: (form.nameI18n as Record<string, string>) || {},
+  shortName: (form.shortNameI18n as Record<string, string>) || {},
+})
+
 const onSave = async (
   form: Record<string, unknown>,
   done: () => void,
@@ -172,7 +220,10 @@ const onSave = async (
 ): Promise<void> => {
   try {
     form.icon = normalizeIcon(form.icon) || String(form.icon ?? '')
-    await createSubsystem(form)
+    const payload = { ...form, i18n: extractI18n(form) }
+    delete (payload as Record<string, unknown>).nameI18n
+    delete (payload as Record<string, unknown>).shortNameI18n
+    await createSubsystem(payload)
     ElMessage.success(t('子系统已创建'))
     done()
     await onLoad(page, search)
@@ -189,8 +240,11 @@ const onUpdate = async (
   loading?: () => void,
 ): Promise<void> => {
   try {
-    const { id, ...payload } = form
-    payload.icon = normalizeIcon(payload.icon) || String(payload.icon ?? '')
+    const { id, ...rest } = form
+    rest.icon = normalizeIcon(rest.icon) || String(rest.icon ?? '')
+    const payload: Record<string, unknown> = { ...rest, i18n: extractI18n(form) }
+    delete payload.nameI18n
+    delete payload.shortNameI18n
     await updateSubsystem(id, payload)
     ElMessage.success(t('子系统已更新'))
     done?.()

@@ -6,6 +6,7 @@ from datetime import date, datetime
 from flask import Blueprint, request
 
 from ..auth import require_login
+from ..core.datascope import entity_scope_clause, org_scope_filter
 from ..core.governance import guard_write
 from ..core.security import require_perm
 from ..core.responses import fail, ok
@@ -15,13 +16,31 @@ from ..db import execute, query
 bp = Blueprint("domain_finance", __name__)
 
 
+def _student_scope_sql(alias: str = "") -> tuple[str, list]:
+    """student_id 实体锚点过滤（期 3a）：fin_* 表按学生归属收口。"""
+    return entity_scope_clause("student_id", alias)
+
+
 @bp.get("/fin/overview")
 @require_login
 @require_perm("school:fin:bill:list")
 def overview():
-    """财务总览：应收、实收、欠费、缴费笔数。"""
+    """财务总览：应收、实收、欠费、缴费笔数。
+
+    行级过滤（期 3a）：四处聚合均按 student_id 实体锚点收口。
+    """
     ctx = current_tenant()
     where, params = tenant_clause()
+    scope_sql, scope_params = _student_scope_sql()
+    if scope_sql:
+        where += f" AND {scope_sql}"
+        params += scope_params
+    # 欠费台账带表别名 a：过滤条件按别名重新构造，避免字符串替换
+    arrears_sql, arrears_params = tenant_clause("a")
+    arrears_scope_sql, arrears_scope_params = _student_scope_sql("a")
+    if arrears_scope_sql:
+        arrears_sql += f" AND {arrears_scope_sql}"
+        arrears_params = list(arrears_params) + list(arrears_scope_params)
     stats = {
         # 应收口径：账单应收金额（amount）扣减免（discount）。
         "receivable": query(
@@ -31,9 +50,9 @@ def overview():
             f"SELECT COALESCE(SUM(amount), 0) s FROM fin_payment WHERE {where} AND status = 'SUCCESS'",
             params, one=True)["s"],
         "arrears": query(
-            f"SELECT COALESCE(SUM(total_amount), 0) s FROM fin_arrears "
-            f"WHERE customer_id = %s AND del_flag = 0 AND status = 'OPEN'",
-            (ctx.customer_id,), one=True)["s"],
+            f"SELECT COALESCE(SUM(a.total_amount), 0) s FROM fin_arrears a "
+            f"WHERE {arrears_sql} AND a.status = 'OPEN'",
+            arrears_params, one=True)["s"],
         "paymentCount": query(
             f"SELECT COUNT(*) c FROM fin_payment WHERE {where} AND status = 'SUCCESS'",
             params, one=True)["c"],
@@ -66,11 +85,17 @@ def generate_bills():
 
     conditions = [where]
     args = list(params)
+    # 行级过滤（期 3a）：圈选学生的范围与角色数据范围对齐，
+    # ORG/CLASS 范围角色不得为本范围外的学生生成账单。
+    stu_scope_sql, stu_scope_params = org_scope_filter("org_id_ref", "class_id", alias="s")
+    if stu_scope_sql:
+        conditions.append(f"AND {stu_scope_sql}")
+        args += stu_scope_params
     if class_id:
-        conditions.append("AND class_id = %s")
+        conditions.append("AND s.class_id = %s")
         args.append(class_id)
     students = query(
-        f"SELECT id, student_no FROM stu_student WHERE {' '.join(conditions)}", args)
+        f"SELECT s.id, s.student_no FROM stu_student s WHERE {' '.join(conditions)}", args)
 
     created = 0
     skipped = 0
@@ -166,9 +191,16 @@ def collect_payment():
 @require_login
 @require_perm("school:fin:bill:list")
 def bill_pending():
-    """待缴费账单清单：供收费登记选择账单，避免人工输入账单 ID。"""
+    """待缴费账单清单：供收费登记选择账单，避免人工输入账单 ID。
+
+    行级过滤（期 3a）：按 student_id 实体锚点收口（别名 b）。
+    """
     # 连接 stu_student 后 customer_id / del_flag 会歧义，必须带表别名前缀。
     where, params = tenant_clause("b")
+    scope_sql, scope_params = _student_scope_sql("b")
+    if scope_sql:
+        where += f" AND {scope_sql}"
+        params += scope_params
     rows = query(
         f"SELECT b.id, b.bill_no, b.student_id, s.student_name, s.student_no, "
         f"b.amount, b.discount, b.actual_amount, b.due_date, b.status, "
@@ -184,17 +216,24 @@ def bill_pending():
 @require_login
 @require_perm("school:fin:arrears:list")
 def arrears():
-    """欠费台账清单。"""
-    ctx = current_tenant()
+    """欠费台账清单。
+
+    行级过滤（期 3a）：按 student_id 实体锚点收口（别名 a）。
+    """
+    where, params = tenant_clause("a")
+    scope_sql, scope_params = _student_scope_sql("a")
+    if scope_sql:
+        where += f" AND {scope_sql}"
+        params += scope_params
     rows = query(
-        "SELECT a.id, a.student_id, s.student_name, s.student_no, cl.class_name, "
-        "a.total_amount, a.overdue_days, a.first_overdue_date, a.level_name, "
-        "a.notify_count, a.last_notify_date, a.status "
-        "FROM fin_arrears a "
-        "LEFT JOIN stu_student s ON s.id = a.student_id "
-        "LEFT JOIN edu_class cl ON cl.id = s.class_id "
-        "WHERE a.customer_id = %s AND a.del_flag = 0 ORDER BY a.overdue_days DESC LIMIT 200",
-        (ctx.customer_id,))
+        f"SELECT a.id, a.student_id, s.student_name, s.student_no, cl.class_name, "
+        f"a.total_amount, a.overdue_days, a.first_overdue_date, a.level_name, "
+        f"a.notify_count, a.last_notify_date, a.status "
+        f"FROM fin_arrears a "
+        f"LEFT JOIN stu_student s ON s.id = a.student_id "
+        f"LEFT JOIN edu_class cl ON cl.id = s.class_id "
+        f"WHERE {where} ORDER BY a.overdue_days DESC LIMIT 200",
+        params)
     return ok(rows)
 
 

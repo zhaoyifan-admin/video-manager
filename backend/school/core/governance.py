@@ -199,6 +199,31 @@ def _registered_actions(module: str, resources: Iterable[str]) -> tuple[set[str]
     return matched, hit
 
 
+def write_permission_map(prefix: str, segments: Iterable[str]) -> dict[str, str | None] | None:
+    """表资源 → 前端按钮显隐权限码映射（镜像 `_deny_reason` 判定语义）。
+
+    供 `meta.py` 随资源目录下发，前端按钮显隐据此判定，与服务端
+    `check_write_permission` 共用 `_registered_actions` 的登记事实，
+    保证「前端隐藏的按钮后端必拒、后端放行的操作前端必有入口」零漂移。
+
+    返回值三种状态（与 `_deny_reason` 的放行路径一一对应）：
+
+    - ``None``：资源在 `sys_menu` 无任何登记——服务端不做功能权限收口，
+      前端按钮不做显隐限制（各动作为 ``None``）；
+    - 各动作映射为显式写码（``school:<prefix>:<seg>:create`` 等）：
+      资源已登记写动作码（期 2 的 26 资源 × 3 动作），前端按用户持有码逐按钮判定；
+    - 各动作映射为页面级码（``:list``）：资源仅登记了 `:list`，
+      持有页面权限即代理写能力（与 `_deny_reason` 的回落分支一致）。
+    """
+    registered, hit = _registered_actions(prefix, segments)
+    if hit is None:
+        return None
+    base = f"school:{prefix}:{hit}"
+    if any(f"{base}:{action}" in registered for action in ("create", "update", "delete")):
+        return {action: f"{base}:{action}" for action in ("create", "update", "delete")}
+    return {action: f"{base}:list" for action in ("create", "update", "delete")}
+
+
 def check_write_permission(table_name: str, prefix: str, segments: Iterable[str], method: str) -> str | None:
     """校验写操作权限。
 
@@ -263,11 +288,54 @@ def _deny_reason(prefix: str, segment: str, method: str, registered: set[str]) -
     return f"需要权限：{code}"
 
 
+def check_read_permission(prefix: str, segments: Iterable[str]) -> str | None:
+    """读权限判定：catalog 通用 list/detail 的期 1 读收敛补全。
+
+    业务域定制 GET 已由 `require_perm` 逐条挂码；catalog 的 list/detail
+    此前仅 `require_login`，构成读侧漏网（无码角色可直接 GET 薪酬/资助等
+    敏感表）。口径与写侧一致：
+
+    - 平台超管 `*` → 放行；
+    - 资源在 `sys_menu` 无任何登记（84 张无独立菜单的子表）→ 不收口，放行；
+    - 已登记 → 要求持有该资源的页面级码（`school:<prefix>:<seg>:list`）。
+    """
+    user = getattr(g, "user", None)
+    if _has_permission(user, "*"):
+        return None
+    registered, hit = _registered_actions(prefix, [str(item) for item in segments if item])
+    if hit is None:
+        return None
+    code = f"school:{prefix}:{hit}:list"
+    if _has_permission(user, code):
+        return None
+    return f"需要权限：{code}"
+
+
+def effective_write_code(table_name: str, prefix: str, segments: Iterable[str], method: str) -> str | None:
+    """该写操作实际受哪个权限码约束（审计留痕用），未登记资源返回 None。
+
+    候选段命中逻辑与 `check_write_permission` 完全一致（治理资源用
+    `GOVERNANCE_TABLES` 候选、普通资源用调用方候选段），
+    保证审计记录的权限码与放行/拒绝的判定码同源。
+    """
+    seg_list = [str(item) for item in segments if item]
+    candidates = GOVERNANCE_TABLES.get(table_name, seg_list) \
+        if is_governance_resource(table_name) else seg_list
+    _, hit = _registered_actions(prefix, candidates)
+    if hit is None:
+        return None
+    return permission_code(prefix, hit, method)
+
+
 def guard_write(table_name: str, prefix: str, segments: Iterable[str], method: str):
     """写操作守卫装饰器工厂：未通过权限校验直接返回 403。
 
     用于治理资源与业务资源的统一写权限收口，
     保证「功能权限 + 治理特权 + 不可做清单」三段判定在服务端强制执行。
+
+    审计上下文（期 3b）：放行后把判定权限码写入 `g.audit_permission_code`，
+    由 `school/app.py` 的 after_request → `core.audit.record_operate` 消费，
+    使敏感写操作的审计留痕带权限码（有迹可查：操作 ↔ 权限码 ↔ 主体）。
     """
     from functools import wraps
 
@@ -275,6 +343,10 @@ def guard_write(table_name: str, prefix: str, segments: Iterable[str], method: s
         @wraps(handler)
         def wrapper(*args, **kwargs):
             reason = check_write_permission(table_name, prefix, segments, method)
+            # 拒绝分支同样写判定权限码：审计留痕需要记录「缺什么码被拒」
+            code = effective_write_code(table_name, prefix, segments, method)
+            if code:
+                g.audit_permission_code = code
             if reason:
                 return fail(reason, status=403)
             return handler(*args, **kwargs)
