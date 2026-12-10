@@ -6,6 +6,8 @@ from datetime import date, datetime
 from flask import Blueprint, request
 
 from ..auth import require_login
+from ..core.governance import guard_write
+from ..core.security import require_perm
 from ..core.responses import fail, ok
 from ..core.tenant import current_tenant, tenant_clause
 from ..db import execute, query
@@ -15,6 +17,7 @@ bp = Blueprint("domain_finance", __name__)
 
 @bp.get("/fin/overview")
 @require_login
+@require_perm("school:fin:bill:list")
 def overview():
     """财务总览：应收、实收、欠费、缴费笔数。"""
     ctx = current_tenant()
@@ -44,6 +47,7 @@ def overview():
 
 @bp.post("/fin/bills/generate")
 @require_login
+@guard_write("fin_fee_bill", "fin", ("bill",), "POST")
 def generate_bills():
     """批量生成账单：按收费项目 × 班级学生生成账单，已存在的跳过。"""
     payload = request.get_json(silent=True) or {}
@@ -97,6 +101,7 @@ def generate_bills():
 
 @bp.post("/fin/payments/collect")
 @require_login
+@guard_write("fin_fee_bill", "fin", ("bill",), "POST")
 def collect_payment():
     """收费登记：写入缴费记录并更新账单实收与状态。
 
@@ -159,6 +164,7 @@ def collect_payment():
 
 @bp.get("/fin/bill-pending")
 @require_login
+@require_perm("school:fin:bill:list")
 def bill_pending():
     """待缴费账单清单：供收费登记选择账单，避免人工输入账单 ID。"""
     # 连接 stu_student 后 customer_id / del_flag 会歧义，必须带表别名前缀。
@@ -176,6 +182,7 @@ def bill_pending():
 
 @bp.get("/fin/arrear-list")
 @require_login
+@require_perm("school:fin:arrears:list")
 def arrears():
     """欠费台账清单。"""
     ctx = current_tenant()
@@ -193,6 +200,7 @@ def arrears():
 
 @bp.post("/fin/arrears/<int:arrears_id>/notify")
 @require_login
+@guard_write("fin_arrears", "fin", ("arrears",), "PUT")
 def notify_arrears(arrears_id: int):
     """欠费催缴：累加催缴次数并记录催缴日期。"""
     ctx = current_tenant()

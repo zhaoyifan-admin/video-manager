@@ -4,6 +4,8 @@ from __future__ import annotations
 from flask import Blueprint, request
 
 from ..auth import require_login
+from ..core.governance import guard_write
+from ..core.security import require_perm
 from ..core.responses import fail, ok
 from ..core.tenant import current_tenant, scope_clause, tenant_clause
 from ..db import execute, query
@@ -13,6 +15,7 @@ bp = Blueprint("domain_platform", __name__)
 
 @bp.get("/sys/overview")
 @require_login
+@require_perm("school:sys:profile:list")
 def overview():
     """治理总览：校区数、组织数、用户数、角色数。"""
     ctx = current_tenant()
@@ -33,7 +36,7 @@ def overview():
 
 
 @bp.get("/sys/orgs/tree")
-@require_login
+@require_login  # 豁免读权限：组织树公共底座，各业务页组织筛选依赖
 def org_tree():
     """组织树：返回扁平节点 + 父子关系，前端自行构树。"""
     where, params = tenant_clause()
@@ -44,7 +47,7 @@ def org_tree():
 
 
 @bp.get("/sys/orgs/children")
-@require_login
+@require_login  # 豁免读权限：组织树懒加载公共底座
 def org_children():
     """下级组织：用于组织树懒加载。"""
     parent_id = int(request.args.get("parentId") or 0)
@@ -57,7 +60,7 @@ def org_children():
 
 
 @bp.get("/sys/dict/options")
-@require_login
+@require_login  # 豁免读权限：字典元数据，页面渲染依赖
 def dict_options():
     """字典选项：按字典编码取平台字典项（sys_dict_type / sys_dict_item）。"""
     dict_code = request.args.get("dictCode") or ""
@@ -78,6 +81,7 @@ def dict_options():
 
 @bp.post("/sys/profile/update")
 @require_login
+@guard_write("sys_tenant_profile", "sys", ("profile",), "PUT")
 def update_profile():
     """更新学校档案。"""
     payload = request.get_json(silent=True) or {}
@@ -102,7 +106,7 @@ def update_profile():
 
 
 @bp.get("/sys/next-code")
-@require_login
+@require_login  # 豁免读权限：表单编码生成依赖（含流水号自增副作用，写收敛期评估）
 def next_code():
     """按编码规则生成下一个业务编号。
 

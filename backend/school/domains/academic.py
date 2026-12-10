@@ -10,6 +10,8 @@ from datetime import date, datetime
 from flask import Blueprint, request
 
 from ..auth import require_login
+from ..core.governance import guard_write
+from ..core.security import require_perm
 from ..core.responses import fail, ok
 from ..core.tenant import current_tenant, tenant_clause
 from ..db import execute, query
@@ -19,6 +21,7 @@ bp = Blueprint("domain_academic", __name__)
 
 @bp.get("/edu/schedule/grid")
 @require_login
+@require_perm("school:edu:schedule:list")
 def schedule_grid():
     """课表网格：按班级 / 教师 / 空间三个视角取一周课表。
 
@@ -78,6 +81,7 @@ def schedule_grid():
 
 @bp.get("/edu/schedule/conflicts")
 @require_login
+@require_perm("school:edu:schedule:list")
 def schedule_conflicts():
     """冲突检测：教师 / 班级 / 空间在同一时段重复占用。
 
@@ -163,6 +167,7 @@ def _check_conflicts(term_id: int, weekday: int, period: int, teacher_id: int,
 
 @bp.post("/edu/schedule")
 @require_login
+@guard_write("edu_schedule", "edu", ("schedule",), "POST")
 def create_schedule():
     """新增课表：先做冲突校验，通过后写入。"""
     payload = request.get_json(silent=True) or {}
@@ -212,6 +217,7 @@ def create_schedule():
 
 @bp.post("/edu/schedule/<int:schedule_id>/adjust")
 @require_login
+@guard_write("edu_schedule", "edu", ("schedule",), "PUT")
 def adjust_schedule(schedule_id: int):
     """调课：改星期 / 节次 / 空间，并留痕到 edu_schedule_change。"""
     payload = request.get_json(silent=True) or {}
@@ -254,6 +260,7 @@ def adjust_schedule(schedule_id: int):
 
 @bp.post("/edu/schedule/swap")
 @require_login
+@guard_write("edu_schedule", "edu", ("schedule",), "PUT")
 def swap_schedule():
     """调换两节课：互换星期与节次，双方都需通过冲突校验。"""
     payload = request.get_json(silent=True) or {}
@@ -306,6 +313,7 @@ def swap_schedule():
 
 @bp.get("/edu/score/statistics")
 @require_login
+@require_perm("school:edu:score:list")
 def score_statistics():
     """成绩统计：按课程汇总平均分、及格率、优秀率与分数段分布。"""
     where, params = tenant_clause("sc")
@@ -370,7 +378,7 @@ def score_statistics():
 
 
 @bp.get("/edu/term/current")
-@require_login
+@require_login  # 豁免读权限：页面渲染元数据，各教学页学期筛选公共依赖
 def current_term():
     """当前学期。"""
     where, params = tenant_clause()
@@ -389,6 +397,7 @@ def current_term():
 
 @bp.get("/edu/teaching/overview")
 @require_login
+@require_perm("school:edu:course:list")
 def teaching_overview():
     """教学概览：课程数、班级数、课表数、授课教师数。"""
     where, params = tenant_clause()

@@ -14,6 +14,8 @@ from datetime import datetime
 from flask import Blueprint, request
 
 from ..auth import require_login
+from ..core.governance import guard_write
+from ..core.security import require_perm
 from ..core.responses import fail, ok
 from ..core.tenant import current_tenant, tenant_clause
 from ..db import execute, query
@@ -36,7 +38,7 @@ DEFAULT_CHAINS = {
 
 
 @bp.get("/wf/todo")
-@require_login
+@require_login  # 豁免读权限：个人待办，按 assignee_id=本人过滤
 def my_todo():
     """我的待办：按处理人取未完成任务。"""
     ctx = current_tenant()
@@ -55,7 +57,7 @@ def my_todo():
 
 
 @bp.get("/wf/instances/mine")
-@require_login
+@require_login  # 豁免读权限：本人发起的流程
 def my_instances():
     """我发起的流程。"""
     ctx = current_tenant()
@@ -69,7 +71,7 @@ def my_instances():
 
 
 @bp.post("/wf/instances/start")
-@require_login
+@require_login  # 豁免写权限：个人发起流程（请假/证明/报销等全员基础功能，apply_user_id=本人）
 def start_instance():
     """发起流程实例。
 
@@ -152,6 +154,7 @@ def _log(instance_id: int, node_key: str, operator_id: int, action: str,
 
 @bp.post("/wf/tasks/<int:task_id>/handle")
 @require_login
+@guard_write("wf_task", "wf", ("task",), "PUT")
 def handle_task(task_id: int):
     """审批任务：同意 / 驳回 / 转办。
 
@@ -217,6 +220,7 @@ def handle_task(task_id: int):
 
 @bp.get("/wf/instances/<int:instance_id>/detail")
 @require_login
+@require_perm("school:wf:instance:list")
 def instance_detail(instance_id: int):
     """流程实例详情：含任务轨迹与操作日志。"""
     ctx = current_tenant()
@@ -236,6 +240,7 @@ def instance_detail(instance_id: int):
 
 @bp.get("/wf/statistics")
 @require_login
+@require_perm("school:wf:instance:list")
 def statistics():
     """流程统计：按状态与业务类型汇总。"""
     ctx = current_tenant()

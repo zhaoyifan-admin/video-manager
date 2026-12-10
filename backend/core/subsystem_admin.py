@@ -13,7 +13,7 @@ import re
 import db
 from auth import hash_password
 from .modules.system.support import (
-    bump_permission_version, validate_password, write_password_history,
+    bump_permission_version, sync_user_roles, validate_password, write_password_history,
 )
 
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9_.-]{3,64}$")

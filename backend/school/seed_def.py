@@ -93,7 +93,6 @@ MENU_TREE = [
     ("school-asset-transaction", "school-asset", "资产变动", "MENU", "/school/asset/transactions", "SchoolAssetTransaction", "school:ast:transaction:list", 713),
     ("school-asset-check", "school-asset", "资产盘点", "MENU", "/school/asset/checks", "SchoolAssetCheck", "school:ast:check:list", 714),
     ("school-asset-maintain", "school-asset", "资产维保", "MENU", "/school/asset/maintains", "SchoolAssetMaintain", "school:ast:maintain:list", 715),
-    ("school-procurement", "school-procurement", "", "", "", "", "", 0),  # 占位，稍后修正
     ("school-supplier", "school-asset", "供应商管理", "MENU", "/school/asset/suppliers", "SchoolSupplier", "school:proc:supplier:list", 716),
     ("school-requirement", "school-asset", "采购需求", "MENU", "/school/asset/requirements", "SchoolRequirement", "school:proc:requirement:list", 717),
     ("school-purchase", "school-asset", "采购订单", "MENU", "/school/asset/purchases", "SchoolPurchase", "school:proc:purchase:list", 718),
@@ -203,12 +202,97 @@ MENU_TREE = [
     ("school-sys-job", "school-system", "定时任务", "MENU", "/school/system/jobs", "SchoolJob", "school:sys:job:list", 1807),
     ("school-sys-file", "school-system", "附件管理", "MENU", "/school/system/files", "SchoolFile", "school:sys:file:list", 1808),
     ("school-sys-template", "school-system", "导入模板", "MENU", "/school/system/templates", "SchoolTemplate", "school:sys:template:list", 1809),
-    # 账号与权限管理（专属页面，编码沿用 schema_subsystem_admin.sql；
-    # 注意与 school-sys-user 区分——后者是 sys_user_ext 校园扩展档案）。
-    ("school-system-account", "school-system", "账号管理", "MENU", "/school/system/accounts", "SchoolAccountManage", "school:system:account:list", 1810),
-    ("school-system-role", "school-system", "角色管理", "MENU", "/school/system/roles", "SchoolRoleManage", "school:system:role:list", 1811),
-    ("school-system-menu", "school-system", "菜单授权", "MENU", "/school/system/menu-grant", "SchoolMenuGrant", "school:system:menu:list", 1812),
+    # 账号与权限管理（专属页面；注意与 school-sys-user 区分——后者是
+    # sys_user_ext 校园扩展档案）。
+    # route_path 与 schema_school_system_admin.sql 保持一致（存量库实际运行口径）。
+    # 权限码与 backend/school/domains/system_admin.py 的 require_perm 逐一对齐；
+    # 历史上的「菜单授权」单页（school-system-menu → SchoolMenuGrant）已下线，
+    # 分配入口收敛在角色管理页弹窗内，其死菜单与死组件注册一并废除。
+    ("school-system-account", "school-system", "账号管理", "MENU", "/school/system/account-manage", "SchoolAccountManage", "school:system:account:list", 1810),
+    ("school-system-role", "school-system", "角色管理", "MENU", "/school/system/role-manage", "SchoolRoleManage", "school:system:role:list", 1811),
+    # 按钮级权限码（BUTTON）：与 schema_school_system_admin.sql §3 完全同源，
+    # 保证「存量库走 schema 脚本、演示库走 seed」两条路径种出同一套权限行。
+    ("school-system-account-create", "school-system-account", "新增账号", "BUTTON", "", "", "school:system:account:create", 1813),
+    ("school-system-account-update", "school-system-account", "编辑账号", "BUTTON", "", "", "school:system:account:update", 1814),
+    ("school-system-account-delete", "school-system-account", "删除账号", "BUTTON", "", "", "school:system:account:delete", 1815),
+    ("school-system-account-reset-pwd", "school-system-account", "重置密码", "BUTTON", "", "", "school:system:account:reset-pwd", 1816),
+    ("school-system-account-assign", "school-system-account", "分配角色", "BUTTON", "", "", "school:system:account:assign", 1817),
+    ("school-system-role-create", "school-system-role", "新增角色", "BUTTON", "", "", "school:system:role:create", 1818),
+    ("school-system-role-update", "school-system-role", "编辑角色", "BUTTON", "", "", "school:system:role:update", 1819),
+    ("school-system-role-delete", "school-system-role", "删除角色", "BUTTON", "", "", "school:system:role:delete", 1820),
+    ("school-system-role-assign", "school-system-role", "分配菜单", "BUTTON", "", "", "school:system:role:assign", 1821),
+    ("school-system-role-menu-list", "school-system-role", "菜单树", "BUTTON", "", "", "school:system:menu:list", 1822),
+    ("school-system-role-menu-assign", "school-system-role", "保存菜单授权", "BUTTON", "", "", "school:system:menu:assign", 1823),
 ]
+
+# ---------------------------------------------------------------------------
+# 写动作按钮派生（期 2 写收敛，见 design/school-api-permission-hardening.md）
+# ---------------------------------------------------------------------------
+#: 需要显式写码的资源（以页面级 `:list` 码为锚点）。来源两路：
+#: 1) ROLES 授权串已引用写动作码的资源——不登记则授权落不了库（既有缺口）；
+#: 2) 方案 B 敏感资源——成绩 / 薪酬 / 资助 / 一卡通 / 录取 / 处分 / 合同。
+#: 每个资源登记 create/update/delete 全套：governance._deny_reason 对
+#: 已登记任意写码的资源取消 `:list` 代理回落，部分登记会让其余动作
+#: （如 catalog DELETE）对所有角色意外收紧，因此必须整套登记。
+#: 派生规则（与 schema_school_system_admin.sql §3.2 的 SQL 派生同源）：
+#:   school:<mod>:<res>:list  →  按钮行挂其 MENU 行下，
+#:   menu_code = <MENU 行 code>-<action>，permission_code = <list 码去 list 尾>-<action>。
+WRITE_BUTTON_SOURCES = [
+    # 教学（ROLES 引用：R002 edu:*、R003/R004 精确码）
+    "school:edu:schedule:list", "school:edu:score:list", "school:edu:course:list",
+    "school:edu:homework:list", "school:edu:visit:list",
+    # 学工（ROLES 引用 + 敏感：资助 / 处分）
+    "school:stu:attendance:list", "school:stu:leave:list", "school:stu:psych:list",
+    "school:stu:aid:list", "school:stu:punish:list",
+    # 校园社区（ROLES 引用：R008 学生发帖回帖）
+    "school:cms:topic:list", "school:cms:comment:list",
+    # 一卡通（B 敏感：ecard:* 全部 7 资源）
+    "school:ecard:account:list", "school:ecard:limit:list", "school:ecard:merchant:list",
+    "school:ecard:reconcile:list", "school:ecard:subsidy:list", "school:ecard:topup:list",
+    "school:ecard:txn:list",
+    # 人事（B 敏感：薪酬 / 合同）
+    "school:hr:payroll:list", "school:hr:contract:list",
+    # 招生（B 敏感：录取）
+    "school:adm:admit:list",
+    # 后勤采购（ROLES 引用：R013/R017）
+    "school:proc:purchase:list", "school:proc:requirement:list",
+    "school:proc:supplier:list", "school:proc:repair:list",
+]
+
+#: 动作 → 按钮标题
+_WRITE_ACTION_TITLES = {
+    "create": "新增",
+    "update": "编辑",
+    "delete": "删除",
+}
+
+def _derive_write_buttons(tree: list) -> list:
+    """按 WRITE_BUTTON_SOURCES 从 MENU_TREE 的 :list 行派生 BUTTON 行。
+
+    派生失败（源码无 MENU 行 / 码重复）直接抛错：种子同源不允许静默漂移。
+    """
+    rows = list(tree)
+    codes = {r[0] for r in rows}
+    perms = {r[6] for r in rows if r[6]}
+    derived: list = []
+    next_sort = 5000
+    for source in WRITE_BUTTON_SOURCES:
+        assert source in perms, f"写码源 {source} 在 MENU_TREE 无登记行（漂移）"
+        host = next(r for r in rows if r[6] == source and r[3] == "MENU")
+        assert host[0] in codes
+        base = source[: -len("list")]  # school:<mod>:<res>:
+        for action, title in _WRITE_ACTION_TITLES.items():
+            menu_code = f"{host[0]}-{action}"
+            perm = f"{base}{action}"
+            assert menu_code not in codes, f"按钮码重复：{menu_code}"
+            assert perm not in perms, f"权限码重复：{perm}"
+            codes.add(menu_code)
+            perms.add(perm)
+            derived.append((menu_code, host[0], title, "BUTTON", "", "", perm, next_sort))
+            next_sort += 1
+    return derived
+
+MENU_TREE.extend(_derive_write_buttons(MENU_TREE))
 
 #: 组件键 → 前端组件路径
 COMPONENT_PATHS = {
@@ -352,7 +436,6 @@ COMPONENT_PATHS = {
     "SchoolTemplate": "system/TemplatePage.vue",
     "SchoolAccountManage": "system/AccountManagePage.vue",
     "SchoolRoleManage": "system/RoleManagePage.vue",
-    "SchoolMenuGrant": "system/MenuGrantPage.vue",
 }
 
 #: 角色：(role_code, role_name, data_scope, sort_no, 权限码列表)
@@ -360,20 +443,28 @@ ROLES = [
     ("R001", "校级领导", "ALL", 1, ["*"]),
     ("R002", "教务管理员", "ORG_CHILD", 2, [
         "school:edu:*", "school:stu:attendance:list", "school:stu:attendance:update",
-        "school:stu:leave:list", "school:stu:leave:update", "school:spc:space:list",
-        "school:spc:booking:list", "school:wf:*", "school:dwt:*", "school:cal:*",
+        "school:stu:attendance:create", "school:stu:attendance:delete",
+        "school:stu:leave:list", "school:stu:leave:update",
+        "school:stu:leave:create", "school:stu:leave:delete",
+        "school:spc:space:list", "school:spc:booking:list",
+        "school:wf:*", "school:dwt:*", "school:cal:*",
     ]),
     ("R003", "教研组长", "ORG", 3, [
-        "school:edu:course:list", "school:edu:course:update", "school:edu:class:list",
-        "school:edu:schedule:list", "school:edu:schedule:update", "school:edu:workload:list",
-        "school:edu:visit:list", "school:edu:visit:update", "school:edu:eval:list",
+        "school:edu:course:list", "school:edu:course:update", "school:edu:course:create",
+        "school:edu:class:list", "school:edu:schedule:list", "school:edu:schedule:update",
+        "school:edu:schedule:create", "school:edu:workload:list",
+        "school:edu:visit:list", "school:edu:visit:update", "school:edu:visit:create",
+        "school:edu:eval:list",
     ]),
     ("R004", "任课教师", "TEACH_CLASS", 4, [
         "school:edu:course:list", "school:edu:schedule:list", "school:edu:score:list",
-        "school:edu:score:update", "school:edu:textbook:list", "school:edu:workload:list",
-        "school:stu:attendance:list", "school:stu:attendance:update", "school:stu:student:list",
-        "school:edu:homework:list", "school:edu:homework:update", "school:wf:instance:list",
-        "school:wf:task:list",
+        "school:edu:score:update", "school:edu:score:create",
+        "school:edu:textbook:list", "school:edu:workload:list",
+        "school:stu:attendance:list", "school:stu:attendance:update",
+        "school:stu:attendance:create", "school:stu:student:list",
+        "school:edu:homework:list", "school:edu:homework:update",
+        "school:edu:homework:create", "school:edu:homework:delete",
+        "school:wf:instance:list", "school:wf:task:list",
     ]),
     ("R005", "班主任", "CLASS", 5, [
         "school:stu:*", "school:edu:schedule:list", "school:edu:score:list",
@@ -386,22 +477,24 @@ ROLES = [
     ]),
     ("R007", "辅导员", "CLASS", 7, [
         "school:stu:student:list", "school:stu:attendance:list", "school:stu:attendance:update",
-        "school:stu:leave:list", "school:stu:leave:update", "school:stu:guardian:list",
-        "school:stu:aid:list", "school:stu:psych:list", "school:stu:evaluation:list",
+        "school:stu:attendance:create", "school:stu:leave:list", "school:stu:leave:update",
+        "school:stu:leave:create", "school:stu:guardian:list",
+        "school:stu:aid:list", "school:stu:aid:create", "school:stu:aid:update",
+        "school:stu:psych:list", "school:stu:eval:list",
         "school:wf:task:list", "school:dorm:*",
     ]),
     ("R008", "学生", "SELF", 8, [
         "school:edu:schedule:list", "school:edu:score:list", "school:stu:attendance:list",
         "school:stu:leave:list", "school:stu:leave:create", "school:cms:topic:list",
-        "school:cms:topic:create", "school:cms:comment:create", "school:lib:book:list",
-        "school:ecard:txn:list", "school:wf:instance:list",
+        "school:cms:topic:create", "school:cms:topic:update", "school:cms:comment:create",
+        "school:lib:book:list", "school:ecard:txn:list", "school:wf:instance:list",
     ]),
     ("R009", "家长", "SELF", 9, [
         "school:stu:attendance:list", "school:stu:leave:list", "school:stu:leave:create",
         "school:cms:notice:list", "school:ecard:txn:list",
     ]),
     ("R010", "宿管员", "ORG", 10, [
-        "school:drm:*", "school:stu:student:list", "school:stu:checkin:list",
+        "school:drm:*", "school:stu:student:list", "school:drm:checkin:list",
     ]),
     ("R011", "餐饮管理员", "ORG", 11, [
         "school:cat:*", "school:ecard:merchant:list", "school:ecard:txn:list",
@@ -411,7 +504,8 @@ ROLES = [
         "school:wf:task:list",
     ]),
     ("R013", "维修工", "SELF", 13, [
-        "school:proc:repair:list", "school:proc:repair:update", "school:spc:space:list",
+        "school:proc:repair:list", "school:proc:repair:update", "school:proc:repair:create",
+        "school:spc:space:list",
     ]),
     ("R014", "保卫处", "ORG", 14, [
         "school:sec:*", "school:spc:space:list",
@@ -424,8 +518,10 @@ ROLES = [
         "school:ast:*", "school:spc:space:list", "school:proc:receipt:list",
     ]),
     ("R017", "采购员", "ORG", 17, [
-        "school:proc:supplier:list", "school:proc:supplier:update", "school:proc:requirement:list",
-        "school:proc:requirement:update", "school:proc:purchase:list", "school:proc:purchase:update",
+        "school:proc:supplier:list", "school:proc:supplier:update", "school:proc:supplier:create",
+        "school:proc:requirement:list", "school:proc:requirement:update",
+        "school:proc:requirement:create", "school:proc:purchase:list",
+        "school:proc:purchase:update", "school:proc:purchase:create",
         "school:proc:receipt:list", "school:ast:item:list",
     ]),
     ("R018", "图书管理员", "ORG", 18, ["school:lib:*"]),

@@ -89,7 +89,18 @@ def main():
             raise
 
     print()
-    print("=== 3. 迁移后校验 ===")
+    print("=== 3. 演示角色授权重刷 ===")
+    # 写码按钮等新增种子落库后，存量库演示角色（built_in=0）的 sys_role_menu
+    # 需按 seed_def ROLES 授权串重新匹配（授权串在 Python，SQL 无法重刷）。
+    # 有迹可查铁律：只刷 built_in=0，平台模板角色由 SQL §5.2 处理。
+    sys.path.insert(1, os.path.join(BACKEND, "school"))
+    from school.seed import refresh_demo_role_grants
+
+    refreshed = refresh_demo_role_grants()
+    print(f"  已重刷演示角色授权：{refreshed} 个角色")
+
+    print()
+    print("=== 4. 迁移后校验 ===")
     after = snapshot()
     payload_after = {k: dump_rows(v) for k, v in after.items()}
     print(f"  school 菜单数 {len(payload_after['menus'])}（新增 "

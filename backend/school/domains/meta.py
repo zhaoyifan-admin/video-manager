@@ -212,7 +212,7 @@ def _widget_of(column) -> str:
 
 
 @bp.get("/meta/resources")
-@require_login
+@require_login  # 豁免读权限：catalog 元数据，页面渲染依赖
 def resources():
     """资源目录：全部业务资源的 URL、标题与字段元数据。"""
     items = []
@@ -242,7 +242,7 @@ def resources():
 
 
 @bp.get("/meta/dicts")
-@require_login
+@require_login  # 豁免读权限：字典元数据，页面渲染依赖
 def dicts():
     """业务字典：校园子系统自建的字典组（value / label 对照）。"""
     ctx = current_tenant()

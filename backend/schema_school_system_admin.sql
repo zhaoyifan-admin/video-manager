@@ -6,10 +6,11 @@
 -- 复用平台内核 backend/core/subsystem_admin.py（与物业同构，跨系统 id 一律丢弃）。
 --
 -- 命名说明：校务既有「用户管理」菜单（school-sys-user → sys_user_ext 校园扩展档案，
--- 管的是人-班级-校区映射）不是账号管理。本脚本新增的账号管理沿用
--- schema_subsystem_admin.sql 已建立的 school-system-user/-role/-menu 编码，
--- 在其上改为专属页面口径（SchoolAccountManage/SchoolRoleManage/SchoolMenuGrant），
--- 避免同一菜单出现两套编码。
+-- 管的是人-班级-校区映射）不是账号管理。本脚本新增的账号/角色管理采用
+-- school-system-account / school-system-role 独立编码，按钮权限码与
+-- backend/school/domains/system_admin.py 实际校验的 school:system:account:* /
+-- school:system:role:* / school:system:menu:* 系列逐一对齐（早期沿用 v2 的
+-- school-system-user-* 编码已随父菜单下线一并废除）。
 
 -- ---------------------------------------------------------------------------
 -- 1) 校务「权限管理」相关页面挂在既有「平台治理」目录下
@@ -35,69 +36,174 @@ SELECT 'school-system-role', (SELECT id FROM sys_menu WHERE menu_code = 'school-
        'SchoolRoleManage', 'peoples'
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role' AND sub_code = 'school');
 
+-- 2.1) 存量归一：早期 schema_subsystem_admin.sql 曾以共用编码建过 school-system-role，
+--      指向校务前端不存在的 SubsystemRoleManagePage（死组件）。幂等归一到专属页面口径
+--      （与 school/seed_def.py MENU_TREE 同源），保证存量库与演示库菜单指向一致。
+UPDATE sys_menu
+   SET component_key = 'SchoolRoleManage', route_path = '/school/system/role-manage',
+       title = '角色管理', permission_code = 'school:system:role:list'
+ WHERE menu_code = 'school-system-role' AND sub_code = 'school'
+   AND (component_key <> 'SchoolRoleManage' OR route_path <> '/school/system/role-manage');
+
 -- ---------------------------------------------------------------------------
 -- 3) 按钮级权限码（BUTTON 挂 MENU 之下；DIR 不提交按钮）
---    编码沿用 schema_subsystem_admin_v2.sql 已建立的按钮行，保证对存量库幂等。
+--    与校务后端实际校验的权限码逐一对齐（backend/school/domains/system_admin.py）：
+--    account:create/update/delete/reset-pwd/assign、role:create/update/delete/assign、
+--    menu:list/menu:assign（角色管理页「分配菜单」弹窗调用菜单树与保存接口）。
+--    历史 §3 曾沿用 v2 早期 school-system-user-* 编码并整段注释，导致这些
+--    权限码长期无 sys_menu 种子、无法通过角色管理分配；此处按现行编码重建。
+--    「分配菜单 / 菜单树」挂 school-system-role 下（原 school-system-menu
+--    授权单页已下线，分配入口收敛在角色管理页弹窗内）。
 -- ---------------------------------------------------------------------------
--- INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
---                       visible_flag, cache_flag, sort_no, status, sub_code)
--- SELECT 'school-system-user-create', (SELECT id FROM sys_menu WHERE menu_code = 'school-system-user' AND sub_code = 'school'),
---        'BUTTON', '新增账号', '', 'school:system:user:create', 0, 0, 2, 1, 'school'
--- WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-user-create' AND sub_code = 'school');
---
--- INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
---                       visible_flag, cache_flag, sort_no, status, sub_code)
--- SELECT 'school-system-user-update', (SELECT id FROM sys_menu WHERE menu_code = 'school-system-user' AND sub_code = 'school'),
---        'BUTTON', '编辑账号', '', 'school:system:user:update', 0, 0, 3, 1, 'school'
--- WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-user-update' AND sub_code = 'school');
---
--- INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
---                       visible_flag, cache_flag, sort_no, status, sub_code)
--- SELECT 'school-system-user-delete', (SELECT id FROM sys_menu WHERE menu_code = 'school-system-user' AND sub_code = 'school'),
---        'BUTTON', '删除账号', '', 'school:system:user:delete', 0, 0, 4, 1, 'school'
--- WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-user-delete' AND sub_code = 'school');
---
--- INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
---                       visible_flag, cache_flag, sort_no, status, sub_code)
--- SELECT 'school-system-user-reset-pwd', (SELECT id FROM sys_menu WHERE menu_code = 'school-system-user' AND sub_code = 'school'),
---        'BUTTON', '重置密码', '', 'school:system:user:reset-pwd', 0, 0, 5, 1, 'school'
--- WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-user-reset-pwd' AND sub_code = 'school');
---
--- INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
---                       visible_flag, cache_flag, sort_no, status, sub_code)
--- SELECT 'school-system-user-assign', (SELECT id FROM sys_menu WHERE menu_code = 'school-system-user' AND sub_code = 'school'),
---        'BUTTON', '分配角色', '', 'school:system:user:assign', 0, 0, 6, 1, 'school'
--- WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-user-assign' AND sub_code = 'school');
---
--- INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
---                       visible_flag, cache_flag, sort_no, status, sub_code)
--- SELECT 'school-system-role-create', (SELECT id FROM sys_menu WHERE menu_code = 'school-system-role' AND sub_code = 'school'),
---        'BUTTON', '新增角色', '', 'school:system:role:create', 0, 0, 2, 1, 'school'
--- WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role-create' AND sub_code = 'school');
---
--- INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
---                       visible_flag, cache_flag, sort_no, status, sub_code)
--- SELECT 'school-system-role-update', (SELECT id FROM sys_menu WHERE menu_code = 'school-system-role' AND sub_code = 'school'),
---        'BUTTON', '编辑角色', '', 'school:system:role:update', 0, 0, 3, 1, 'school'
--- WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role-update' AND sub_code = 'school');
---
--- INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
---                       visible_flag, cache_flag, sort_no, status, sub_code)
--- SELECT 'school-system-role-delete', (SELECT id FROM sys_menu WHERE menu_code = 'school-system-role' AND sub_code = 'school'),
---        'BUTTON', '删除角色', '', 'school:system:role:delete', 0, 0, 4, 1, 'school'
--- WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role-delete' AND sub_code = 'school');
---
--- INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
---                       visible_flag, cache_flag, sort_no, status, sub_code)
--- SELECT 'school-system-role-assign', (SELECT id FROM sys_menu WHERE menu_code = 'school-system-role' AND sub_code = 'school'),
---        'BUTTON', '分配菜单', '', 'school:system:role:assign', 0, 0, 5, 1, 'school'
--- WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role-assign' AND sub_code = 'school');
---
--- INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
---                       visible_flag, cache_flag, sort_no, status, sub_code)
--- SELECT 'school-system-menu-assign', (SELECT id FROM sys_menu WHERE menu_code = 'school-system-menu' AND sub_code = 'school'),
---        'BUTTON', '分配菜单', '', 'school:system:menu:assign', 0, 0, 2, 1, 'school'
--- WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-menu-assign' AND sub_code = 'school');
+INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
+                      visible_flag, cache_flag, sort_no, status, sub_code)
+SELECT 'school-system-account-create', p.id, 'BUTTON', '新增账号', '', 'school:system:account:create', 0, 0, 2, 1, 'school'
+FROM sys_menu p
+WHERE p.menu_code = 'school-system-account' AND p.sub_code = 'school'
+  AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-account-create');
+
+INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
+                      visible_flag, cache_flag, sort_no, status, sub_code)
+SELECT 'school-system-account-update', p.id, 'BUTTON', '编辑账号', '', 'school:system:account:update', 0, 0, 3, 1, 'school'
+FROM sys_menu p
+WHERE p.menu_code = 'school-system-account' AND p.sub_code = 'school'
+  AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-account-update');
+
+INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
+                      visible_flag, cache_flag, sort_no, status, sub_code)
+SELECT 'school-system-account-delete', p.id, 'BUTTON', '删除账号', '', 'school:system:account:delete', 0, 0, 4, 1, 'school'
+FROM sys_menu p
+WHERE p.menu_code = 'school-system-account' AND p.sub_code = 'school'
+  AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-account-delete');
+
+INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
+                      visible_flag, cache_flag, sort_no, status, sub_code)
+SELECT 'school-system-account-reset-pwd', p.id, 'BUTTON', '重置密码', '', 'school:system:account:reset-pwd', 0, 0, 5, 1, 'school'
+FROM sys_menu p
+WHERE p.menu_code = 'school-system-account' AND p.sub_code = 'school'
+  AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-account-reset-pwd');
+
+INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
+                      visible_flag, cache_flag, sort_no, status, sub_code)
+SELECT 'school-system-account-assign', p.id, 'BUTTON', '分配角色', '', 'school:system:account:assign', 0, 0, 6, 1, 'school'
+FROM sys_menu p
+WHERE p.menu_code = 'school-system-account' AND p.sub_code = 'school'
+  AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-account-assign');
+
+INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
+                      visible_flag, cache_flag, sort_no, status, sub_code)
+SELECT 'school-system-role-create', p.id, 'BUTTON', '新增角色', '', 'school:system:role:create', 0, 0, 2, 1, 'school'
+FROM sys_menu p
+WHERE p.menu_code = 'school-system-role' AND p.sub_code = 'school'
+  AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role-create');
+
+INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
+                      visible_flag, cache_flag, sort_no, status, sub_code)
+SELECT 'school-system-role-update', p.id, 'BUTTON', '编辑角色', '', 'school:system:role:update', 0, 0, 3, 1, 'school'
+FROM sys_menu p
+WHERE p.menu_code = 'school-system-role' AND p.sub_code = 'school'
+  AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role-update');
+
+INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
+                      visible_flag, cache_flag, sort_no, status, sub_code)
+SELECT 'school-system-role-delete', p.id, 'BUTTON', '删除角色', '', 'school:system:role:delete', 0, 0, 4, 1, 'school'
+FROM sys_menu p
+WHERE p.menu_code = 'school-system-role' AND p.sub_code = 'school'
+  AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role-delete');
+
+INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
+                      visible_flag, cache_flag, sort_no, status, sub_code)
+SELECT 'school-system-role-assign', p.id, 'BUTTON', '分配菜单', '', 'school:system:role:assign', 0, 0, 5, 1, 'school'
+FROM sys_menu p
+WHERE p.menu_code = 'school-system-role' AND p.sub_code = 'school'
+  AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role-assign');
+
+INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
+                      visible_flag, cache_flag, sort_no, status, sub_code)
+SELECT 'school-system-role-menu-list', p.id, 'BUTTON', '菜单树', '', 'school:system:menu:list', 0, 0, 6, 1, 'school'
+FROM sys_menu p
+WHERE p.menu_code = 'school-system-role' AND p.sub_code = 'school'
+  AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role-menu-list');
+
+INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
+                      visible_flag, cache_flag, sort_no, status, sub_code)
+SELECT 'school-system-role-menu-assign', p.id, 'BUTTON', '保存菜单授权', '', 'school:system:menu:assign', 0, 0, 7, 1, 'school'
+FROM sys_menu p
+WHERE p.menu_code = 'school-system-role' AND p.sub_code = 'school'
+  AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role-menu-assign');
+
+-- ---------------------------------------------------------------------------
+-- 3.2) 业务写动作按钮派生（期 2 写收敛，与 school/seed_def.py WRITE_BUTTON_SOURCES 同源）
+--      源：26 个业务资源的 :list MENU 行；派生：create/update/delete 三按钮各一段。
+--      派生规则：menu_code = <源 MENU 行 code>-<action>；
+--                permission_code = 源码去掉 ':list' 尾换 <action>（LEFT(len-4) + action）。
+--      注意：governance._deny_reason 对已登记任意写码的资源取消 :list 代理回落，
+--      登记动作必须覆盖该资源全部写入口（catalog C/UD + 业务域路由），故整套登记。
+--      演示角色（built_in=0）的授权重刷由 scripts/run_school_system_admin_migration.py
+--      的 Python 段完成（授权串在 seed_def，SQL 无法重刷），见其第 3 步。
+-- ---------------------------------------------------------------------------
+INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
+                      visible_flag, cache_flag, sort_no, status, sub_code)
+SELECT CONCAT(m.menu_code, '-create'), m.id, 'BUTTON', '新增', '',
+       CONCAT(LEFT(m.permission_code, CHAR_LENGTH(m.permission_code) - 4), 'create'),
+       0, 0, 5001, 1, 'school'
+FROM sys_menu m
+WHERE m.sub_code = 'school' AND m.menu_type = 'MENU' AND m.status = 1
+  AND m.permission_code IN (
+    'school:edu:schedule:list','school:edu:score:list','school:edu:course:list',
+    'school:edu:homework:list','school:edu:visit:list',
+    'school:stu:attendance:list','school:stu:leave:list','school:stu:psych:list',
+    'school:stu:aid:list','school:stu:punish:list',
+    'school:cms:topic:list','school:cms:comment:list',
+    'school:ecard:account:list','school:ecard:limit:list','school:ecard:merchant:list',
+    'school:ecard:reconcile:list','school:ecard:subsidy:list','school:ecard:topup:list',
+    'school:ecard:txn:list',
+    'school:hr:payroll:list','school:hr:contract:list','school:adm:admit:list',
+    'school:proc:purchase:list','school:proc:requirement:list',
+    'school:proc:supplier:list','school:proc:repair:list')
+  AND NOT EXISTS (SELECT 1 FROM sys_menu x WHERE x.menu_code = CONCAT(m.menu_code, '-create'));
+
+INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
+                      visible_flag, cache_flag, sort_no, status, sub_code)
+SELECT CONCAT(m.menu_code, '-update'), m.id, 'BUTTON', '编辑', '',
+       CONCAT(LEFT(m.permission_code, CHAR_LENGTH(m.permission_code) - 4), 'update'),
+       0, 0, 5002, 1, 'school'
+FROM sys_menu m
+WHERE m.sub_code = 'school' AND m.menu_type = 'MENU' AND m.status = 1
+  AND m.permission_code IN (
+    'school:edu:schedule:list','school:edu:score:list','school:edu:course:list',
+    'school:edu:homework:list','school:edu:visit:list',
+    'school:stu:attendance:list','school:stu:leave:list','school:stu:psych:list',
+    'school:stu:aid:list','school:stu:punish:list',
+    'school:cms:topic:list','school:cms:comment:list',
+    'school:ecard:account:list','school:ecard:limit:list','school:ecard:merchant:list',
+    'school:ecard:reconcile:list','school:ecard:subsidy:list','school:ecard:topup:list',
+    'school:ecard:txn:list',
+    'school:hr:payroll:list','school:hr:contract:list','school:adm:admit:list',
+    'school:proc:purchase:list','school:proc:requirement:list',
+    'school:proc:supplier:list','school:proc:repair:list')
+  AND NOT EXISTS (SELECT 1 FROM sys_menu x WHERE x.menu_code = CONCAT(m.menu_code, '-update'));
+
+INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
+                      visible_flag, cache_flag, sort_no, status, sub_code)
+SELECT CONCAT(m.menu_code, '-delete'), m.id, 'BUTTON', '删除', '',
+       CONCAT(LEFT(m.permission_code, CHAR_LENGTH(m.permission_code) - 4), 'delete'),
+       0, 0, 5003, 1, 'school'
+FROM sys_menu m
+WHERE m.sub_code = 'school' AND m.menu_type = 'MENU' AND m.status = 1
+  AND m.permission_code IN (
+    'school:edu:schedule:list','school:edu:score:list','school:edu:course:list',
+    'school:edu:homework:list','school:edu:visit:list',
+    'school:stu:attendance:list','school:stu:leave:list','school:stu:psych:list',
+    'school:stu:aid:list','school:stu:punish:list',
+    'school:cms:topic:list','school:cms:comment:list',
+    'school:ecard:account:list','school:ecard:limit:list','school:ecard:merchant:list',
+    'school:ecard:reconcile:list','school:ecard:subsidy:list','school:ecard:topup:list',
+    'school:ecard:txn:list',
+    'school:hr:payroll:list','school:hr:contract:list','school:adm:admit:list',
+    'school:proc:purchase:list','school:proc:requirement:list',
+    'school:proc:supplier:list','school:proc:repair:list')
+  AND NOT EXISTS (SELECT 1 FROM sys_menu x WHERE x.menu_code = CONCAT(m.menu_code, '-delete'));
 
 -- ---------------------------------------------------------------------------
 -- 4) 组件标识注册（动态路由由组件注册表驱动，不手写 import）
@@ -126,11 +232,11 @@ VALUES (1, 'school', 'school-admin', '校务管理员', 'ALL', 5, 1, 1, '主系�
 --     平台运营方(customer_id=1)维度 + 已订阅校务的客户维度；未订阅校务的客户（如平台运营方）不灌。
 --     有迹可查铁律：模板角色归属 customer_id=1（schema_customer.sql 已取消 0 归属），匹配口径须一致。
 INSERT IGNORE INTO sys_role_menu (customer_id, role_id, menu_id)
-SELECT r.id, 1, m.id FROM sys_role r JOIN sys_menu m ON m.sub_code = 'school' AND m.status = 1
+SELECT 1, r.id, m.id FROM sys_role r JOIN sys_menu m ON m.sub_code = 'school' AND m.status = 1
 WHERE r.role_code = 'school-admin' AND r.customer_id = 1 AND r.sub_code = 'school';
 
 INSERT IGNORE INTO sys_role_menu (customer_id, role_id, menu_id)
-SELECT r.id, cs.customer_id, m.id
+SELECT cs.customer_id, r.id, m.id
   FROM sys_role r
   JOIN sys_customer_subsystem cs ON cs.sub_code = 'school' AND cs.enabled_flag = 1
    AND (cs.expires_at IS NULL OR cs.expires_at > NOW())

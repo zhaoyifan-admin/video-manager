@@ -4,6 +4,8 @@ from __future__ import annotations
 from flask import Blueprint, request
 
 from ..auth import require_login
+from ..core.governance import guard_write
+from ..core.security import require_perm
 from ..core.responses import fail, ok
 from ..core.tenant import current_tenant, tenant_clause
 from ..db import execute, query
@@ -13,6 +15,7 @@ bp = Blueprint("domain_databoard", __name__)
 
 @bp.get("/dwt/dashboard/overview")
 @require_login
+@require_perm("school:dwt:dashboard:list")
 def dashboard_overview():
     """驾驶舱总览：学业、资助、心理、安全、体质五类预警统计 + 关键指标。"""
     ctx = current_tenant()
@@ -49,6 +52,7 @@ def dashboard_overview():
 
 @bp.get("/dwt/warnings")
 @require_login
+@require_perm("school:dwt:warning:list")
 def warnings():
     """预警清单：支持按类型与处理状态过滤。"""
     where, params = tenant_clause()
@@ -78,6 +82,7 @@ def warnings():
 
 @bp.post("/dwt/warnings/<int:record_id>/handle")
 @require_login
+@guard_write("dwt_warn_record", "dwt", ("warning",), "PUT")
 def handle_warning(record_id: int):
     """预警干预：登记干预结果，闭环关闭。"""
     payload = request.get_json(silent=True) or {}
@@ -100,6 +105,7 @@ def handle_warning(record_id: int):
 
 @bp.get("/dwt/indicator-list")
 @require_login
+@require_perm("school:dwt:indicator:list")
 def indicators():
     """指标清单。"""
     where, params = tenant_clause()
@@ -112,6 +118,7 @@ def indicators():
 
 @bp.get("/dwt/report-list")
 @require_login
+@require_perm("school:dwt:report:list")
 def reports():
     """报表清单。"""
     where, params = tenant_clause()

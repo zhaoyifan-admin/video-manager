@@ -6,6 +6,8 @@ from datetime import datetime
 from flask import Blueprint, request
 
 from ..auth import require_login
+from ..core.governance import guard_write
+from ..core.security import require_perm
 from ..core.responses import fail, ok
 from ..core.tenant import current_tenant, tenant_clause
 from ..db import execute, query
@@ -15,6 +17,7 @@ bp = Blueprint("domain_asset", __name__)
 
 @bp.get("/ast/overview")
 @require_login
+@require_perm("school:ast:item:list")
 def asset_overview():
     """资产总览：数量、原值净值、分类分布、状态分布。"""
     where, params = tenant_clause()
@@ -35,6 +38,7 @@ def asset_overview():
 
 @bp.get("/proc/repair/overview")
 @require_login
+@require_perm("school:proc:repair:list")
 def repair_overview():
     """报修工单总览：状态分布、紧急度分布、平均处理时长。"""
     where, params = tenant_clause()
@@ -58,6 +62,7 @@ def repair_overview():
 
 @bp.post("/proc/repair/<int:order_id>/dispatch")
 @require_login
+@guard_write("proc_repair_order", "proc", ("repair",), "PUT")
 def dispatch_repair(order_id: int):
     """派单：把工单指派给维修工并记录日志。"""
     payload = request.get_json(silent=True) or {}
@@ -91,6 +96,7 @@ def dispatch_repair(order_id: int):
 
 @bp.post("/proc/repair/<int:order_id>/finish")
 @require_login
+@guard_write("proc_repair_order", "proc", ("repair",), "PUT")
 def finish_repair(order_id: int):
     """完工：登记耗时与费用，工单转为待验收。"""
     payload = request.get_json(silent=True) or {}
@@ -124,6 +130,7 @@ def finish_repair(order_id: int):
 
 @bp.post("/proc/repair/<int:order_id>/confirm")
 @require_login
+@guard_write("proc_repair_order", "proc", ("repair",), "PUT")
 def confirm_repair(order_id: int):
     """验收：登记评价分数与内容，工单闭环。"""
     payload = request.get_json(silent=True) or {}
@@ -153,6 +160,7 @@ def confirm_repair(order_id: int):
 
 @bp.get("/proc/repair/workers")
 @require_login
+@require_perm("school:proc:repair:list")
 def repair_workers():
     """可派单的维修工候选：按角色筛选本租户账号，并带出中文显示名。
 
@@ -186,7 +194,7 @@ def repair_workers():
 
 
 @bp.get("/proc/repair/my-orders")
-@require_login
+@require_login  # 豁免读权限：维修工个人工单，服务端按 worker_id=本人过滤
 def my_orders():
     """我的工单：维修工视角。"""
     ctx = current_tenant()
@@ -201,6 +209,7 @@ def my_orders():
 
 @bp.get("/proc/purchase/statistics")
 @require_login
+@require_perm("school:proc:purchase:list")
 def purchase_statistics():
     """采购统计：按供应商汇总采购金额与订单数。"""
     where, params = tenant_clause("p")

@@ -58,35 +58,19 @@ FROM sys_menu p
 WHERE p.menu_code = 'property-system-user' AND p.sub_code = 'property'
   AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'property-system-user-reset-pwd');
 
--- 3.1) 校务侧同名按钮：沿用 v2 早期编码 school-system-user-*。
---      父菜单 school-system-user 已由 schema_school_system_admin.sql 改名/替换为
---      school-system-account，校务后端实际校验的也是 school:system:account:* 系列权限码
---      （见 backend/school/domains/system_admin.py）。
---      本段保留仅为存量库幂等兼容；父菜单不存在时自动跳过，不再中断脚本。
-INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
-                      visible_flag, cache_flag, sort_no, status, sub_code)
-SELECT 'school-system-user-create', p.id, 'BUTTON', '新增用户', '', 'school:system:user:create', 0, 0, 2, 1, 'school'
-FROM sys_menu p
-WHERE p.menu_code = 'school-system-user' AND p.sub_code = 'school'
-  AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-user-create');
-INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
-                      visible_flag, cache_flag, sort_no, status, sub_code)
-SELECT 'school-system-user-update', p.id, 'BUTTON', '编辑用户', '', 'school:system:user:update', 0, 0, 3, 1, 'school'
-FROM sys_menu p
-WHERE p.menu_code = 'school-system-user' AND p.sub_code = 'school'
-  AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-user-update');
-INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
-                      visible_flag, cache_flag, sort_no, status, sub_code)
-SELECT 'school-system-user-delete', p.id, 'BUTTON', '删除用户', '', 'school:system:user:delete', 0, 0, 4, 1, 'school'
-FROM sys_menu p
-WHERE p.menu_code = 'school-system-user' AND p.sub_code = 'school'
-  AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-user-delete');
-INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
-                      visible_flag, cache_flag, sort_no, status, sub_code)
-SELECT 'school-system-user-reset-pwd', p.id, 'BUTTON', '重置密码', '', 'school:system:user:reset-pwd', 0, 0, 5, 1, 'school'
-FROM sys_menu p
-WHERE p.menu_code = 'school-system-user' AND p.sub_code = 'school'
-  AND NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-user-reset-pwd');
+-- 3.1) 存量库清理：早期 v2 曾种下 school-system-user-* 按钮行（父菜单已被
+--      school-system-account 取代，权限码 school:system:user:* 已无后端校验）。
+--      属于死数据，且会出现在角色管理「分配菜单」树中误导授权，统一清除。
+--      校务侧现行按钮种子（school-system-account-*，权限码 school:system:account:*）
+--      移至 schema_school_system_admin.sql §3（装机顺序在本脚本之后，
+--      父菜单 school-system-account 由该脚本建立，放这里首轮会因父菜单缺失被跳过）。
+DELETE FROM sys_role_menu WHERE menu_id IN (
+  SELECT id FROM sys_menu
+   WHERE menu_code IN ('school-system-user-create','school-system-user-update',
+                       'school-system-user-delete','school-system-user-reset-pwd'));
+DELETE FROM sys_menu
+ WHERE menu_code IN ('school-system-user-create','school-system-user-update',
+                     'school-system-user-delete','school-system-user-reset-pwd');
 
 -- 4) 内置管理角色授权：本系统全部菜单/按钮（含新增的 CRUD 权限码）。
 --    内核 _load_permissions 按 rm.customer_id 过滤，因此模板角色的授权需按客户维度落库：

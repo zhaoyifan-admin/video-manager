@@ -8,6 +8,7 @@ from __future__ import annotations
 from flask import Blueprint, request
 
 from ..auth import require_login
+from ..core.security import require_perm
 from ..core.responses import fail, ok
 from ..core.tenant import tenant_clause
 from ..db import query
@@ -16,7 +17,7 @@ bp = Blueprint("domain_space", __name__)
 
 
 @bp.get("/spc/tree")
-@require_login
+@require_login  # 豁免读权限：全系统公共底座（排课/资产/门禁/报修/住宿均依赖，见模块 docstring）
 def space_tree():
     """空间树：校区 → 楼栋 → 楼层 → 房间。
 
@@ -96,6 +97,7 @@ def space_tree():
 
 @bp.get("/spc/distribution")
 @require_login
+@require_perm("school:spc:space:list")
 def distribution():
     """教室分布检索：按楼栋 / 楼层 / 类型 / 容量筛选可排课空间。"""
     where, params = tenant_clause("s")
@@ -142,7 +144,7 @@ def distribution():
 
 
 @bp.get("/spc/flatrooms")
-@require_login
+@require_login  # 豁免读权限：下拉选择器公共底座
 def flat_rooms():
     """扁平房间列表：供下拉选择器使用。"""
     where, params = tenant_clause("s")
@@ -170,6 +172,7 @@ def flat_rooms():
 
 @bp.get("/spc/floorplan")
 @require_login
+@require_perm("school:spc:space:list")
 def floorplan():
     """楼层平面图：返回该楼栋该层的平面图与房间标注点。"""
     building_id = int(request.args.get("buildingId") or 0)
@@ -190,6 +193,7 @@ def floorplan():
 
 @bp.get("/spc/usage")
 @require_login
+@require_perm("school:spc:space:list")
 def usage():
     """空间占用统计：按空间类型汇总数量与总容量，用于总览看板。"""
     where, params = tenant_clause()

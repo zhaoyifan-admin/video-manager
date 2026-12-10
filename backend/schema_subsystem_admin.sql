@@ -1,6 +1,13 @@
 -- 子系统自有「菜单 / 角色 / 用户」管理：菜单由主系统建立，子系统管理员只做分配。
 -- 角色增加 sub_code 归属，使子系统可自建/编辑本系统角色；账号仍由主系统统一维护。
 -- 幂等；可重复执行。执行：mysql -u<user> -p<db> < backend/schema_subsystem_admin.sql
+--
+-- 职责边界（2026-12-10 整合）：本脚本只负责 property 侧管理菜单（物业前端
+-- 实际存在 Subsystem*Page 共用组件）。校务侧管理页面（账号/角色）由
+-- schema_school_system_admin.sql + school/seed_def.py 以专属编码
+-- school-system-account/-role 统一种子（校务前端无 Subsystem*Page 组件，
+-- 历史上在此种下的 school-system-menu/-user 菜单与共用组件注册均为死代码，
+-- 已废除并纳入 §4.1 存量清理）。
 
 -- 1) sys_role.sub_code：角色归属子系统。存量角色归 main，主系统角色管理只显示 main。
 SET @col = (SELECT COUNT(*) FROM information_schema.COLUMNS
@@ -11,14 +18,14 @@ SET @sql = IF(@col = 0,
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 UPDATE sys_role SET sub_code = 'main' WHERE sub_code IS NULL OR sub_code = '';
 
--- 2) 组件标识：两个子系统共用三个页面组件（页面按 sub_code 读取各自 API）。
+-- 2) 组件标识：物业侧共用页面组件（页面按 sub_code 读取各自 API）。
+--    校务侧不注册共用组件：校务前端无 Subsystem*Page 文件，
+--    校务管理页组件（SchoolAccountManage/SchoolRoleManage）由
+--    schema_school_system_admin.sql §4 与 school/seed_def.py 注册。
 INSERT IGNORE INTO sys_menu_component (sub_code, component_key, component_path, label, sort_no) VALUES
   ('property', 'SubsystemMenuManagePage',  'system/SubsystemMenuManagePage.vue',  '菜单管理', 60),
   ('property', 'SubsystemRoleManagePage',  'system/SubsystemRoleManagePage.vue',  '角色管理', 70),
-  ('property', 'SubsystemUserManagePage',  'system/SubsystemUserManagePage.vue',  '用户管理', 80),
-  ('school',   'SubsystemMenuManagePage',  'system/SubsystemMenuManagePage.vue',  '菜单管理', 80),
-  ('school',   'SubsystemRoleManagePage',  'system/SubsystemRoleManagePage.vue',  '角色管理', 90),
-  ('school',   'SubsystemUserManagePage',  'system/SubsystemUserManagePage.vue',  '用户管理', 100);
+  ('property', 'SubsystemUserManagePage',  'system/SubsystemUserManagePage.vue',  '用户管理', 80);
 
 -- 3) 物业：系统管理目录 + 三个菜单。component_key 指向组件注册表。
 INSERT INTO sys_menu
@@ -48,35 +55,35 @@ SELECT 'property-system-user', (SELECT id FROM sys_menu WHERE menu_code = 'prope
        'property:system:user:list', 0, 0, 621, 1, 'property'
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'property-system-user');
 
--- 4) 校务：系统管理目录 + 三个菜单。
+-- 4) 校务：仅建「平台治理」目录。管理页面（school-system-account/-role）
+--    与按钮种子统一由 schema_school_system_admin.sql §2/§3 建立
+--    （其父菜单子查询指向本步建立的 school-system 目录）。
 INSERT INTO sys_menu
   (menu_code, parent_id, menu_type, title, route_path, component_key, permission_code,
    visible_flag, cache_flag, sort_no, status, sub_code)
 SELECT 'school-system', 491, 'DIR', '系统管理', '', '', '', 0, 0, 790, 1, 'school'
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system');
-INSERT INTO sys_menu
-  (menu_code, parent_id, menu_type, title, route_path, component_key, permission_code,
-   visible_flag, cache_flag, sort_no, status, sub_code)
-SELECT 'school-system-menu', (SELECT id FROM sys_menu WHERE menu_code = 'school-system'),
-       'MENU', '菜单管理', '/school/system/menus', 'SubsystemMenuManagePage',
-       'school:system:menu:list', 0, 0, 791, 1, 'school'
-WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-menu');
-INSERT INTO sys_menu
-  (menu_code, parent_id, menu_type, title, route_path, component_key, permission_code,
-   visible_flag, cache_flag, sort_no, status, sub_code)
-SELECT 'school-system-role', (SELECT id FROM sys_menu WHERE menu_code = 'school-system'),
-       'MENU', '角色管理', '/school/system/roles', 'SubsystemRoleManagePage',
-       'school:system:role:list', 0, 0, 792, 1, 'school'
-WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role');
-INSERT INTO sys_menu
-  (menu_code, parent_id, menu_type, title, route_path, component_key, permission_code,
-   visible_flag, cache_flag, sort_no, status, sub_code)
-SELECT 'school-system-user', (SELECT id FROM sys_menu WHERE menu_code = 'school-system'),
-       'MENU', '用户管理', '/school/system/users', 'SubsystemUserManagePage',
-       'school:system:user:list', 0, 0, 793, 1, 'school'
-WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-user');
 
--- 5) 按钮权限码：菜单分配 / 角色增删改 / 用户分配角色。挂在对应 MENU 下。
+-- 4.1) 存量清理：早期版本在此种下的校务菜单/按钮/组件注册已全部废弃——
+--      school-system-menu（菜单授权单页已下线）、school-system-user
+--      （被 school-system-account 取代，权限码 school:system:user:* 已无后端校验）、
+--      school 侧 Subsystem*Page 组件注册（校务前端无对应组件文件）。
+DELETE FROM sys_role_menu WHERE menu_id IN (
+  SELECT id FROM sys_menu WHERE sub_code = 'school' AND (
+    menu_code LIKE 'school-system-menu%'
+    OR menu_code LIKE 'school-system-user%'));
+DELETE FROM sys_menu WHERE sub_code = 'school' AND (
+  menu_code LIKE 'school-system-menu%'
+  OR menu_code LIKE 'school-system-user%');
+DELETE FROM sys_menu_component
+ WHERE sub_code = 'school'
+   AND component_key IN ('SubsystemMenuManagePage', 'SubsystemRoleManagePage', 'SubsystemUserManagePage');
+
+-- 5) 按钮权限码：物业侧（菜单分配 / 角色增删改 / 用户分配角色）。
+--    校务侧按钮种子统一由 schema_school_system_admin.sql §3 提供（§5 历史上的
+--    school-system-menu-assign / school-system-role-* / school-system-user-assign
+--    已随 §4.1 一并废除，其权限码由校务脚本按后端实际校验码重建）。
+--    挂在对应 MENU 下。
 INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
                       visible_flag, cache_flag, sort_no, status, sub_code)
 SELECT 'property-system-menu-assign', (SELECT id FROM sys_menu WHERE menu_code = 'property-system-menu'),
@@ -108,37 +115,6 @@ SELECT 'property-system-user-assign', (SELECT id FROM sys_menu WHERE menu_code =
        'BUTTON', '分配角色', '', 'property:system:user:assign', 0, 0, 1, 1, 'property'
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'property-system-user-assign');
 
-INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
-                      visible_flag, cache_flag, sort_no, status, sub_code)
-SELECT 'school-system-menu-assign', (SELECT id FROM sys_menu WHERE menu_code = 'school-system-menu'),
-       'BUTTON', '分配菜单', '', 'school:system:menu:assign', 0, 0, 1, 1, 'school'
-WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-menu-assign');
-INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
-                      visible_flag, cache_flag, sort_no, status, sub_code)
-SELECT 'school-system-role-create', (SELECT id FROM sys_menu WHERE menu_code = 'school-system-role'),
-       'BUTTON', '新增角色', '', 'school:system:role:create', 0, 0, 1, 1, 'school'
-WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role-create');
-INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
-                      visible_flag, cache_flag, sort_no, status, sub_code)
-SELECT 'school-system-role-update', (SELECT id FROM sys_menu WHERE menu_code = 'school-system-role'),
-       'BUTTON', '编辑角色', '', 'school:system:role:update', 0, 0, 2, 1, 'school'
-WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role-update');
-INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
-                      visible_flag, cache_flag, sort_no, status, sub_code)
-SELECT 'school-system-role-delete', (SELECT id FROM sys_menu WHERE menu_code = 'school-system-role'),
-       'BUTTON', '删除角色', '', 'school:system:role:delete', 0, 0, 3, 1, 'school'
-WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role-delete');
-INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
-                      visible_flag, cache_flag, sort_no, status, sub_code)
-SELECT 'school-system-role-assign', (SELECT id FROM sys_menu WHERE menu_code = 'school-system-role'),
-       'BUTTON', '分配菜单', '', 'school:system:role:assign', 0, 0, 4, 1, 'school'
-WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role-assign');
-INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
-                      visible_flag, cache_flag, sort_no, status, sub_code)
-SELECT 'school-system-user-assign', (SELECT id FROM sys_menu WHERE menu_code = 'school-system-user'),
-       'BUTTON', '分配角色', '', 'school:system:user:assign', 0, 0, 1, 1, 'school'
-WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-user-assign');
-
 -- 6) admin 角色补授权：平台方 admin（customer_id=1）已享受全量码，这里给按角色授权的
 --    客户方 admin 也补上，保证子系统管理员进入三个页面后按钮可用。
 --    有迹可查铁律：授权行落平台运营方维度(customer_id=1)，customer_id=0 旧机制已废弃。
@@ -147,8 +123,7 @@ SELECT 1, r.id, m.id
   FROM sys_role r
   JOIN sys_menu m ON m.sub_code IN ('property', 'school')
                  AND (m.menu_code IN ('property-system', 'property-system-menu', 'property-system-role',
-                                      'property-system-user', 'school-system', 'school-system-menu',
-                                      'school-system-role', 'school-system-user')
+                                      'property-system-user', 'school-system')
                       OR m.permission_code LIKE 'property:system:%'
                       OR m.permission_code LIKE 'school:system:%')
  WHERE r.role_code = 'admin' AND r.customer_id = 1;

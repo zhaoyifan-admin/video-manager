@@ -117,9 +117,47 @@ def seed_menus() -> dict[str, int]:
 # 角色
 # ---------------------------------------------------------------------------
 
+def _match_grants(all_menus: list[dict], by_code: dict[str, dict], permissions: list[str]) -> set[int]:
+    """按角色授权串匹配菜单授权集合（权限码模式 + 目录自动包含）。
+
+    seed_roles（演示库重建）与 refresh_demo_role_grants（存量库重刷）共用，
+    保证两路径授权口径零漂移。
+    """
+    granted: set[int] = set()
+    for menu in all_menus:
+        perm = menu["permission_code"] or ""
+        if not perm:
+            # 目录与首页：全角色可见
+            if menu["menu_type"] == "DIR" or menu["menu_code"] == "school-dashboard":
+                granted.add(menu["id"])
+            continue
+        if "*" in permissions:
+            granted.add(menu["id"])
+            continue
+        for pattern in permissions:
+            if pattern.endswith(":*"):
+                if perm.startswith(pattern[:-1]):
+                    granted.add(menu["id"])
+                    break
+            elif pattern == perm:
+                granted.add(menu["id"])
+                break
+    # 父目录自动授权
+    for menu in all_menus:
+        if menu["id"] in granted and menu["parent_code"]:
+            parent = by_code.get(menu["parent_code"])
+            if parent:
+                granted.add(parent["id"])
+    return granted
+
+
 def seed_roles(menu_ids: dict[str, int]) -> dict[str, int]:
-    """写入 22 类角色，并按权限码匹配菜单授权。"""
-    _exec("DELETE FROM sys_role WHERE sub_code = 'school'")
+    """写入 22 类角色，并按权限码匹配菜单授权。
+
+    有迹可查铁律：平台模板角色（built_in=1，如 school-admin，归属 customer_id=1）
+    不属于演示数据，禁止删除；本函数只重建客户侧演示角色（built_in=0）。
+    """
+    _exec("DELETE FROM sys_role WHERE sub_code = 'school' AND built_in = 0")
     role_ids: dict[str, int] = {}
     for code, name, scope, sort_no, _permissions in ROLES:
         _exec(
@@ -139,36 +177,69 @@ def seed_roles(menu_ids: dict[str, int]) -> dict[str, int]:
 
     for code, _name, _scope, _sort, permissions in ROLES:
         role_id = role_ids[code]
-        granted: set[int] = set()
-        for menu in all_menus:
-            perm = menu["permission_code"] or ""
-            if not perm:
-                # 目录与首页：全角色可见
-                if menu["menu_type"] == "DIR" or menu["menu_code"] == "school-dashboard":
-                    granted.add(menu["id"])
-                continue
-            if "*" in permissions:
-                granted.add(menu["id"])
-                continue
-            for pattern in permissions:
-                if pattern.endswith(":*"):
-                    if perm.startswith(pattern[:-1]):
-                        granted.add(menu["id"])
-                        break
-                elif pattern == perm:
-                    granted.add(menu["id"])
-                    break
-        # 父目录自动授权
-        for menu in all_menus:
-            if menu["id"] in granted and menu["parent_code"]:
-                parent = by_code.get(menu["parent_code"])
-                if parent:
-                    granted.add(parent["id"])
+        granted = _match_grants(all_menus, by_code, permissions)
         for menu_id in granted:
             _exec(
                 "INSERT INTO sys_role_menu (role_id, customer_id, menu_id) VALUES (%s, %s, %s)",
                 (role_id, DEMO_CUSTOMER_ID, menu_id))
+    _grant_template_admin()
     return role_ids
+
+
+def refresh_demo_role_grants() -> int:
+    """按 seed_def ROLES 授权串重刷存量库演示角色的菜单授权（不清角色行）。
+
+    供迁移脚本调用：写码按钮等新增种子行落库后，存量库演示角色的
+    sys_role_menu 需重新匹配，否则角色拿不到新码（写收敛期触发 403）。
+    只处理 built_in=0 的演示角色；customer_id 沿用角色现有归属（有迹可查铁律）。
+    """
+    refreshed = 0
+    for code, _name, _scope, _sort, permissions in ROLES:
+        roles = _rows(
+            "SELECT id, customer_id FROM sys_role "
+            "WHERE role_code = %s AND sub_code = 'school' AND built_in = 0 AND status = 1",
+            (code,))
+        if not roles:
+            continue
+        all_menus = _rows(
+            "SELECT id, menu_code, parent_code, permission_code, menu_type FROM sys_menu "
+            "WHERE sub_code = 'school'")
+        by_code = {row["menu_code"]: row for row in all_menus}
+        for role in roles:
+            granted = _match_grants(all_menus, by_code, permissions)
+            _exec("DELETE FROM sys_role_menu WHERE role_id = %s", (role["id"],))
+            for menu_id in granted:
+                _exec(
+                    "INSERT INTO sys_role_menu (role_id, customer_id, menu_id) "
+                    "VALUES (%s, %s, %s)",
+                    (role["id"], role["customer_id"], menu_id))
+            refreshed += 1
+    return refreshed
+
+
+def _grant_template_admin() -> None:
+    """重灌 school-admin 模板角色授权（与 schema_school_system_admin.sql §5.2 同口径）。
+
+    seed_menus 重建校务菜单时清空了旧 sys_role_menu 引用，模板角色
+    （归属平台运营方 customer_id=1，有迹可查铁律）的授权需按客户维度重建：
+    平台运营方维度 + 已订阅校务且在有效期内的客户维度。
+    """
+    roles = _rows(
+        "SELECT id FROM sys_role WHERE role_code = 'school-admin' "
+        "AND sub_code = 'school' AND customer_id = 1 AND built_in = 1")
+    for role in roles:
+        _exec(
+            "INSERT IGNORE INTO sys_role_menu (role_id, customer_id, menu_id) "
+            "SELECT %s, 1, id FROM sys_menu WHERE sub_code = 'school' AND status = 1",
+            (role["id"],))
+        _exec(
+            "INSERT IGNORE INTO sys_role_menu (role_id, customer_id, menu_id) "
+            "SELECT %s, cs.customer_id, m.id "
+            "  FROM sys_customer_subsystem cs "
+            "  JOIN sys_menu m ON m.sub_code = 'school' AND m.status = 1 "
+            " WHERE cs.sub_code = 'school' AND cs.enabled_flag = 1 "
+            "   AND (cs.expires_at IS NULL OR cs.expires_at > NOW())",
+            (role["id"],))
 
 
 # ---------------------------------------------------------------------------

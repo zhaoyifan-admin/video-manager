@@ -4,6 +4,7 @@ from __future__ import annotations
 from flask import Blueprint, request
 
 from ..auth import require_login
+from ..core.security import require_perm
 from ..core.responses import ok
 from ..core.tenant import tenant_clause
 from ..db import query
@@ -13,6 +14,7 @@ bp = Blueprint("domain_research", __name__)
 
 @bp.get("/res/overview")
 @require_login
+@require_perm("school:res:project:list")
 def research_overview():
     """科研概览：项目、成果、平台与经费统计。"""
     where, params = tenant_clause()
@@ -36,6 +38,7 @@ def research_overview():
 
 @bp.get("/adm/overview")
 @require_login
+@require_perm("school:adm:plan:list")
 def admission_overview():
     """招生概览：计划、报名、录取漏斗。"""
     where, params = tenant_clause()
@@ -53,6 +56,7 @@ def admission_overview():
 
 @bp.get("/hr/overview")
 @require_login
+@require_perm("school:hr:employee:list")
 def hr_overview():
     """人事概览：员工数、在职状态、职称与部门分布。"""
     where, params = tenant_clause()

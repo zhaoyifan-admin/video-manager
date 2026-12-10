@@ -6,6 +6,8 @@ from datetime import datetime
 from flask import Blueprint, request
 
 from ..auth import require_login
+from ..core.governance import guard_write
+from ..core.security import require_perm
 from ..core.responses import fail, ok
 from ..core.tenant import current_tenant, tenant_clause
 from ..db import execute, query
@@ -15,6 +17,7 @@ bp = Blueprint("domain_security", __name__)
 
 @bp.get("/sec/overview")
 @require_login
+@require_perm("school:sec:device:list")
 def overview():
     """安防总览：设备在线数、今日门禁通行、在访访客、待整改隐患。"""
     ctx = current_tenant()
@@ -43,6 +46,7 @@ def overview():
 
 @bp.post("/sec/visitors/register")
 @require_login
+@guard_write("sec_visitor", "sec", ("visitor",), "POST")
 def register_visitor():
     """访客登记：登记到访信息，状态为在访。"""
     payload = request.get_json(silent=True) or {}
@@ -82,6 +86,7 @@ def register_visitor():
 
 @bp.post("/sec/visitors/<int:visitor_id>/leave")
 @require_login
+@guard_write("sec_visitor", "sec", ("visitor",), "PUT")
 def visitor_leave(visitor_id: int):
     """访客离校。"""
     ctx = current_tenant()
@@ -93,6 +98,7 @@ def visitor_leave(visitor_id: int):
 
 @bp.get("/sec/access/statistics")
 @require_login
+@require_perm("school:sec:access:list")
 def access_statistics():
     """门禁通行统计：按小时与空间汇总。"""
     ctx = current_tenant()
@@ -124,6 +130,7 @@ def access_statistics():
 
 @bp.post("/sec/hazards/<int:hazard_id>/rectify")
 @require_login
+@guard_write("sec_hazard", "sec", ("hazard",), "PUT")
 def rectify_hazard(hazard_id: int):
     """隐患整改登记。"""
     payload = request.get_json(silent=True) or {}
@@ -137,6 +144,7 @@ def rectify_hazard(hazard_id: int):
 
 @bp.post("/sec/incidents/report")
 @require_login
+@guard_write("sec_incident", "sec", ("incident",), "POST")
 def report_incident():
     """安全事件上报。"""
     payload = request.get_json(silent=True) or {}

@@ -6,6 +6,8 @@ from datetime import date, timedelta
 from flask import Blueprint, request
 
 from ..auth import require_login
+from ..core.governance import guard_write
+from ..core.security import require_perm
 from ..core.responses import fail, ok
 from ..core.tenant import SCOPE_SELF, current_tenant, tenant_clause
 from ..db import execute, query
@@ -15,6 +17,7 @@ bp = Blueprint("domain_student", __name__)
 
 @bp.get("/stu/overview")
 @require_login
+@require_perm("school:stu:student:list")
 def overview():
     """学工总览：学生数、男女比、在籍状态分布、今日考勤。"""
     where, params = tenant_clause()
@@ -55,6 +58,7 @@ def overview():
 
 @bp.get("/stu/attendance/statistics")
 @require_login
+@require_perm("school:stu:attendance:list")
 def attendance_statistics():
     """考勤统计：按日期区间汇总出勤率与异常明细。"""
     where, params = tenant_clause("a")
@@ -93,7 +97,7 @@ def attendance_statistics():
 
 
 @bp.get("/stu/children")
-@require_login
+@require_login  # 豁免读权限：家长/学生本人数据，服务端按身份与绑定关系过滤
 def my_children():
     """家长端：当前账号绑定的子女及其学业数据。"""
     ctx = current_tenant()
@@ -124,7 +128,7 @@ def my_children():
 
 
 @bp.get("/stu/children/<int:student_id>/scores")
-@require_login
+@require_login  # 豁免读权限：家长按 can_query_score 服务端判定
 def child_scores(student_id: int):
     """家长端：按开放范围查询子女成绩。"""
     ctx = current_tenant()
@@ -149,6 +153,7 @@ def child_scores(student_id: int):
 
 @bp.get("/stu/attendance/today")
 @require_login
+@require_perm("school:stu:attendance:list")
 def today_attendance():
     """今日考勤登记：列出应到与实到学生，供班主任快速点名。"""
     where, params = tenant_clause("s")
@@ -174,6 +179,7 @@ def today_attendance():
 
 @bp.post("/stu/attendance")
 @require_login
+@guard_write("stu_attendance", "stu", ("attendance",), "POST")
 def record_attendance():
     """登记考勤（单条）。"""
     from ..core.tenant import current_tenant as _ctx
@@ -208,6 +214,7 @@ def record_attendance():
 
 @bp.get("/stu/mental/overview")
 @require_login
+@require_perm("school:stu:psych:list")
 def mental_overview():
     """心理健康概览：按风险等级统计心理档案（最小授权，统计数据脱敏）。"""
     where, params = tenant_clause()

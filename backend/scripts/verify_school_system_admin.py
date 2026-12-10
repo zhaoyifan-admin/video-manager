@@ -14,10 +14,10 @@ from school.app import create_app  # noqa: E402
 app = create_app()
 
 USER_IDS = {
-    "school_admin": 900044,   # 主系统分配的校务管理账号（is_subsystem_admin=1）
-    "principal": 900045,
-    "student_zhang": 900051,
-    "academic_admin": 900046,
+    "school_admin": 900123,   # 主系统分配的校务管理账号（is_subsystem_admin=1）
+    "principal": 900099,
+    "student_zhang": 900105,
+    "academic_admin": 900100,
 }
 
 ISSUES = []
@@ -74,8 +74,8 @@ def main():
                 return hit
         return None
 
-    for code, label in [("school-sys-account", "账号管理"), ("school-sys-role", "角色管理"),
-                        ("school-sys-menu-manage", "菜单授权")]:
+    for code, label in [("school-system-account", "账号管理"),
+                        ("school-system-role", "角色管理")]:
         node = find(items, code)
         check(f"菜单可见：{label}", node is not None, f"code={code}")
 
@@ -225,7 +225,7 @@ def main():
 
     show("9. 内置模板角色不可编辑/删除")
     tmpl = db.query(
-        "SELECT id FROM sys_role WHERE role_code = %s AND customer_id = 0", ("school-admin",), one=True)
+        "SELECT id FROM sys_role WHERE role_code = %s AND customer_id = 1", ("school-admin",), one=True)
     if tmpl:
         r = admin.put(f"/api/system-admin/roles/{tmpl['id']}", json={
             "roleCode": "school-admin", "roleName": "改名试试", "dataScope": "SELF"})
@@ -235,6 +235,92 @@ def main():
         r = admin.delete(f"/api/system-admin/roles/{tmpl['id']}")
         d = j(r)
         check("内置角色删除被拒绝", r.status_code == 200 and d.get("code") != 0, f"{d.get('msg')}")
+
+    show("10. 读收敛：业务 GET 路由按页面级权限码校验（期 1）")
+    # 学生（R008）：有 edu:schedule:list / ecard:txn:list，无 fin/hr/dwt 码
+    r = stu.get("/api/edu/schedule/grid")
+    check("学生持码可读：课表网格 200", r.status_code == 200, f"HTTP {r.status_code}")
+    r = stu.get("/api/wf/todo")
+    check("豁免路由可读：个人待办 200", r.status_code == 200, f"HTTP {r.status_code}")
+    r = stu.get("/api/ecard/txn/my")
+    check("豁免路由可读：本人流水 200", r.status_code == 200, f"HTTP {r.status_code}")
+    r = stu.get("/api/fin/overview")
+    d = j(r)
+    check("学生无码被拒：财务总览 403",
+          r.status_code == 403 and d.get("code") == 1,
+          f"HTTP {r.status_code} msg={d.get('msg')}")
+    r = stu.get("/api/hr/payroll/statistics")
+    d = j(r)
+    check("学生无码被拒：薪酬统计 403",
+          r.status_code == 403 and d.get("code") == 1,
+          f"HTTP {r.status_code} msg={d.get('msg')}")
+    r = stu.get("/api/dwt/dashboard/overview")
+    d = j(r)
+    check("学生无码被拒：驾驶舱 403",
+          r.status_code == 403 and d.get("code") == 1,
+          f"HTTP {r.status_code} msg={d.get('msg')}")
+
+    # 教务（R002）：school:edu:* 全量，无 fin 码
+    aca = cl("academic_admin")
+    r = aca.get("/api/edu/teaching/overview")
+    check("教务持码可读：教学概览 200", r.status_code == 200, f"HTTP {r.status_code}")
+    r = aca.get("/api/fin/overview")
+    d = j(r)
+    check("教务无码被拒：财务总览 403",
+          r.status_code == 403 and d.get("code") == 1,
+          f"HTTP {r.status_code} msg={d.get('msg')}")
+
+    # 校务管理账号（* 全量）
+    r = admin.get("/api/fin/overview")
+    check("管理账号全量可读：财务总览 200", r.status_code == 200, f"HTTP {r.status_code}")
+
+    show("11. 写收敛：业务 POST/PUT 路由按写动作码校验（期 2）")
+    # 学生（R008）：stu:leave:create 有；attendance/topup 写码无 → 403
+    r = stu.post("/api/stu/attendance", json={"student_id": 1, "attend_type": "PRESENT"})
+    d = j(r)
+    check("学生无写码被拒：登记考勤 403",
+          r.status_code == 403 and d.get("code") == 1,
+          f"HTTP {r.status_code} msg={d.get('msg')}")
+    r = stu.post("/api/ecard/topup", json={"card_no": "X", "amount": 1})
+    d = j(r)
+    check("学生无写码被拒：一卡通充值 403",
+          r.status_code == 403 and d.get("code") == 1,
+          f"HTTP {r.status_code} msg={d.get('msg')}")
+    r = stu.delete("/api/edu/scores/999999999")
+    d = j(r)
+    check("学生无写码被拒：catalog 删成绩 403",
+          r.status_code == 403 and d.get("code") == 1,
+          f"HTTP {r.status_code} msg={d.get('msg')}")
+
+    # 学生持写码 / 豁免写路由：不应被权限层拦截（业务错码可接受，403 不可）
+    r = stu.post("/api/stu/leaves", json={})
+    check("学生持码可写：发起请假（非 403）", r.status_code != 403,
+          f"HTTP {r.status_code}")
+    r = stu.post("/api/wf/instances/start", json={})
+    check("豁免写路由可写：发起流程（非 403）", r.status_code != 403,
+          f"HTTP {r.status_code}")
+    r = stu.post("/api/cms/notices/999999999/read")
+    check("豁免写路由可写：阅读回执（非 403）", r.status_code != 403,
+          f"HTTP {r.status_code}")
+    r = stu.post("/api/cms/topics/999999999/comment", json={"content": "验证"})
+    check("学生持码可写：话题回复（非 403）", r.status_code != 403,
+          f"HTTP {r.status_code}")
+
+    # 教务（R002）：edu:* 覆盖 schedule 写码三件套
+    aca = cl("academic_admin")
+    r = aca.post("/api/edu/schedule", json={})
+    check("教务持码可写：新建课表（非 403）", r.status_code != 403,
+          f"HTTP {r.status_code}")
+    r = stu.post("/api/edu/schedule", json={})
+    d = j(r)
+    check("学生无写码被拒：新建课表 403",
+          r.status_code == 403 and d.get("code") == 1,
+          f"HTTP {r.status_code} msg={d.get('msg')}")
+
+    # 校务管理账号（* 全量）：guard_write 与 catalog 写全放行
+    r = admin.post("/api/fin/bills/generate", json={})
+    check("管理账号全量可写：生成账单（非 403）", r.status_code != 403,
+          f"HTTP {r.status_code}")
 
     print("\n================ 汇总 ================")
     if not ISSUES:

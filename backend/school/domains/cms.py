@@ -6,6 +6,8 @@ from datetime import datetime
 from flask import Blueprint, request
 
 from ..auth import require_login
+from ..core.governance import guard_write
+from ..core.security import require_perm
 from ..core.responses import fail, ok
 from ..core.tenant import current_tenant, tenant_clause
 from ..db import execute, query
@@ -15,6 +17,7 @@ bp = Blueprint("domain_cms", __name__)
 
 @bp.get("/cms/overview")
 @require_login
+@require_perm("school:cms:notice:list")
 def overview():
     """社区总览：公告数、话题数、回复数、今日活跃。"""
     where, params = tenant_clause()
@@ -39,7 +42,7 @@ def overview():
 
 
 @bp.get("/cms/notices/mine")
-@require_login
+@require_login  # 豁免读权限：个人发布列表，服务端按 publisher_id=本人过滤
 def my_notices():
     """我的公告：按发布人过滤。"""
     ctx = current_tenant()
@@ -54,6 +57,7 @@ def my_notices():
 
 @bp.post("/cms/notices/publish")
 @require_login
+@guard_write("cms_notice", "cms", ("notice",), "POST")
 def publish_notice():
     """发布公告：写入公告主体并按范围展开定向对象。"""
     payload = request.get_json(silent=True) or {}
@@ -106,7 +110,7 @@ def publish_notice():
 
 
 @bp.post("/cms/notices/<int:notice_id>/read")
-@require_login
+@require_login  # 豁免写权限：个人阅读回执，服务端按 reader_id=本人写入
 def read_notice(notice_id: int):
     """阅读回执：登记阅读记录，需要确认的公告同步标记确认。"""
     ctx = current_tenant()
@@ -136,6 +140,7 @@ def read_notice(notice_id: int):
 
 @bp.get("/cms/topics/<int:topic_id>/detail")
 @require_login
+@require_perm("school:cms:topic:list")
 def topic_detail(topic_id: int):
     """话题详情：正文 + 回复列表 + 当前用户点赞状态。"""
     ctx = current_tenant()
@@ -164,6 +169,7 @@ def topic_detail(topic_id: int):
 
 @bp.post("/cms/topics/<int:topic_id>/comment")
 @require_login
+@guard_write("cms_comment", "cms", ("comment",), "POST")
 def add_comment(topic_id: int):
     """发表回复。"""
     payload = request.get_json(silent=True) or {}
@@ -193,6 +199,7 @@ def add_comment(topic_id: int):
 
 @bp.post("/cms/topics/<int:topic_id>/like")
 @require_login
+@guard_write("cms_reaction", "cms", ("topic",), "PUT")
 def like_topic(topic_id: int):
     """点赞 / 取消点赞（幂等）。"""
     ctx = current_tenant()

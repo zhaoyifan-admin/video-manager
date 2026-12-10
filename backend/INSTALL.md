@@ -49,11 +49,11 @@
 | 15 | `schema_property_menu_dir.sql` | 物业「空间档案」「收费管理」→ DIR，按钮迁至子 MENU | `rollback_property_menu_dir.sql` |
 | 16 | `schema_property_menu_children.sql` | 物业 6 个子资源页 `route_hidden=0`（侧栏可见） | `rollback_property_menu_children.sql` |
 | 17 | `schema_property_route.sql` | `sys_menu.component_props`/`route_hidden`；物业路由后端化 | `rollback_property_route.sql` |
-| 18 | `schema_subsystem_admin.sql` | `sys_role.sub_code`；子系统「菜单/角色/用户」管理菜单与权限码 | `rollback_subsystem_admin.sql` |
+| 18 | `schema_subsystem_admin.sql` | `sys_role.sub_code`；物业侧管理菜单与权限码（`property-system-*`）；校务仅建 `school-system` 目录并清理早期死编码菜单 | `rollback_subsystem_admin.sql` |
 | 19 | `schema_subsystem_admin_v2.sql` | `users.sub_code`/`is_subsystem_admin`；`property-admin`/`school-admin` 模板角色（归属客户 1） | `rollback_subsystem_admin_v2.sql` |
-| 20 | `schema_school_system_admin.sql` | 校务账号/角色/菜单授权页 + `school-admin` 模板角色 | `rollback_school_system_admin.sql` |
+| 20 | `schema_school_system_admin.sql` | 校务账号/角色管理页 + 全套按钮权限码（与后端 `school:system:account:*`/`role:*`/`menu:*` 校验对齐）+ `school-admin` 模板角色 | `rollback_school_system_admin.sql` |
 | 21 | `schema_school.sql` | 校务 188 张业务表（**生成物，勿手改**；重新生成：`cd backend && python3 -m school.gen_schema`） | `rollback_school.sql` |
-| 22 | 校务种子 | `python3 backend/school/seed.py`（菜单/角色/字典/i18n 种子；`seed_demo.py` 仅演示数据） | 无 |
+| 22 | 校务种子 | `python3 backend/school/seed.py`（校务菜单/按钮/组件唯一事实源 `school/seed_def.py`；保留 built_in 模板角色并重灌其授权；字典/演示数据另见 `seed_demo.py`） | 无 |
 | 23 | `schema_role_created_scope.sql` | `sys_role.created_scope` 创建来源字段；存量客户×子系统角色回填为子系统自建 | `rollback_role_created_scope.sql` |
 
 **A+B 双向脚本（3 个）**：以下脚本的结构列已包含在基线 `video/schema.sql` 中，新装库执行时加列部分为 no-op，但仍携带基线没有的 seed 数据，**新装库与存量库都必须跑**：
@@ -67,8 +67,9 @@
 **顺序注意事项**：
 
 1. `schema_component_path.sql` 已统一使用主系统标识 `main`，**不再依赖** `schema_main_code.sql` 的先后顺序（第 5 步排在第 12 步之前亦可正常登记）。
-2. `schema_subsystem_admin_v2.sql`（第 19 步）依赖 `schema_subsystem_admin.sql`（第 18 步）建立的 `property-system-user` / `school-system-user` 父菜单，顺序不可颠倒。
+2. `schema_subsystem_admin_v2.sql`（第 19 步）依赖 `schema_subsystem_admin.sql`（第 18 步）建立的 `property-system-user` 父菜单，顺序不可颠倒。校务侧按钮种子已移至 `schema_school_system_admin.sql` §3（依赖其自身 §2 建立的 `school-system-account`/`school-system-role` 父菜单，同脚本内先后自洽）；v2 §3.1 仅做存量 `school-system-user-*` 死编码按钮清理。
 3. `schema_subsystem_admin_v2.sql` 内部 §5（客户启用模板角色）必须先于 §4.1（客户维度授权），否则首轮执行时客户登记尚未建立、客户维度授权不会落库。
+4. 校务菜单/按钮双源已同源化：存量库走 `schema_school_system_admin.sql`（第 20 步，幂等补齐），演示库最终以 `school/seed_def.py`（第 22 步全量重建）为准——两者编码/权限码/route 完全一致，`school-system-menu`（已下线的菜单授权单页）与 `school:system:user:*` 死编码在任何一源中均已废除。`seed.py` 只重建 built_in=0 演示角色，平台模板角色 school-admin（customer_id=1）被保留并在菜单重建后自动重灌授权。
 
 前端装机：`pnpm install && pnpm build`（turbo 依次构建 platform/video/property/school），静态产物分别落到各 app 的 `dist/`；后端 `python3 backend/app.py`（5000 端口）。新增子系统必须在 `apps/platform/vite.config.ts` 的 `subsystemProxy` 同时加 server/preview 代理。
 

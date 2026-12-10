@@ -14,7 +14,7 @@ bp = Blueprint("domain_portal", __name__)
 
 
 @bp.get("/portal/dashboard")
-@require_login
+@require_login  # 豁免读权限：全角色个人工作台
 def dashboard():
     """工作台首页：核心指标卡片 + 待办 + 最新公告 + 快捷入口统计。"""
     ctx = current_tenant()
@@ -95,7 +95,7 @@ def dashboard():
 
 
 @bp.get("/portal/calendar")
-@require_login
+@require_login  # 豁免读权限：全角色校历入口
 def calendar():
     """校历日程：按月返回日程与节假日。"""
     ctx = current_tenant()
@@ -115,7 +115,7 @@ def calendar():
 
 
 @bp.get("/portal/messages")
-@require_login
+@require_login  # 豁免读权限：全角色个人消息
 def messages():
     """消息聚合：站内消息 + 待办 + 公告未读。"""
     ctx = current_tenant()

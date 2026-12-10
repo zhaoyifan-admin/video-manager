@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from flask import Blueprint, request
 
 from ..auth import require_login
+from ..core.security import require_perm
 from ..core.responses import ok
 from ..core.tenant import tenant_clause
 from ..db import query
@@ -15,6 +16,7 @@ bp = Blueprint("domain_hr", __name__)
 
 @bp.get("/hr/attendance/statistics")
 @require_login
+@require_perm("school:hr:attendance:list")
 def attendance_statistics():
     """教职工考勤统计：区间内出勤与加班汇总。"""
     where, params = tenant_clause()
@@ -29,6 +31,7 @@ def attendance_statistics():
 
 @bp.get("/hr/payroll/statistics")
 @require_login
+@require_perm("school:hr:payroll:list")
 def payroll_statistics():
     """薪酬统计：按月汇总发放总额与人数。"""
     where, params = tenant_clause()
@@ -44,6 +47,7 @@ def payroll_statistics():
 
 @bp.get("/hr/workload/summary")
 @require_login
+@require_perm("school:edu:workload:list")
 def workload_summary():
     """工作量汇总：按教师统计各类工作量合计。"""
     where, params = tenant_clause()

@@ -6,6 +6,8 @@ from datetime import datetime
 from flask import Blueprint, request
 
 from ..auth import require_login
+from ..core.governance import guard_write
+from ..core.security import require_perm
 from ..core.responses import fail, ok
 from ..core.tenant import current_tenant, tenant_clause
 from ..db import execute, query
@@ -15,6 +17,7 @@ bp = Blueprint("domain_ecard", __name__)
 
 @bp.get("/ecard/overview")
 @require_login
+@require_perm("school:ecard:txn:list")
 def overview():
     """一卡通总览：账户数、余额总量、今日交易额、补贴发放额。"""
     ctx = current_tenant()
@@ -44,7 +47,7 @@ def overview():
 
 
 @bp.get("/ecard/account/mine")
-@require_login
+@require_login  # 豁免读权限：持卡人本人账户，服务端按 holder_user_id=本人过滤
 def my_account():
     """我的卡账户：按持卡人查询。"""
     ctx = current_tenant()
@@ -58,6 +61,7 @@ def my_account():
 
 @bp.post("/ecard/topup")
 @require_login
+@guard_write("ecard_account", "ecard", ("topup",), "POST")
 def topup():
     """充值：登记充值记录并累加余额。"""
     payload = request.get_json(silent=True) or {}
@@ -95,7 +99,7 @@ def topup():
 
 
 @bp.get("/ecard/txn/my")
-@require_login
+@require_login  # 豁免读权限：本人消费流水
 def my_transactions():
     """我的消费流水。"""
     ctx = current_tenant()
@@ -111,7 +115,7 @@ def my_transactions():
 
 
 @bp.get("/ecard/subsidy/my")
-@require_login
+@require_login  # 豁免读权限：本人补贴记录
 def my_subsidies():
     """我的补贴记录。"""
     ctx = current_tenant()
@@ -127,6 +131,7 @@ def my_subsidies():
 
 @bp.get("/ecard/merchant/statistics")
 @require_login
+@require_perm("school:ecard:merchant:list")
 def merchant_statistics():
     """商户消费排行：按商户汇总消费笔数与金额。"""
     ctx = current_tenant()
@@ -143,6 +148,7 @@ def merchant_statistics():
 
 @bp.get("/ecard/reconcile/diff")
 @require_login
+@require_perm("school:ecard:reconcile:list")
 def reconcile_diff():
     """对账差异清单。"""
     ctx = current_tenant()
