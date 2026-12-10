@@ -105,6 +105,27 @@ export const logout = (): Promise<void> =>
 export const getMe = (): Promise<CurrentUser> =>
   request<CurrentUser>({ url: '/auth/me', method: 'GET', _skipAuthRedirect: true })
 
+// ---------------- 用户级偏好（工作台组件布局等，按账号持久化） ----------------
+export interface WorkbenchWidgetState {
+  /** 组件键：与前端 WIDGET_DEFS 注册表对齐；未知键由前端丢弃 */
+  key: string
+  enabled: boolean
+  /** 占位跨度：1 = 半宽，2 = 整行；缺省回落注册表默认值 */
+  span?: 1 | 2
+  /** 顶部色条颜色（'' = 默认无色条）；Gitee 式组件个性化 */
+  color?: string
+}
+
+export interface UserPreferences {
+  workbench?: { widgets?: WorkbenchWidgetState[] }
+}
+
+export const getMyPreferences = (): Promise<{ preferences: UserPreferences }> =>
+  request<{ preferences: UserPreferences }>({ url: '/system/users/me/preferences', method: 'GET' })
+
+export const saveMyPreferences = (preferences: UserPreferences): Promise<{ preferences: UserPreferences }> =>
+  request<{ preferences: UserPreferences }>({ url: '/system/users/me/preferences', method: 'PUT', data: { preferences } })
+
 export const getSystemMenus = (): Promise<MenuResponse> =>
   request<MenuResponse>({ url: '/system/menus', method: 'GET' })
 

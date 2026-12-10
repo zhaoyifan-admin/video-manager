@@ -9,6 +9,8 @@ import io
 
 from flask import Blueprint, g, request, send_file
 
+import json
+
 import db
 from auth import hash_password, require_login
 from responses import fail, ok
@@ -171,6 +173,57 @@ def _resolve_customer_id(raw, current=None):
     if not row["status"]:
         return None, "客户已停用"
     return customer_id, None
+
+
+PREFERENCES_MAX_BYTES = 16384
+
+
+@bp.get("/me/preferences")
+@require_login
+def get_my_preferences():
+    """用户级偏好（工作台组件布局等）：本人数据，无需权限码；未自定义返回空对象。"""
+    row = db.query(
+        "SELECT preferences FROM sys_user_profile WHERE user_id = %s",
+        (g.user["id"],), one=True,
+    )
+    raw = (row or {}).get("preferences")
+    if not raw:
+        return ok({"preferences": {}})
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        # 历史脏数据按未自定义处理，读端不因坏 JSON 阻塞
+        return ok({"preferences": {}})
+    return ok({"preferences": parsed if isinstance(parsed, dict) else {}})
+
+
+@bp.put("/me/preferences")
+@require_login
+def save_my_preferences():
+    """整体覆盖保存用户级偏好 JSON；上限 16KB，防止偏好数据无限膨胀。"""
+    data = request.get_json(silent=True) or {}
+    preferences = data.get("preferences")
+    if not isinstance(preferences, dict):
+        return fail("preferences 必须是对象")
+    raw = json.dumps(preferences, ensure_ascii=False, separators=(",", ":"))
+    if len(raw.encode("utf-8")) > PREFERENCES_MAX_BYTES:
+        return fail("偏好数据过大（上限 16KB）")
+    exists = db.query(
+        "SELECT id FROM sys_user_profile WHERE user_id = %s", (g.user["id"],), one=True,
+    )
+    if exists:
+        db.execute(
+            "UPDATE sys_user_profile SET preferences = %s, updated_at = NOW() WHERE user_id = %s",
+            (raw, g.user["id"]),
+        )
+    else:
+        # 无档案行的极端场景：补建最小档案行（display_name 空，由资料页另行维护）
+        db.execute(
+            "INSERT INTO sys_user_profile (user_id, display_name, enabled_flag, preferences) "
+            "VALUES (%s, '', 1, %s)",
+            (g.user["id"], raw),
+        )
+    return ok({"preferences": preferences})
 
 
 @bp.get("")

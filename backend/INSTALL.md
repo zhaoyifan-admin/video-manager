@@ -55,6 +55,7 @@
 | 21 | `schema_school.sql` | 校务 188 张业务表（**生成物，勿手改**；重新生成：`cd backend && python3 -m school.gen_schema`） | `rollback_school.sql` |
 | 22 | 校务种子 | `python3 backend/school/seed.py`（校务菜单/按钮/组件唯一事实源 `school/seed_def.py`；保留 built_in 模板角色并重灌其授权；字典/演示数据另见 `seed_demo.py`） | 无 |
 | 23 | `schema_role_created_scope.sql` | `sys_role.created_scope` 创建来源字段；存量客户×子系统角色回填为子系统自建 | `rollback_role_created_scope.sql` |
+| 24 | `schema_user_preferences.sql` | `sys_user_profile.preferences` 用户级偏好 JSON（工作台组件布局，按账号保存）；NULL=未自定义 | `rollback_user_preferences.sql` |
 
 **A+B 双向脚本（3 个）**：以下脚本的结构列已包含在基线 `video/schema.sql` 中，新装库执行时加列部分为 no-op，但仍携带基线没有的 seed 数据，**新装库与存量库都必须跑**：
 
