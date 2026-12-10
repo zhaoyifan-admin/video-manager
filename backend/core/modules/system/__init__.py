@@ -99,6 +99,11 @@ def options():
             {"code": row["role_code"], "name": row["role_name"], "builtIn": bool(row["built_in"])}
             for row in db.query(
                 "SELECT role_code, role_name, built_in FROM sys_role WHERE status = 1 "
+                # ⚖️ 子系统隐私红线：主系统表单选项只下发「主系统建立」的角色
+                # （created_scope='main'，平台自用 + 代客户建的子系统归属角色）。
+                # 客户/子系统自建角色（created_scope=子系统编码）是子系统私有数据，
+                # 一律不下发；用户分配候选按归属客户走 /roles/options 过滤。
+                "AND COALESCE(NULLIF(created_scope, ''), 'main') = 'main' "
                 "ORDER BY sort_no, id"
             )
         ],

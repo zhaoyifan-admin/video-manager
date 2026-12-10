@@ -63,8 +63,32 @@ def get_conn():
 # 空值表示调用方未指定，读取时归一到 main；不存在其他别名。
 
 
+OPTIONS_TTL = 300
+
+
+def _permission_version_snapshot():
+    """读取 permission_version；缺表/库不可用时返回 0（缓存退化为短 TTL 兜底）。"""
+    try:
+        row = db.query(
+            "SELECT config_value FROM sys_config WHERE config_key = 'permission_version' LIMIT 1",
+            one=True,
+        )
+        return str((row or {}).get("config_value") or "0")
+    except Exception:  # noqa: BLE001 - 降级场景与 captcha_config 同口径
+        return "0"
+
+
 def system_options():
-    """归属系统下拉数据源：主系统 + 真实子系统。"""
+    """归属系统下拉数据源：主系统 + 真实子系统。
+
+    读多写少的全局配置：缓存 key 纳入 permission_version，子系统增删改/
+    启停（subsystems.py）递增版本号后自动失效重查。
+    """
+    version = _permission_version_snapshot()
+    return cache.remember(f"system:options:{version}", OPTIONS_TTL, _query_system_options)
+
+
+def _query_system_options():
     rows = db.query(
         "SELECT sub_code, sub_name FROM sys_subsystem ORDER BY sort_no, id"
     ) or []

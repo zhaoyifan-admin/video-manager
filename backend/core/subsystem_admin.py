@@ -189,12 +189,25 @@ def menu_tree(sub_code):
     return grow(0)
 
 
+def _role_readable(sub_code, customer_id, role_id):
+    """菜单授权视图的角色可见口径：与 list_roles 一致——本客户归属 + 登记启用给本客户。
+
+    ⚖️ 口径对齐说明：角色列表（list_roles）包含「登记引入的外部角色」（归属平台
+    运营方或其他客户），菜单授权视图若仅认 customer_id IN (0, 本客户)，会出现
+    「列表可见、点授权报角色不存在」的不一致。sys_role_menu 按 (role_id,
+    customer_id) 隔离存储，登记角色在各客户侧独立授权本子系统菜单正是设计内行为。
+    """
+    return db.query(
+        "SELECT id, built_in FROM sys_role WHERE id=%s AND sub_code=%s AND ("
+        "customer_id IN (0, %s) OR EXISTS (SELECT 1 FROM sys_customer_role cr "
+        "WHERE cr.customer_id = %s AND cr.role_id = sys_role.id AND cr.enabled_flag = 1))",
+        (role_id, sub_code, customer_id, customer_id), one=True,
+    )
+
+
 def role_menus(sub_code, customer_id, role_id):
     """角色授权视图：只列本子系统菜单，granted 标记已勾选。"""
-    role = db.query(
-        "SELECT id FROM sys_role WHERE id=%s AND sub_code=%s AND customer_id IN (0, %s)",
-        (role_id, sub_code, customer_id), one=True,
-    )
+    role = _role_readable(sub_code, customer_id, role_id)
     if not role:
         return None, "角色不存在或无权查看"
     rows = db.query(
@@ -213,11 +226,12 @@ def role_menus(sub_code, customer_id, role_id):
 
 
 def assign_menus(sub_code, customer_id, role_id, menu_ids):
-    """重建角色-菜单授权：menu_ids 中非本子系统的 id 一律丢弃，杜绝跨系统提权。"""
-    role = db.query(
-        "SELECT id, built_in FROM sys_role WHERE id=%s AND sub_code=%s AND customer_id IN (0, %s)",
-        (role_id, sub_code, customer_id), one=True,
-    )
+    """重建角色-菜单授权：menu_ids 中非本子系统的 id 一律丢弃，杜绝跨系统提权。
+
+    角色可见口径与 role_menus 一致（本客户归属 + 登记启用给本客户）；
+    授权数据按 (role_id, customer_id) 隔离，登记角色只影响本客户的授权副本。
+    """
+    role = _role_readable(sub_code, customer_id, role_id)
     if not role:
         return None, "角色不存在或无权授权"
     ids = [int(v) for v in (menu_ids or []) if str(v).isdigit()]
@@ -321,16 +335,21 @@ def _validate_user_payload(body, current=None):
 
 
 def _sync_self_roles(conn, sub_code, customer_id, user_id, role_ids):
-    """仅重建本子系统角色关联，主系统与其他子系统角色保持不变。"""
-    from .modules.system.support import sync_user_roles
+    """仅重建本子系统角色关联，主系统与其他子系统角色保持不变。
+
+    可分配口径与 list_roles 一致：本客户归属 + 登记启用给本客户的角色；
+    越范围 role_ids 静默丢弃，杜绝跨系统/跨客户提权。
+    """
     ids = [int(v) for v in (role_ids or []) if str(v).isdigit()]
     codes = []
     if ids:
         marks = ",".join(["%s"] * len(ids))
         rows = conn.execute(
             f"SELECT role_code FROM sys_role WHERE id IN ({marks}) "
-            "AND sub_code = %s AND customer_id IN (0, %s) AND status = 1",
-            ids + [sub_code, customer_id],
+            "AND sub_code = %s AND status = 1 AND ("
+            "customer_id IN (0, %s) OR EXISTS (SELECT 1 FROM sys_customer_role cr "
+            "WHERE cr.customer_id = %s AND cr.role_id = sys_role.id AND cr.enabled_flag = 1))",
+            ids + [sub_code, customer_id, customer_id],
         ).fetchall()
         codes = [row["role_code"] for row in rows]
     sync_user_roles(conn, user_id, codes, customer_id, sub_code=sub_code)

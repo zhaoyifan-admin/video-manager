@@ -21,6 +21,8 @@ import re
 
 import db
 
+from . import cache
+
 SOURCE_LANG = "zh-CN"
 BUILTIN_LANGS = (SOURCE_LANG, "en-US")
 # 兼容旧调用方：实际可用语言以 supported_langs() 的动态结果为准。
@@ -117,24 +119,36 @@ def _safe_query(sql, args=None):
         raise
 
 
+LANG_TTL = 300
+
+
 def language_rows(enabled_only=True):
-    """读取语言注册表；返回统一结构的列表。"""
-    sql = (
-        "SELECT lang_code, lang_name, short_label, sort_no, built_in, enabled_flag "
-        "FROM sys_language "
-    )
-    if enabled_only:
-        sql += "WHERE enabled_flag = 1 "
-    sql += "ORDER BY sort_no, id"
-    rows = _safe_query(sql) or []
-    return [{
-        "code": row["lang_code"],
-        "name": row["lang_name"],
-        "short": row["short_label"],
-        "sortNo": row["sort_no"],
-        "builtIn": bool(row["built_in"]),
-        "enabled": bool(row["enabled_flag"]),
-    } for row in rows]
+    """读取语言注册表；返回统一结构的列表。
+
+    读多写少：按 enabled_only 维度缓存，语言增删改/启停（languages.py）与
+    词条写入（save_map）统一清 i18n: 前缀失效。
+    """
+    key = f"i18n:langs:{'enabled' if enabled_only else 'all'}"
+
+    def loader():
+        sql = (
+            "SELECT lang_code, lang_name, short_label, sort_no, built_in, enabled_flag "
+            "FROM sys_language "
+        )
+        if enabled_only:
+            sql += "WHERE enabled_flag = 1 "
+        sql += "ORDER BY sort_no, id"
+        rows = _safe_query(sql) or []
+        return [{
+            "code": row["lang_code"],
+            "name": row["lang_name"],
+            "short": row["short_label"],
+            "sortNo": row["sort_no"],
+            "builtIn": bool(row["built_in"]),
+            "enabled": bool(row["enabled_flag"]),
+        } for row in rows]
+
+    return cache.remember(key, LANG_TTL, loader)
 
 
 def all_lang_codes():
@@ -303,34 +317,47 @@ def other_template_rows():
     return [rows[key] for key in sorted(rows)]
 
 
+def _lang_map(module, code, field, sub_module=None):
+    """整表读取某语言在 (module, field[, sub_module]) 维度的全部词条；表缺失返回空。"""
+    table = table_name(module, code)
+    if module == "other":
+        sql = f"SELECT ref_id, value FROM {table} WHERE module = %s AND field = %s"
+        args = [sub_module or module, field]
+    else:
+        sql = f"SELECT ref_id, value FROM {table} WHERE field = %s"
+        args = [field]
+    try:
+        rows = db.query(sql, args) or []
+    except Exception as exc:  # noqa: BLE001 - 语言表未建立时跳过
+        if _missing_table(exc):
+            return {}
+        raise
+    return {row["ref_id"]: row["value"] for row in rows}
+
+
 def load_map(module, ref_ids, field, sub_module=None):
-    """批量读取词条：返回 {ref_id: {lang: text}}。"""
+    """批量读取词条：返回 {ref_id: {lang: text}}。
+
+    词条读多写少：按 (module, lang, field[, sub_module]) 整表缓存（i18n: 前缀），
+    由 save_map/delete_refs 写入与 languages.py 语言增删改统一失效；
+    本函数只负责从缓存映射中按 ref_ids 过滤组装。
+    """
     if module not in VALID_MODULES or not valid_field(module, field):
         return {}
     ids = sorted({int(x) for x in (ref_ids or []) if str(x).isdigit() and int(x) > 0})
     if not ids:
         return {}
-    marks = ", ".join(["%s"] * len(ids))
     result = {}
     for code in all_lang_codes():
         if code == SOURCE_LANG:
             continue
-        table = table_name(module, code)
-        if module == "other":
-            sql = (f"SELECT ref_id, value FROM {table} "
-                   f"WHERE module = %s AND field = %s AND ref_id IN ({marks})")
-            args = [sub_module or module, field, *ids]
-        else:
-            sql = f"SELECT ref_id, value FROM {table} WHERE field = %s AND ref_id IN ({marks})"
-            args = [field, *ids]
-        try:
-            rows = db.query(sql, args) or []
-        except Exception as exc:  # noqa: BLE001 - 语言表未建立时跳过
-            if _missing_table(exc):
-                continue
-            raise
-        for row in rows:
-            result.setdefault(row["ref_id"], {})[code] = row["value"]
+        full = cache.remember(
+            f"i18n:map:{module}:{code}:{field}:{sub_module or ''}", LANG_TTL,
+            lambda m=module, c=code, f=field, s=sub_module: _lang_map(m, c, f, s),
+        )
+        for ref_id in ids:
+            if ref_id in full:
+                result.setdefault(ref_id, {})[code] = full[ref_id]
     return result
 
 
@@ -374,6 +401,9 @@ def save_map(conn, module, ref_id, field, raw_values, sub_module=None):
             sql = "DELETE FROM {table} WHERE ref_id = %s AND field = %s"
             args = (int(ref_id), field)
         _execute_on_language_table(conn, module, lang, sql, args)
+    # 词条写入统一失效 i18n: 前缀缓存（load_map/language_rows）；调用方提交事务后
+    # 下一次读取即回源重建。菜单树缓存（menus:）由调用方 bump permission_version 覆盖。
+    cache.invalidate_prefix("i18n:")
 
 
 def delete_refs(conn, module, ref_ids, sub_module=None):
@@ -395,6 +425,7 @@ def delete_refs(conn, module, ref_ids, sub_module=None):
             )
         else:
             conn.execute(f"DELETE FROM {table} WHERE ref_id IN ({marks})", ids)
+    cache.invalidate_prefix("i18n:")
 
 
 def _table_exists_on_conn(conn, table):

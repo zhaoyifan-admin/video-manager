@@ -38,8 +38,10 @@ CODE_PATTERN = re.compile(r"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$")
 
 
 def _invalidate():
-    """菜单缓存里包含完整词条映射，语言/词条变更后必须失效。"""
+    """语言/词条变更后统一失效：菜单树缓存含完整词条映射（menus:），
+    语言注册表与词条映射缓存（i18n:）由 i18n_store 的 language_rows/load_map 使用。"""
     cache.invalidate_prefix("menus:")
+    cache.invalidate_prefix("i18n:")
 
 
 def _item(row):

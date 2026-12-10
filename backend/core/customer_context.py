@@ -15,10 +15,25 @@ from functools import wraps
 from flask import g, jsonify
 
 import db
+from . import cache
 from .rbac import load_identity
 from .subsystem_code import MAIN_CODE, normalize as _normalize_sub_code
 
 PLATFORM_CUSTOMER_ID = 1
+
+# 全局启用子系统编码缓存：key 纳入 permission_version，子系统增删改/启停自动失效。
+SUBSYSTEM_TTL = 300
+
+
+def _permission_version_snapshot():
+    try:
+        row = db.query(
+            "SELECT config_value FROM sys_config WHERE config_key = 'permission_version' LIMIT 1",
+            one=True,
+        )
+        return str((row or {}).get("config_value") or "0")
+    except Exception:  # noqa: BLE001 - 缺表/库不可用时退化为 0，靠 TTL 兜底
+        return "0"
 
 
 def customer_id_of(user):
@@ -84,7 +99,12 @@ def _subscribed_codes(customer_id):
 
 
 def _global_codes():
-    """全局启用的子系统编码；平台运营方使用。"""
+    """全局启用的子系统编码；平台运营方使用（读多写少，走版本号失效缓存）。"""
+    version = _permission_version_snapshot()
+    return cache.remember(f"system:subs:{version}", SUBSYSTEM_TTL, _query_global_codes)
+
+
+def _query_global_codes():
     rows = db.query(
         "SELECT sub_code FROM sys_subsystem WHERE enabled_flag = 1 ORDER BY sort_no, id"
     ) or []

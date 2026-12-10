@@ -72,8 +72,8 @@ import {reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import type {UploadFile} from 'element-plus'
 import {
-  createUser, deleteUser, exportUsersUrl, getFormOptions, getRoleOptions, importUsers, listCustomers, listUsers,
-  resetUserPassword, updateUser, userImportTemplateUrl,
+  createUser, deleteUser, exportUsersUrl, getFormOptions, importUsers, listActiveSubsystems,
+  listCustomers, listUsers, resetUserPassword, updateUser, userImportTemplateUrl,
   type CustomerItem, type DeptOption, type PasswordPolicy, type SystemUser, type UserPayload,
 } from '@/api'
 
@@ -101,15 +101,16 @@ const policy = reactive<PasswordPolicy>({
 })
 const templateUrl = userImportTemplateUrl()
 
+/** 系统归属 code → 名称映射：main 内置「主系统」，子系统名来自 /subsystems/active。 */
+const systemNameMap = ref(new Map<string, string>([['main', t("主系统")]]))
+
+/** 角色名显示映射：仅主系统建立的角色（后端 options 红线口径），用于表格单元格 formatter。 */
 const roleName = (code: string): string =>
     formOptions.roles.find((item) => item.code === code)?.name || code
 
-/** 角色候选本地缓存（按客户缓存），由 customerId 列 control 回填，避免弹窗重复请求。 */
-const roleOptionsCache = new Map<number, Array<{ label: string; value: string }>>()
-
 const option = reactive<Record<string, unknown>>({card: true, border: false, stripe: true, index: true, selection: false, searchMenuSpan: 24,
   column: [
-    {label: t("用户名"), prop: 'username', search: true, editDisplay: false, width: 130, rules: [{ required: true, message: t('请输入用户名'), trigger: 'blur' }]},
+    {label: t("用户名"), prop: 'username', search: true, editDisplay: false, width: 130,index: 1, rules: [{ required: true, message: t('请输入用户名'), trigger: 'blur' }]},
     {label: t("密码"), prop: 'password', type: 'password', showPassword: true, hide: true, addDisplay: true, editDisplay: false, viewDisplay: false, rules: [
       { required: true, validator: (_rule: unknown, value: string, callback: (error?: Error) => void) => {
         const text = String(value || '')
@@ -121,30 +122,35 @@ const option = reactive<Record<string, unknown>>({card: true, border: false, str
     ]},
     {
       label: t("归属客户"), prop: 'customerId', type: 'select', dicData: [], props: {label: 'name', value: 'id'},
-      order: 1, search: true, minWidth: 130, cascader: ['roleCodes'],
-      // 角色候选经 control 回填本地缓存（与菜单管理 control 先例同口径），替代子列 dicUrl
-      // 的弹窗每次打开 / 客户每次变化都重新请求；cascader 仍负责客户变化时清空已选角色。
-      control: (value: unknown): Record<string, { dicData: Array<{ label: string; value: string }> }>
-        | Promise<Record<string, { dicData: Array<{ label: string; value: string }> }>> => {
-        const customerId = Number(value)
-        if (!customerId) return { roleCodes: { dicData: [] } }
-        const cached = roleOptionsCache.get(customerId)
-        if (cached) return { roleCodes: { dicData: cached } }
-        return getRoleOptions(customerId)
-          .then((items) => {
-            const dic = items.map((item) => ({ label: item.name, value: item.code }))
-            roleOptionsCache.set(customerId, dic)
-            return { roleCodes: { dicData: dic } }
-          })
-          .catch(() => ({ roleCodes: { dicData: [] } }))
-      },
+      order: 1, search: true, minWidth: 130,
+      // tvue 内置 cascader 联动（与角色管理「归属客户→归属系统」同模式）：
+      // 客户变化时自动清空已选角色并触发 roleCodes 的 dicUrl 重载。
+      cascader: ['roleCodes'],
       rules: [{ required: true, message: t('请选择归属客户'), trigger: 'change' }],
     },
-    {label: t("系统归属"), prop: 'subCode', addDisplay: false, editDisplay: false, width: 110},
+    {label: t("系统归属"), prop: 'subCode', addDisplay: false, editDisplay: false, width: 110,
+      // 表格单元格走本地映射 formatter（与角色管理 systemNameMap 同模式），
+      // 显示「主系统」/子系统登记名，替代原始 sub_code。
+      formatter: (_row: unknown, _col: unknown, value: unknown): string =>
+        systemNameMap.value.get(String(value)) || String(value ?? ''),
+    },
     {label: t("管理账号"), prop: 'isSubsystemAdmin', type: 'switch', width: 90, value: false},
-    {label: t("姓名"), prop: 'displayName', search: true},
+    {label: t("姓名"), prop: 'displayName', search: true, index: 1},
     {label: t("部门"), prop: 'deptId', type: 'tree', dicData: [], props: {label: 'name', value: 'id'}, search: true, hide: true},
-    {label: t("角色"), prop: 'roleCodes', type: 'select', multiple: true, dicData: [], props: {label: 'name', value: 'code'}, order: 2, minWidth: 160},
+    {
+      label: t("角色"), prop: 'roleCodes', type: 'select', multiple: true,
+      order: 2, minWidth: 160,
+      // 候选走 tvue 内置 dicUrl 联动（角色管理「归属客户→归属系统」同模式）：
+      // {{customerId}} 占位符由 cascader 从表单取值替换，按归属客户过滤；
+      // 客户变化时 cascader 自动清空已选角色并重载本列候选。
+      // ⚖️ 口径与后端 /roles/options 一致：目标客户名下主系统建立的角色 +
+      // 登记启用给该客户的角色；客户自建（子系统私有）角色不下发。
+      dicUrl: '/api/system/roles/options?customerId={{customerId}}',
+      dicFormatter: (res: { data?: Array<{ code: string; name: string }> }) =>
+        (res?.data || []).map((item) => ({label: item.name, value: item.code})),
+      props: {label: 'label', value: 'value'},
+      placeholder: t('请先选择归属客户'),
+    },
     {label: t("手机号"), prop: 'phone'},
     {label: t("邮箱"), prop: 'email'},
     {label: t("岗位"), prop: 'postIds', type: 'select', multiple: true, dicData: [], props: {label: 'name', value: 'id'}, hide: true},
@@ -161,11 +167,9 @@ const loadOptions = async (): Promise<void> => {
   if (result.pwdPolicy) Object.assign(policy, result.pwdPolicy)
   const columns = option.column as Array<Record<string, unknown>>
   const dept = columns.find((item) => item.prop === 'deptId')
-  const roles = columns.find((item) => item.prop === 'roleCodes')
   const posts = columns.find((item) => item.prop === 'postIds')
   const customer = columns.find((item) => item.prop === 'customerId')
   if (dept) dept.dicData = options.departments
-  if (roles) roles.dicData = options.roles
   if (posts) posts.dicData = options.posts
   if (customer) customer.dicData = asCustomerChoices(formOptions.customers, t)
   try {
@@ -175,6 +179,13 @@ const loadOptions = async (): Promise<void> => {
   } catch {
     // 无 system:customer:list 权限时降级：客户选项为空，由后端按操作者归属兜底
   }
+  // 系统归属名称映射：仅登录态即可调用；失败时保留 main→主系统 兜底。
+  try {
+    const {items} = await listActiveSubsystems()
+    const names = new Map<string, string>([['main', t("主系统")]])
+    items.forEach((item) => names.set(item.code, item.name))
+    systemNameMap.value = names
+  } catch { /* 保留内置 main 映射 */ }
 }
 
 const fetchRows = async (paged: {
