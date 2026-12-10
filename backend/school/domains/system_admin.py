@@ -47,14 +47,6 @@ def list_menus():
     return ok({"items": admin.menu_tree(SUB_CODE)})
 
 
-@bp.get("/menus/roles")
-@require_login
-@require_perm("school:system:menu:assign")
-def menu_assign_roles():
-    """菜单页权限分配的角色下拉：仅本系统角色。"""
-    return ok({"items": admin.list_roles(SUB_CODE, _cid())})
-
-
 @bp.get("/menus/assign")
 @require_login
 @require_perm("school:system:menu:assign")

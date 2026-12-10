@@ -15,8 +15,11 @@
 -- 1) 校务「权限管理」相关页面挂在既有「平台治理」目录下
 --    （不新建独立 DIR，避免多一层无内容分组）
 -- ---------------------------------------------------------------------------
--- 2) 三个管理页面（账号管理 / 角色管理 / 菜单授权）
+-- 2) 两个管理页面（账号管理 / 角色管理）
 --    放在「平台治理」目录下，与既有业务配置页并列。
+--    ⚖️ 历史说明：曾有第三个页面「菜单授权」（school-system-menu →
+--    MenuGrantPage），其功能与角色管理页「分配菜单」弹窗完全重叠，
+--    已下线（2026-12-10）；菜单树勾选统一收敛到角色管理页内完成。
 -- ---------------------------------------------------------------------------
 INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
                       visible_flag, cache_flag, sort_no, status, sub_code, component_key, icon_key)
@@ -31,13 +34,6 @@ SELECT 'school-system-role', (SELECT id FROM sys_menu WHERE menu_code = 'school-
        'MENU', '角色管理', '/school/system/role-manage', 'school:system:role:list', 1, 0, 821, 1, 'school',
        'SchoolRoleManage', 'peoples'
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-role' AND sub_code = 'school');
-
-INSERT INTO sys_menu (menu_code, parent_id, menu_type, title, route_path, permission_code,
-                      visible_flag, cache_flag, sort_no, status, sub_code, component_key, icon_key)
-SELECT 'school-system-menu', (SELECT id FROM sys_menu WHERE menu_code = 'school-system' AND sub_code = 'school'),
-       'MENU', '菜单授权', '/school/system/menu-grant', 'school:system:menu:list', 1, 0, 822, 1, 'school',
-       'SchoolMenuGrant', 'menu'
-WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system-menu' AND sub_code = 'school');
 
 -- ---------------------------------------------------------------------------
 -- 3) 按钮级权限码（BUTTON 挂 MENU 之下；DIR 不提交按钮）
@@ -113,10 +109,6 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_menu_component WHERE sub_code = 'school' AND
 INSERT INTO sys_menu_component (sub_code, component_key, component_path, path_type, label, sort_no, status, created_at)
 SELECT 'school', 'SchoolRoleManage', 'system/RoleManagePage.vue', 'MENU', '角色管理', 91, 1, NOW()
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu_component WHERE sub_code = 'school' AND component_key = 'SchoolRoleManage');
-
-INSERT INTO sys_menu_component (sub_code, component_key, component_path, path_type, label, sort_no, status, created_at)
-SELECT 'school', 'SchoolMenuGrant', 'system/MenuGrantPage.vue', 'MENU', '菜单授权', 92, 1, NOW()
-WHERE NOT EXISTS (SELECT 1 FROM sys_menu_component WHERE sub_code = 'school' AND component_key = 'SchoolMenuGrant');
 
 -- ---------------------------------------------------------------------------
 -- 5) 校务管理账号与模板角色

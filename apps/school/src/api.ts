@@ -258,9 +258,6 @@ export const assignSchoolRoleMenus = (
 ): Promise<{ roleId: number }> =>
   send<{ roleId: number }>('PUT', `/system-admin/roles/${roleId}/menus`, { menuIds })
 
-export const fetchSchoolGrantableRoles = (): Promise<SchoolRole[]> =>
-  get<{ items: SchoolRole[] }>('/system-admin/menus/roles').then((d) => d?.items || [])
-
 // ---------------------------------------------------------------------------
 // 通用 CRUD（资源 URL 来自资源目录）
 // ---------------------------------------------------------------------------
