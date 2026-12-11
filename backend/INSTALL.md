@@ -89,6 +89,7 @@
 | 子系统自有管理 / 校务账号权限 | `schema_subsystem_admin.sql` → `schema_subsystem_admin_v2.sql` → `schema_school_system_admin.sql` → `schema_school.sql` → `seed.py` |
 | 角色创建来源 / 子系统隐私隔离 | `schema_role_created_scope.sql`（存量客户×子系统角色回填为子系统自建，主系统不可见；幂等可复跑） |
 | 模板管理角色缺失或无授权 | `schema_subsystem_admin_v2.sql` → `schema_school_system_admin.sql`（幂等，可重复执行；v2 内部 §5 先于 §4.1，两条均需跑到） |
+| 菜单图标缺失（三端侧栏无图标） | `schema_menu_icons.sql`（main 3 / property 11 / school 158 条 DIR+MENU 图标补齐；按 (sub_code, menu_code) 定值更新，幂等可复跑；执行后须递增 `sys_config.permission_version`） |
 
 ## 五、每次变更后的统一校验
 

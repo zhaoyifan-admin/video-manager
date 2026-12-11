@@ -1,32 +1,46 @@
 import { fileURLToPath } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 
-export default defineConfig({
-  root,
-  base: '/video/',
-  plugins: [vue(), tailwindcss()],
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
-    },
-  },
-  build: {
-    outDir: 'dist',
-    emptyOutDir: true,
-  },
-  server: {
-    port: 9001,
-    proxy: {
-      // 视频接口完整路径就是 /video/api/*，由后端 DispatcherMiddleware 分发到视频子应用。
-      // 不能再 rewrite 掉 /video，否则会打到平台 /api/*（无对应路由，返回 404）。
-      '/video/api': {
-        target: 'http://127.0.0.1:5000',
-        changeOrigin: true,
+// Vben Admin 式环境分层：端口/代理目标/挂载前缀等环境差异走 .env* 文件，
+// 按 turbo 触发的 mode 自动加载（dev → .env.development，build → .env.production）。
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, root)
+  const devPort = Number(env.VITE_PORT || 9001)
+  const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:5000'
+  const apiProxy = {
+    // 视频接口完整路径就是 /video/api/*，由后端 DispatcherMiddleware 分发到视频子应用。
+    // 不能再 rewrite 掉 /video，否则会打到平台 /api/*（无对应路由，返回 404）。
+    '/video/api': { target: apiTarget, changeOrigin: true },
+  }
+
+  return {
+    root,
+    base: env.VITE_BASE_PATH || '/video/',
+    plugins: [vue(), tailwindcss()],
+    resolve: {
+      alias: {
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
       },
     },
-  },
+    build: {
+      outDir: 'dist',
+      emptyOutDir: true,
+    },
+    server: {
+      port: devPort,
+      // dev 必须独占端口：被占用直接报错退出，禁止静默漂移造成「改了没生效」假象
+      strictPort: true,
+      proxy: apiProxy,
+    },
+    preview: {
+      // preview 与 dev 错开端口（+100），避免静态预览占用 dev 端口被误当成开发服务器
+      port: devPort + 100,
+      strictPort: true,
+      proxy: apiProxy,
+    },
+  }
 })

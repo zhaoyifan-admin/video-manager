@@ -211,7 +211,9 @@ onMounted(() => {
   flex: 0 0 auto;
 }
 .aside-logo--compact { justify-content: center; }
-.aside-menu { flex: 1; min-height: 0; overflow-y: auto; border-right: none; }
+/* 菜单可滚动但滚动条悬浮不占位：隐藏原生滚动条（与 GlobalTab 页签栏同口径） */
+.aside-menu { flex: 1; min-height: 0; overflow-y: auto; border-right: none; scrollbar-width: none; }
+.aside-menu::-webkit-scrollbar { display: none; }
 .aside-collapse {
   flex: 0 0 40px;
   display: flex;

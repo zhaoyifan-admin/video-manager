@@ -51,7 +51,7 @@ const weekdayText = (value: unknown): string => {
 </script>
 
 <template>
-  <section class="space-y-5">
+  <section class="space-y-5 overflow-auto w-full h-full">
     <header class="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h2 class="text-lg font-medium text-nf-text">{{ t('智慧校园工作台') }}</h2>

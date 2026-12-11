@@ -1,35 +1,49 @@
 import { fileURLToPath } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 
-export default defineConfig({
-  root,
-  base: '/property/',
-  plugins: [vue(), tailwindcss()],
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
-    },
-  },
-  build: {
-    outDir: 'dist',
-    emptyOutDir: true,
-  },
-  server: {
-    port: 9002,
-    proxy: {
-      '/property': {
-        target: 'http://127.0.0.1:5000',
-        changeOrigin: true,
-      },
-      // 登录与滑块验证码走主系统统一认证接口，同源共享会话 Cookie。
-      '/api': {
-        target: 'http://127.0.0.1:5000',
-        changeOrigin: true,
+// Vben Admin 式环境分层：端口/代理目标/挂载前缀等环境差异走 .env* 文件，
+// 按 turbo 触发的 mode 自动加载（dev → .env.development，build → .env.production）。
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, root)
+  const devPort = Number(env.VITE_PORT || 9002)
+  const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:5000'
+  const apiProxy = {
+    // 业务接口走 /property/api（shared:PROPERTY_API_BASE）。
+    // 红线：禁止代理整个 /property 前缀——Vite proxy 先于模块转换中间件执行，
+    // 整段代理会把前端模块请求转给 Flask 的 dist 静态托管，dev 前端被完全遮蔽。
+    '/property/api': { target: apiTarget, changeOrigin: true },
+    // 登录与滑块验证码走主系统统一认证接口，同源共享会话 Cookie。
+    '/api': { target: apiTarget, changeOrigin: true },
+  }
+
+  return {
+    root,
+    base: env.VITE_BASE_PATH || '/property/',
+    plugins: [vue(), tailwindcss()],
+    resolve: {
+      alias: {
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
       },
     },
-  },
+    build: {
+      outDir: 'dist',
+      emptyOutDir: true,
+    },
+    server: {
+      port: devPort,
+      // dev 必须独占端口：被占用直接报错退出，禁止静默漂移造成「改了没生效」假象
+      strictPort: true,
+      proxy: apiProxy,
+    },
+    preview: {
+      // preview 与 dev 错开端口（+100），避免静态预览占用 dev 端口被误当成开发服务器
+      port: devPort + 100,
+      strictPort: true,
+      proxy: apiProxy,
+    },
+  }
 })
