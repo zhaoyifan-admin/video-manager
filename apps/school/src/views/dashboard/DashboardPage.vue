@@ -74,7 +74,7 @@ const weekdayText = (value: unknown): string => {
         <article
           v-for="card in cards"
           :key="card.label"
-          class="rounded-xl border border-nf-border bg-nf-card px-4 py-3.5"
+          class="rounded-xl bg-nf-card px-4 py-3.5"
         >
           <p class="text-xs text-nf-text-muted">{{ card.label }}</p>
           <p
@@ -91,7 +91,7 @@ const weekdayText = (value: unknown): string => {
       </div>
 
       <div class="grid gap-4 lg:grid-cols-3">
-        <article class="rounded-xl border border-nf-border bg-nf-card p-4">
+        <article class="rounded-xl bg-nf-card p-4">
           <div class="mb-3 flex items-center justify-between">
             <h3 class="text-sm font-medium text-nf-text">{{ t('我的待办') }}</h3>
             <el-link type="primary" :underline="false" @click="go('/portal/todo')">
@@ -116,7 +116,7 @@ const weekdayText = (value: unknown): string => {
           </ul>
         </article>
 
-        <article class="rounded-xl border border-nf-border bg-nf-card p-4">
+        <article class="rounded-xl bg-nf-card p-4">
           <div class="mb-3 flex items-center justify-between">
             <h3 class="text-sm font-medium text-nf-text">{{ t('今日课表') }}</h3>
             <el-link type="primary" :underline="false" @click="go('/academic/schedules')">
@@ -143,7 +143,7 @@ const weekdayText = (value: unknown): string => {
           </ul>
         </article>
 
-        <article class="rounded-xl border border-nf-border bg-nf-card p-4">
+        <article class="rounded-xl bg-nf-card p-4">
           <div class="mb-3 flex items-center justify-between">
             <h3 class="text-sm font-medium text-nf-text">{{ t('最新公告') }}</h3>
             <el-link type="primary" :underline="false" @click="go('/cms/notices')">
@@ -171,7 +171,7 @@ const weekdayText = (value: unknown): string => {
         </article>
       </div>
 
-      <article class="rounded-xl border border-nf-border bg-nf-card p-4">
+      <article class="rounded-xl bg-nf-card p-4">
         <div class="mb-3 flex items-center justify-between">
           <h3 class="text-sm font-medium text-nf-text">{{ t('校园论坛热帖') }}</h3>
           <el-link type="primary" :underline="false" @click="go('/cms/topics')">
