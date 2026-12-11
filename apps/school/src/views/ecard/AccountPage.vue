@@ -42,6 +42,19 @@ const load = async (): Promise<void> => {
 
 onMounted(load)
 
+/** 我的补贴：tvue-crud 纯只读。 */
+const subsidyOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: false,
+  column: [
+    { label: t('补贴类型'), prop: 'subsidy_type', width: 120 },
+    { label: t('金额'), prop: 'amount', width: 110, align: 'right' },
+    { label: t('发放日期'), prop: 'grant_date', width: 130 },
+  ],
+}
+
 const submit = async (): Promise<void> => {
   if (!amount.value || amount.value <= 0) {
     ElMessage.warning(t('请输入充值金额'))
@@ -79,7 +92,7 @@ const submit = async (): Promise<void> => {
 
     <template #extra>
       <div class="grid gap-4 lg:grid-cols-2">
-        <article class="rounded-xl border border-nf-border bg-nf-card p-4">
+        <article class="rounded-xl bg-nf-card p-4">
           <h3 class="mb-3 text-sm font-medium text-nf-text">{{ t('我的一卡通') }}</h3>
           <div v-if="account" class="space-y-2 text-sm">
             <div class="flex justify-between">
@@ -98,13 +111,9 @@ const submit = async (): Promise<void> => {
           <el-empty v-else :description="t('暂未绑定一卡通')" :image-size="60" />
         </article>
 
-        <article class="rounded-xl border border-nf-border bg-nf-card p-4">
+        <article class="rounded-xl bg-nf-card p-4">
           <h3 class="mb-3 text-sm font-medium text-nf-text">{{ t('我的补贴') }}</h3>
-          <el-table :data="subsidies" size="small" empty-text="暂无补贴记录">
-            <el-table-column prop="subsidy_type" :label="t('补贴类型')" width="120" />
-            <el-table-column prop="amount" :label="t('金额')" width="110" align="right" />
-            <el-table-column prop="grant_date" :label="t('发放日期')" width="130" />
-          </el-table>
+          <tvue-crud :option="subsidyOption" :data="subsidies" />
         </article>
       </div>
     </template>

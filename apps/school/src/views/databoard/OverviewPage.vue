@@ -63,6 +63,24 @@ const boardCards = computed<Array<{ label: string; value: string }>>(() => {
     .filter(([key]) => stats[key as keyof typeof stats] !== undefined)
     .map(([key, label]) => ({ label, value: String(stats[key as keyof typeof stats] ?? 0) }))
 })
+
+/** 指标监控：tvue-crud 纯只读。 */
+const indicatorOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: false,
+  column: [
+    { label: t('指标名称'), prop: 'indicator_name', minWidth: 180 },
+    { label: t('指标编码'), prop: 'indicator_code', width: 150 },
+    { label: t('业务域'), prop: 'domain_code', width: 110 },
+    { label: t('计算方式'), prop: 'calc_type', width: 100 },
+    { label: t('目标值'), prop: 'target_value', width: 110, align: 'right' },
+    { label: t('预警阈值'), prop: 'warn_threshold', width: 110, align: 'right' },
+    { label: t('单位'), prop: 'unit', width: 90 },
+    { label: t('刷新周期'), prop: 'refresh_cycle', width: 110 },
+  ],
+}
 </script>
 
 <template>
@@ -79,25 +97,16 @@ const boardCards = computed<Array<{ label: string; value: string }>>(() => {
       <div
         v-for="card in boardCards"
         :key="card.label"
-        class="rounded-xl border border-nf-border bg-nf-card px-4 py-3"
+        class="rounded-xl bg-nf-card px-4 py-3"
       >
         <p class="text-xs text-nf-text-muted">{{ card.label }}</p>
         <p class="mt-1.5 text-xl font-medium tabular-nums text-nf-text">{{ card.value }}</p>
       </div>
     </div>
 
-    <article class="rounded-xl border border-nf-border bg-nf-card p-4">
+    <article class="rounded-xl bg-nf-card p-4" v-loading="loading">
       <h3 class="mb-3 text-sm font-medium text-nf-text">{{ t('指标监控') }}</h3>
-      <el-table :data="indicators" v-loading="loading" empty-text="暂无指标定义">
-        <el-table-column prop="indicator_name" :label="t('指标名称')" min-width="180" />
-        <el-table-column prop="indicator_code" :label="t('指标编码')" width="150" />
-        <el-table-column prop="domain_code" :label="t('业务域')" width="110" />
-        <el-table-column prop="calc_type" :label="t('计算方式')" width="100" />
-        <el-table-column prop="target_value" :label="t('目标值')" width="110" align="right" />
-        <el-table-column prop="warn_threshold" :label="t('预警阈值')" width="110" align="right" />
-        <el-table-column prop="unit" :label="t('单位')" width="90" />
-        <el-table-column prop="refresh_cycle" :label="t('刷新周期')" width="110" />
-      </el-table>
+      <tvue-crud :option="indicatorOption" :data="indicators" />
     </article>
   </section>
 </template>

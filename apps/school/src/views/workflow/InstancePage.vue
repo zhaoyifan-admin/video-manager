@@ -17,6 +17,24 @@ const STATUS_LABELS: Record<string, string> = {
   RUNNING: '审批中', APPROVED: '已通过', REJECTED: '已驳回', CANCELED: '已撤销',
 }
 
+/** 状态字典：交给 tvue-crud 内置 dicData 做值→文案映射。 */
+const statusDic = Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))
+
+/** 我发起的流程：tvue-crud 只读 + 自定义操作列（详情），状态映射走内置 dicData。 */
+const instanceOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: true,
+  menuWidth: 100,
+  column: [
+    { label: t('流程编号'), prop: 'instance_no', width: 220 },
+    { label: t('业务标题'), prop: 'biz_title', minWidth: 180, overHidden: true },
+    { label: t('状态'), prop: 'status', width: 110, dicData: statusDic },
+    { label: t('发起时间'), prop: 'start_time', width: 170 },
+  ],
+}
+
 const openMine = async (): Promise<void> => {
   loading.value = true
   try {
@@ -51,21 +69,11 @@ onMounted(() => { void openMine() })
   </SchoolResourcePage>
 
   <el-dialog v-model="dialogVisible" :title="t('我发起的流程')" width="min(94vw, 860px)">
-    <el-table :data="instances" v-loading="loading" empty-text="暂无流程实例">
-      <el-table-column prop="instance_no" :label="t('流程编号')" width="220" />
-      <el-table-column prop="biz_title" :label="t('业务标题')" min-width="180" show-overflow-tooltip />
-      <el-table-column prop="status" :label="t('状态')" width="110">
-        <template #default="{ row }">
-          {{ STATUS_LABELS[row.status] || row.status }}
-        </template>
-      </el-table-column>
-      <el-table-column prop="start_time" :label="t('发起时间')" width="170" />
-      <el-table-column :label="t('操作')" width="110">
-        <template #default="{ row }">
-          <el-button link type="primary" @click="openDetail(row)">{{ t('详情') }}</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+    <tvue-crud :option="instanceOption" :data="instances" v-loading="loading">
+      <template #menu="{ row }">
+        <el-button link type="primary" @click="openDetail(row)">{{ t('详情') }}</el-button>
+      </template>
+    </tvue-crud>
 
     <template v-if="detail">
       <el-divider />

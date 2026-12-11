@@ -158,8 +158,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared
       '@zhaoyifannan/tvue':
-        specifier: 3.9.11-beta.3
-        version: 3.9.11-beta.3(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))
+        specifier: 3.9.11-beta.5
+        version: 3.9.11-beta.5(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))
       axios:
         specifier: ^1.21.1
         version: 1.21.1

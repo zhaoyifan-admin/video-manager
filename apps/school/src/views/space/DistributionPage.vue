@@ -97,6 +97,24 @@ const reset = (): void => {
   seatableOnly.value = false
   void load()
 }
+
+/** 空间分布清单：tvue-crud 只读 + 可排座标签列。 */
+const distributionOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: false,
+  column: [
+    { label: t('空间编码'), prop: 'space_code', width: 130 },
+    { label: t('空间名称'), prop: 'space_name', minWidth: 160, overHidden: true },
+    { label: t('所属楼栋'), prop: 'building_name', width: 130 },
+    { label: t('楼层'), prop: 'floor_name', width: 100 },
+    { label: t('类型'), prop: 'space_type', width: 110 },
+    { label: t('容量'), prop: 'capacity', width: 90, align: 'right' },
+    { label: t('面积'), prop: 'area', width: 100, align: 'right' },
+    { label: t('可排座'), prop: 'is_seatable', width: 90 },
+  ],
+}
 </script>
 
 <template>
@@ -109,7 +127,7 @@ const reset = (): void => {
     </div>
 
     <div class="grid gap-4 lg:grid-cols-[260px_1fr]">
-      <aside class="rounded-xl border border-nf-border bg-nf-card p-3">
+      <aside class="rounded-xl bg-nf-card p-3">
         <p class="mb-2 px-1 text-xs font-medium text-nf-text-muted">{{ t('空间结构') }}</p>
         <el-tree
           :data="tree"
@@ -123,7 +141,7 @@ const reset = (): void => {
       </aside>
 
       <div class="space-y-3">
-        <div class="flex flex-wrap items-center gap-2 rounded-xl border border-nf-border bg-nf-card p-3">
+        <div class="flex flex-wrap items-center gap-2 rounded-xl bg-nf-card p-3">
           <el-input
             v-model="keyword"
             class="w-52"
@@ -153,24 +171,15 @@ const reset = (): void => {
           </div>
         </div>
 
-        <div class="rounded-xl border border-nf-border bg-nf-card">
-          <el-table :data="rows" v-loading="loading" empty-text="未找到符合条件的空间">
-            <el-table-column prop="space_code" :label="t('空间编码')" width="130" />
-            <el-table-column prop="space_name" :label="t('空间名称')" min-width="160" show-overflow-tooltip />
-            <el-table-column prop="building_name" :label="t('所属楼栋')" width="130" />
-            <el-table-column prop="floor_name" :label="t('楼层')" width="100" />
-            <el-table-column prop="space_type" :label="t('类型')" width="110" />
-            <el-table-column prop="capacity" :label="t('容量')" width="90" align="right" />
-            <el-table-column prop="area" :label="t('面积')" width="100" align="right" />
-            <el-table-column :label="t('可排座')" width="90">
-              <template #default="{ row }">
-                <el-tag v-if="row.is_seatable" size="small" type="success" effect="plain">
-                  {{ t('是') }}
-                </el-tag>
-                <span v-else class="text-xs text-nf-text-muted">{{ t('否') }}</span>
-              </template>
-            </el-table-column>
-          </el-table>
+        <div class="rounded-xl bg-nf-card" v-loading="loading">
+          <tvue-crud :option="distributionOption" :data="rows">
+            <template #is_seatable="{ row }">
+              <el-tag v-if="row.is_seatable" size="small" type="success" effect="plain">
+                {{ t('是') }}
+              </el-tag>
+              <span v-else class="text-xs text-nf-text-muted">{{ t('否') }}</span>
+            </template>
+          </tvue-crud>
         </div>
       </div>
     </div>

@@ -50,6 +50,25 @@ const scopeText: Record<string, string> = {
   SELF: t('仅本人'),
 }
 
+/** 数据范围字典：交给 tvue-crud 内置 dicData 做值→文案映射。 */
+const scopeDic = Object.entries(scopeText).map(([value, label]) => ({ value, label }))
+
+/** 角色列表：tvue-crud 只读 + 自定义操作列（分配菜单/编辑/删除）。 */
+const roleOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: true,
+  menuWidth: 230,
+  column: [
+    { label: t('角色编码'), prop: 'roleCode', width: 170 },
+    { label: t('角色名称'), prop: 'roleName', minWidth: 130 },
+    { label: t('数据范围'), prop: 'dataScope', width: 130, dicData: scopeDic },
+    { label: t('用户数'), prop: 'userCount', width: 90 },
+    { label: t('内置'), prop: 'builtIn', width: 80 },
+  ],
+}
+
 async function load(): Promise<void> {
   loading.value = true
   error.value = ''
@@ -194,32 +213,22 @@ onMounted(load)
       <el-button @click="load">{{ t('查询') }}</el-button>
     </div>
 
-    <el-table v-loading="loading" :data="roles" border stripe>
-      <el-table-column prop="roleCode" :label="t('角色编码')" width="170" />
-      <el-table-column prop="roleName" :label="t('角色名称')" min-width="130" />
-      <el-table-column :label="t('数据范围')" width="130">
-        <template #default="{ row }">{{ scopeText[row.dataScope] || row.dataScope }}</template>
-      </el-table-column>
-      <el-table-column prop="userCount" :label="t('用户数')" width="90" />
-      <el-table-column :label="t('内置')" width="80">
-        <template #default="{ row }">
-          <el-tag size="small" :type="row.builtIn ? 'info' : 'success'" effect="plain">
-            {{ row.builtIn ? t('是') : t('否') }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column :label="t('操作')" width="230" fixed="right">
-        <template #default="{ row }">
-          <el-button link type="primary" @click="openAssign(row)">{{ t('分配菜单') }}</el-button>
-          <el-button v-if="!row.builtIn" link type="primary" @click="openEdit(row)">
-            {{ t('编辑') }}
-          </el-button>
-          <el-button v-if="!row.builtIn" link type="danger" @click="remove(row)">
-            {{ t('删除') }}
-          </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+    <tvue-crud v-loading="loading" :option="roleOption" :data="roles">
+      <template #builtIn="{ row }">
+        <el-tag size="small" :type="row.builtIn ? 'info' : 'success'" effect="plain">
+          {{ row.builtIn ? t('是') : t('否') }}
+        </el-tag>
+      </template>
+      <template #menu="{ row }">
+        <el-button link type="primary" @click="openAssign(row)">{{ t('分配菜单') }}</el-button>
+        <el-button v-if="!row.builtIn" link type="primary" @click="openEdit(row)">
+          {{ t('编辑') }}
+        </el-button>
+        <el-button v-if="!row.builtIn" link type="danger" @click="remove(row)">
+          {{ t('删除') }}
+        </el-button>
+      </template>
+    </tvue-crud>
 
     <el-dialog
       v-model="formOpen"

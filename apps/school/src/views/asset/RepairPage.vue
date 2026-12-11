@@ -193,6 +193,38 @@ const actionLabel = (status: string): string => {
   if (next === 'confirm') return t('验收')
   return t('处理')
 }
+
+/** 状态/紧急度字典：交给 tvue-crud 内置 dicData 做值→文案映射。 */
+const statusDic = Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))
+const urgencyDic = Object.entries(URGENCY_LABELS).map(([value, label]) => ({ value, label }))
+
+/** 待流转工单：tvue-crud 只读 + 自定义操作列（状态驱动动作）。 */
+const pendingOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: true,
+  menuWidth: 150,
+  column: [
+    { label: t('工单号'), prop: 'order_no', width: 170 },
+    { label: t('故障标题'), prop: 'title', minWidth: 180, overHidden: true },
+    { label: t('紧急度'), prop: 'urgency', width: 90, dicData: urgencyDic },
+    { label: t('状态'), prop: 'status', width: 90, dicData: statusDic },
+  ],
+}
+
+/** 已归档工单：tvue-crud 纯只读。 */
+const archivedOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: false,
+  column: [
+    { label: t('工单号'), prop: 'order_no', width: 170 },
+    { label: t('故障标题'), prop: 'title', minWidth: 180, overHidden: true },
+    { label: t('状态'), prop: 'status', width: 90, dicData: statusDic },
+  ],
+}
 </script>
 
 <template>
@@ -203,7 +235,7 @@ const actionLabel = (status: string): string => {
           <div
             v-for="card in overviewCards"
             :key="card.label"
-            class="rounded-xl border border-nf-border bg-nf-card px-4 py-3"
+            class="rounded-xl bg-nf-card px-4 py-3"
           >
             <p class="text-xs text-nf-text-muted">{{ card.label }}</p>
             <p class="mt-1.5 text-xl font-medium tabular-nums text-nf-text">{{ card.value }}</p>
@@ -211,53 +243,31 @@ const actionLabel = (status: string): string => {
         </div>
 
         <!-- 工单流转工作台：按状态给出可执行动作 -->
-        <article class="rounded-xl border border-nf-border bg-nf-card p-4">
+        <article class="rounded-xl bg-nf-card p-4">
           <h3 class="mb-3 text-sm font-medium text-nf-text">{{ t('待流转工单') }}</h3>
-          <el-table :data="pendingOrders" size="small" empty-text="暂无待流转工单">
-            <el-table-column prop="order_no" :label="t('工单号')" width="170" />
-            <el-table-column prop="title" :label="t('故障标题')" min-width="180" show-overflow-tooltip />
-            <el-table-column :label="t('紧急度')" width="90">
-              <template #default="{ row }">
-                {{ URGENCY_LABELS[String(row.urgency)] || row.urgency || '-' }}
-              </template>
-            </el-table-column>
-            <el-table-column :label="t('状态')" width="90">
-              <template #default="{ row }">
-                {{ STATUS_LABELS[String(row.status)] || row.status || '-' }}
-              </template>
-            </el-table-column>
-            <el-table-column :label="t('操作')" width="150">
-              <template #default="{ row }">
-                <el-button
-                  v-if="nextActionOf(String(row.status))"
-                  size="small"
-                  type="primary"
-                  @click="openAction(row, nextActionOf(String(row.status))!)"
-                >
-                  {{ actionLabel(String(row.status)) }}
-                </el-button>
-                <el-button
-                  v-if="String(row.status) === 'ACCEPTED' || String(row.status) === 'PROCESSING'"
-                  size="small"
-                  @click="openAction(row, 'finish')"
-                >
-                  {{ t('完工') }}
-                </el-button>
-              </template>
-            </el-table-column>
-          </el-table>
+          <tvue-crud :option="pendingOption" :data="pendingOrders">
+            <template #menu="{ row }">
+              <el-button
+                v-if="nextActionOf(String(row.status))"
+                size="small"
+                type="primary"
+                @click="openAction(row, nextActionOf(String(row.status))!)"
+              >
+                {{ actionLabel(String(row.status)) }}
+              </el-button>
+              <el-button
+                v-if="String(row.status) === 'ACCEPTED' || String(row.status) === 'PROCESSING'"
+                size="small"
+                @click="openAction(row, 'finish')"
+              >
+                {{ t('完工') }}
+              </el-button>
+            </template>
+          </tvue-crud>
 
           <template v-if="archivedOrders.length">
             <h3 class="mb-2 mt-4 text-sm font-medium text-nf-text">{{ t('已归档工单') }}</h3>
-            <el-table :data="archivedOrders" size="small" max-height="220">
-              <el-table-column prop="order_no" :label="t('工单号')" width="170" />
-              <el-table-column prop="title" :label="t('故障标题')" min-width="180" show-overflow-tooltip />
-              <el-table-column :label="t('状态')" width="90">
-                <template #default="{ row }">
-                  {{ STATUS_LABELS[String(row.status)] || row.status || '-' }}
-                </template>
-              </el-table-column>
-            </el-table>
+            <tvue-crud :option="archivedOption" :data="archivedOrders" />
           </template>
         </article>
       </div>

@@ -23,24 +23,33 @@ const load = async (): Promise<void> => {
 }
 
 onMounted(load)
+
+/** 对账差异清单：tvue-crud 纯只读。 */
+const diffOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: false,
+  column: [
+    { label: t('对账日期'), prop: 'reconcile_date', width: 130 },
+    { label: t('商户'), prop: 'merchant_name', minWidth: 140 },
+    { label: t('系统金额'), prop: 'system_amount', width: 120, align: 'right' },
+    { label: t('实际金额'), prop: 'actual_amount', width: 120, align: 'right' },
+    { label: t('差异'), prop: 'diff_amount', width: 110, align: 'right' },
+    { label: t('差异原因'), prop: 'diff_reason', minWidth: 160 },
+  ],
+}
 </script>
 
 <template>
   <SchoolResourcePage resource="ecard_reconcile">
     <template #extra>
-      <article class="rounded-xl border border-nf-border bg-nf-card p-4">
+      <article class="rounded-xl bg-nf-card p-4">
         <div class="mb-3 flex items-center justify-between">
           <h3 class="text-sm font-medium text-nf-text">{{ t('对账差异清单') }}</h3>
           <el-button size="small" :loading="loading" @click="load">{{ t('刷新') }}</el-button>
         </div>
-        <el-table :data="diffs" size="small" empty-text="当前无对账差异">
-          <el-table-column prop="reconcile_date" :label="t('对账日期')" width="130" />
-          <el-table-column prop="merchant_name" :label="t('商户')" min-width="140" />
-          <el-table-column prop="system_amount" :label="t('系统金额')" width="120" align="right" />
-          <el-table-column prop="actual_amount" :label="t('实际金额')" width="120" align="right" />
-          <el-table-column prop="diff_amount" :label="t('差异')" width="110" align="right" />
-          <el-table-column prop="diff_reason" :label="t('差异原因')" min-width="160" />
-        </el-table>
+        <tvue-crud :option="diffOption" :data="diffs" v-loading="loading" />
       </article>
     </template>
   </SchoolResourcePage>

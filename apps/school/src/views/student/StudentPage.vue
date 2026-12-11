@@ -35,6 +35,36 @@ const viewScores = async (child: Record<string, unknown>): Promise<void> => {
     ElMessage.error((error as Error).message)
   }
 }
+
+/** 子女列表：tvue-crud 只读 + 自定义操作列（查看成绩）。 */
+const childOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: true,
+  menuWidth: 110,
+  column: [
+    { label: t('姓名'), prop: 'student_name', width: 120 },
+    { label: t('学号'), prop: 'student_no', width: 130 },
+    { label: t('班级'), prop: 'class_name', minWidth: 150 },
+    { label: t('关系'), prop: 'relation_type', width: 100 },
+  ],
+}
+
+/** 成绩单：tvue-crud 纯只读。 */
+const scoreOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: false,
+  column: [
+    { label: t('课程'), prop: 'course_name', minWidth: 150 },
+    { label: t('学期'), prop: 'term_name', width: 140 },
+    { label: t('总分'), prop: 'total_score', width: 100, align: 'right' },
+    { label: t('学分'), prop: 'credit', width: 90, align: 'right' },
+    { label: t('绩点'), prop: 'grade_point', width: 90, align: 'right' },
+  ],
+}
 </script>
 
 <template>
@@ -45,29 +75,17 @@ const viewScores = async (child: Record<string, unknown>): Promise<void> => {
   </SchoolResourcePage>
 
   <el-dialog v-model="dialogVisible" :title="t('我的子女')" width="min(94vw, 720px)">
-    <el-table :data="children" empty-text="暂无绑定的学生">
-      <el-table-column prop="student_name" :label="t('姓名')" width="120" />
-      <el-table-column prop="student_no" :label="t('学号')" width="130" />
-      <el-table-column prop="class_name" :label="t('班级')" min-width="150" />
-      <el-table-column prop="relation_type" :label="t('关系')" width="100" />
-      <el-table-column :label="t('操作')" width="120">
-        <template #default="{ row }">
-          <el-button link type="primary" @click="viewScores(row)">{{ t('查看成绩') }}</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+    <tvue-crud :option="childOption" :data="children">
+      <template #menu="{ row }">
+        <el-button link type="primary" @click="viewScores(row)">{{ t('查看成绩') }}</el-button>
+      </template>
+    </tvue-crud>
 
     <el-divider v-if="scores.length" />
 
     <div v-if="scores.length">
       <p class="mb-2 text-sm font-medium text-nf-text">{{ currentName }} · {{ t('成绩单') }}</p>
-      <el-table :data="scores" size="small">
-        <el-table-column prop="course_name" :label="t('课程')" min-width="150" />
-        <el-table-column prop="term_name" :label="t('学期')" width="140" />
-        <el-table-column prop="total_score" :label="t('总分')" width="100" align="right" />
-        <el-table-column prop="credit" :label="t('学分')" width="90" align="right" />
-        <el-table-column prop="grade_point" :label="t('绩点')" width="90" align="right" />
-      </el-table>
+      <tvue-crud :option="scoreOption" :data="scores" />
     </div>
   </el-dialog>
 </template>

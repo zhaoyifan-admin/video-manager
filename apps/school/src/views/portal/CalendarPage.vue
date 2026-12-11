@@ -41,6 +41,21 @@ const load = async (): Promise<void> => {
 }
 
 onMounted(load)
+
+/** 月度日程：tvue-crud 纯只读。 */
+const scheduleOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: false,
+  column: [
+    { label: t('日程标题'), prop: 'schedule_title', minWidth: 180, overHidden: true },
+    { label: t('类型'), prop: 'schedule_type', width: 120 },
+    { label: t('开始时间'), prop: 'start_time', width: 170 },
+    { label: t('结束时间'), prop: 'end_time', width: 170 },
+    { label: t('说明'), prop: 'content', minWidth: 180, overHidden: true },
+  ],
+}
 </script>
 
 <template>
@@ -63,17 +78,11 @@ onMounted(load)
     </div>
 
     <div class="grid gap-4 lg:grid-cols-[1fr_320px]">
-      <article class="rounded-xl border border-nf-border bg-nf-card">
-        <el-table :data="schedules" v-loading="loading" empty-text="本月暂无日程">
-          <el-table-column prop="schedule_title" :label="t('日程标题')" min-width="180" show-overflow-tooltip />
-          <el-table-column prop="schedule_type" :label="t('类型')" width="120" />
-          <el-table-column prop="start_time" :label="t('开始时间')" width="170" />
-          <el-table-column prop="end_time" :label="t('结束时间')" width="170" />
-          <el-table-column prop="content" :label="t('说明')" min-width="180" show-overflow-tooltip />
-        </el-table>
+      <article class="rounded-xl bg-nf-card" v-loading="loading">
+        <tvue-crud :option="scheduleOption" :data="schedules" />
       </article>
 
-      <article class="rounded-xl border border-nf-border bg-nf-card p-4">
+      <article class="rounded-xl bg-nf-card p-4">
         <h3 class="mb-3 text-sm font-medium text-nf-text">{{ t('节假日安排') }}</h3>
         <el-empty v-if="!holidays.length" :description="t('本月无节假日')" :image-size="60" />
         <ul v-else class="space-y-2">

@@ -76,6 +76,21 @@ const onFloorChange = (value: number | null): void => {
   floorId.value = value
   void load()
 }
+
+/** 楼层空间清单：tvue-crud 纯只读。 */
+const spaceOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: false,
+  column: [
+    { label: t('编码'), prop: 'space_code', width: 120 },
+    { label: t('名称'), prop: 'space_name', minWidth: 140 },
+    { label: t('类型'), prop: 'space_type', width: 110 },
+    { label: t('容量'), prop: 'capacity', width: 90, align: 'right' },
+    { label: t('面积'), prop: 'area', width: 100, align: 'right' },
+  ],
+}
 </script>
 
 <template>
@@ -107,7 +122,7 @@ const onFloorChange = (value: number | null): void => {
     </div>
 
     <div class="grid gap-4 lg:grid-cols-2">
-      <article class="rounded-xl border border-nf-border bg-nf-card p-4">
+      <article class="rounded-xl bg-nf-card p-4">
         <h3 class="mb-3 text-sm font-medium text-nf-text">{{ t('楼层结构') }}</h3>
         <el-tree
           :data="tree"
@@ -119,7 +134,7 @@ const onFloorChange = (value: number | null): void => {
         />
       </article>
 
-      <article class="rounded-xl border border-nf-border bg-nf-card p-4">
+      <article class="rounded-xl bg-nf-card p-4" v-loading="loading">
         <h3 class="mb-3 text-sm font-medium text-nf-text">{{ t('空间清单') }}</h3>
         <div
           v-if="plan && Object.keys(plan).length"
@@ -127,13 +142,7 @@ const onFloorChange = (value: number | null): void => {
         >
           <pre class="whitespace-pre-wrap break-all">{{ JSON.stringify(plan, null, 2) }}</pre>
         </div>
-        <el-table :data="spaces" v-loading="loading" empty-text="该楼层暂无空间">
-          <el-table-column prop="space_code" :label="t('编码')" width="120" />
-          <el-table-column prop="space_name" :label="t('名称')" min-width="140" />
-          <el-table-column prop="space_type" :label="t('类型')" width="110" />
-          <el-table-column prop="capacity" :label="t('容量')" width="90" align="right" />
-          <el-table-column prop="area" :label="t('面积')" width="100" align="right" />
-        </el-table>
+        <tvue-crud :option="spaceOption" :data="spaces" />
       </article>
     </div>
   </section>

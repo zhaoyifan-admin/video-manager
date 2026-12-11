@@ -25,6 +25,22 @@ const openSignup = async (): Promise<void> => {
     ElMessage.error((error as Error).message)
   }
 }
+
+/** 活动选择列表：tvue-crud 纯只读。 */
+const activityOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: false,
+  column: [
+    { label: t('活动名称'), prop: 'activity_title', minWidth: 200 },
+    { label: t('类型'), prop: 'activity_type', width: 120 },
+    { label: t('开始时间'), prop: 'start_time', width: 170 },
+    { label: t('活动场地'), prop: 'space_id', width: 120 },
+    { label: t('人数上限'), prop: 'max_count', width: 110, align: 'right' },
+    { label: t('已报名'), prop: 'signup_count', width: 110, align: 'right' },
+  ],
+}
 </script>
 
 <template>
@@ -35,14 +51,6 @@ const openSignup = async (): Promise<void> => {
   </SchoolResourcePage>
 
   <el-dialog v-model="dialogVisible" :title="t('选择活动')" width="min(94vw, 760px)">
-    <el-table :data="activities" empty-text="暂无活动">
-      <el-table-column prop="activity_title" :label="t('活动名称')" min-width="200" />
-      <el-table-column prop="activity_type" :label="t('类型')" width="120" />
-      <el-table-column prop="start_time" :label="t('开始时间')" width="170" />
-      <el-table-column prop="space_id" :label="t('活动场地')" width="120" />
-      <el-table-column prop="max_count" :label="t('人数上限')" width="110" align="right" />
-      <el-table-column prop="signup_count" :label="t('已报名')" width="110" align="right" />
-    </el-table>
-    <el-empty v-if="!activities.length" :description="t('暂无可报名的活动')" />
+    <tvue-crud :option="activityOption" :data="activities" />
   </el-dialog>
 </template>

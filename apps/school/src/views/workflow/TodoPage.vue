@@ -73,6 +73,21 @@ const submit = async (action: 'APPROVE' | 'REJECT'): Promise<void> => {
     submitting.value = false
   }
 }
+
+/** 待办列表：tvue-crud 只读 + 自定义操作列（处理）与类型标签。 */
+const todoOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  card: true,
+  column: [
+    { label: t('业务标题'), prop: 'biz_title', minWidth: 220 },
+    { label: t('业务类型'), prop: 'biz_type', width: 120 },
+    { label: t('审批节点'), prop: 'task_name', width: 160 },
+    { label: t('发起人'), prop: 'apply_user_name', width: 120 },
+    { label: t('到达时间'), prop: 'arrive_time', width: 180 },
+  ],
+}
 </script>
 
 <template>
@@ -85,23 +100,15 @@ const submit = async (action: 'APPROVE' | 'REJECT'): Promise<void> => {
       <el-button :loading="loading" @click="load">{{ t('刷新') }}</el-button>
     </div>
 
-    <div class="rounded-xl border border-nf-border bg-nf-card">
-      <el-table :data="rows" v-loading="loading" empty-text="暂无待办任务">
-        <el-table-column prop="biz_title" :label="t('业务标题')" min-width="220" show-overflow-tooltip />
-        <el-table-column :label="t('业务类型')" width="120">
-          <template #default="{ row }">
-            <el-tag size="small" effect="plain">{{ bizLabel(row.biz_type) }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="task_name" :label="t('审批节点')" width="160" />
-        <el-table-column prop="apply_user_name" :label="t('发起人')" width="120" />
-        <el-table-column prop="arrive_time" :label="t('到达时间')" width="180" />
-        <el-table-column :label="t('操作')" width="140" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openHandle(row)">{{ t('处理') }}</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+    <div class="rounded-xl bg-nf-card" v-loading="loading">
+      <tvue-crud :option="todoOption" :data="rows">
+        <template #biz_type="{ row }">
+          <el-tag size="small" effect="plain">{{ bizLabel(row.biz_type) }}</el-tag>
+        </template>
+        <template #menu="{ row }">
+          <el-button link type="primary" @click="openHandle(row)">{{ t('处理') }}</el-button>
+        </template>
+      </tvue-crud>
     </div>
 
     <el-dialog v-model="dialogVisible" :title="t('审批处理')" width="min(92vw, 480px)">

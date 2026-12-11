@@ -206,6 +206,22 @@ onMounted(() => {
   load()
   loadRoles()
 })
+
+/** 账号列表：tvue-crud 只读 + 自定义操作列（类型/状态/角色标签列走 slot）。 */
+const accountOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: true,
+  menuWidth: 250,
+  column: [
+    { label: t('账号'), prop: 'username', minWidth: 140 },
+    { label: t('姓名'), prop: 'displayName', minWidth: 110 },
+    { label: t('账号类型'), prop: 'accountType', width: 150 },
+    { label: t('状态'), prop: 'enabled', width: 80 },
+    { label: t('已分配角色'), prop: 'roleCodes', minWidth: 200 },
+  ],
+}
 </script>
 
 <template>
@@ -245,43 +261,33 @@ onMounted(() => {
       <el-button type="primary" @click="openCreate">{{ t('新增账号') }}</el-button>
     </div>
 
-    <el-table v-loading="loading" :data="accounts" border stripe>
-      <el-table-column prop="username" :label="t('账号')" min-width="140" />
-      <el-table-column prop="displayName" :label="t('姓名')" min-width="110" />
-      <el-table-column :label="t('账号类型')" width="150">
-        <template #default="{ row }">
-          <el-tag v-if="row.isSubsystemAdmin" type="warning" size="small" effect="plain">
-            {{ t('管理账号(主系统)') }}
-          </el-tag>
-          <el-tag v-else type="success" size="small" effect="plain">{{ t('本系统账号') }}</el-tag>
+    <tvue-crud v-loading="loading" :option="accountOption" :data="accounts">
+      <template #accountType="{ row }">
+        <el-tag v-if="row.isSubsystemAdmin" type="warning" size="small" effect="plain">
+          {{ t('管理账号(主系统)') }}
+        </el-tag>
+        <el-tag v-else type="success" size="small" effect="plain">{{ t('本系统账号') }}</el-tag>
+      </template>
+      <template #enabled="{ row }">
+        <el-tag :type="row.enabled ? 'success' : 'info'" size="small">
+          {{ row.enabled ? t('启用') : t('停用') }}
+        </el-tag>
+      </template>
+      <template #roleCodes="{ row }">
+        <el-tag v-for="code in row.roleCodes" :key="code" size="small" class="mr-1" effect="plain">
+          {{ code }}
+        </el-tag>
+        <span v-if="!row.roleCodes.length" class="text-xs text-[#9ca3af]">—</span>
+      </template>
+      <template #menu="{ row }">
+        <el-button link type="primary" @click="openAssign(row)">{{ t('分配角色') }}</el-button>
+        <template v-if="!row.isSubsystemAdmin">
+          <el-button link type="primary" @click="openEdit(row)">{{ t('编辑') }}</el-button>
+          <el-button link type="warning" @click="resetPassword(row)">{{ t('重置密码') }}</el-button>
+          <el-button link type="danger" @click="remove(row)">{{ t('删除') }}</el-button>
         </template>
-      </el-table-column>
-      <el-table-column :label="t('状态')" width="80">
-        <template #default="{ row }">
-          <el-tag :type="row.enabled ? 'success' : 'info'" size="small">
-            {{ row.enabled ? t('启用') : t('停用') }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column :label="t('已分配角色')" min-width="200">
-        <template #default="{ row }">
-          <el-tag v-for="code in row.roleCodes" :key="code" size="small" class="mr-1" effect="plain">
-            {{ code }}
-          </el-tag>
-          <span v-if="!row.roleCodes.length" class="text-xs text-[#9ca3af]">—</span>
-        </template>
-      </el-table-column>
-      <el-table-column :label="t('操作')" width="250" fixed="right">
-        <template #default="{ row }">
-          <el-button link type="primary" @click="openAssign(row)">{{ t('分配角色') }}</el-button>
-          <template v-if="!row.isSubsystemAdmin">
-            <el-button link type="primary" @click="openEdit(row)">{{ t('编辑') }}</el-button>
-            <el-button link type="warning" @click="resetPassword(row)">{{ t('重置密码') }}</el-button>
-            <el-button link type="danger" @click="remove(row)">{{ t('删除') }}</el-button>
-          </template>
-        </template>
-      </el-table-column>
-    </el-table>
+      </template>
+    </tvue-crud>
 
     <el-dialog
       v-model="assignOpen"

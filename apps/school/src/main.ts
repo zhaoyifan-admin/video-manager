@@ -34,7 +34,7 @@ app.use(router)
 app.use(ElementPlus)
 app.use(Tvue, {
   size: 'default',
-  crudOption: { overHidden: true },
+  crudOption: { overHidden: true, height: 'auto' },
   locale: useLocaleStore().locale === 'en-US' ? 'en' : 'zh-cn',
 })
 for (const [name, component] of Object.entries(ElementPlusIconsVue)) {

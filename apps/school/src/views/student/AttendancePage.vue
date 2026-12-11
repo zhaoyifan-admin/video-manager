@@ -73,6 +73,24 @@ const statCards = computed<Array<{ label: string; value: string }>>(() => {
 
 onMounted(loadStats)
 
+/** 状态字典：交给 tvue-crud 内置 dicData 做值→文案映射。 */
+const statusDic = Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))
+
+/** 今日点名名单：tvue-crud 只读。 */
+const todayOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: false,
+  column: [
+    { label: t('学生'), prop: 'student_name', width: 120 },
+    { label: t('学号'), prop: 'student_no', width: 140 },
+    { label: t('节次'), prop: 'period_seq', width: 90, align: 'right' },
+    { label: t('状态'), prop: 'attend_type', width: 110, dicData: statusDic },
+    { label: t('签到来源'), prop: 'check_source', width: 130 },
+  ],
+}
+
 const submit = async (): Promise<void> => {
   if (!form.value.studentId) {
     ElMessage.warning(t('请选择学生'))
@@ -110,7 +128,7 @@ const submit = async (): Promise<void> => {
         <div
           v-for="card in statCards"
           :key="card.label"
-          class="rounded-xl border border-nf-border bg-nf-card px-4 py-3"
+          class="rounded-xl bg-nf-card px-4 py-3"
         >
           <p class="text-xs text-nf-text-muted">{{ card.label }}</p>
           <p class="mt-1.5 text-xl font-medium tabular-nums text-nf-text">{{ card.value }}</p>
@@ -120,17 +138,7 @@ const submit = async (): Promise<void> => {
   </SchoolResourcePage>
 
   <el-dialog v-model="dialogVisible" :title="t('今日点名')" width="min(94vw, 860px)">
-    <el-table :data="rows" v-loading="loading" empty-text="今日暂无考勤记录" max-height="420">
-      <el-table-column prop="student_name" :label="t('学生')" width="120" />
-      <el-table-column prop="student_no" :label="t('学号')" width="140" />
-      <el-table-column prop="period_seq" :label="t('节次')" width="90" align="right" />
-      <el-table-column prop="attend_type" :label="t('状态')" width="110">
-        <template #default="{ row }">
-          {{ STATUS_LABELS[row.attend_type] || row.attend_type }}
-        </template>
-      </el-table-column>
-      <el-table-column prop="check_source" :label="t('签到来源')" width="130" />
-    </el-table>
+    <tvue-crud :option="todayOption" :data="rows" v-loading="loading" />
 
     <el-divider />
 

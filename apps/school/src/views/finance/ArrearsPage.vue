@@ -44,6 +44,25 @@ const notify = async (row: ArrearsRow): Promise<void> => {
     ElMessage.error((error as Error).message)
   }
 }
+
+/** 欠费台账：tvue-crud 只读 + 自定义操作列（催缴）与金额高亮。 */
+const arrearsOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: true,
+  menuWidth: 100,
+  column: [
+    { label: t('学号'), prop: 'student_no', width: 130 },
+    { label: t('学生'), prop: 'student_name', width: 110 },
+    { label: t('班级'), prop: 'class_name', minWidth: 140 },
+    { label: t('欠费金额'), prop: 'total_amount', width: 120, align: 'right' },
+    { label: t('欠费等级'), prop: 'level_name', width: 110 },
+    { label: t('逾期天数'), prop: 'overdue_days', width: 110, align: 'right' },
+    { label: t('催缴次数'), prop: 'notify_count', width: 110, align: 'right' },
+    { label: t('最近催缴'), prop: 'last_notify_date', width: 150 },
+  ],
+}
 </script>
 
 <template>
@@ -56,26 +75,15 @@ const notify = async (row: ArrearsRow): Promise<void> => {
       <el-button :loading="loading" @click="load">{{ t('刷新') }}</el-button>
     </div>
 
-    <div class="rounded-xl border border-nf-border bg-nf-card">
-      <el-table :data="rows" v-loading="loading" empty-text="暂无欠费记录">
-        <el-table-column prop="student_no" :label="t('学号')" width="130" />
-        <el-table-column prop="student_name" :label="t('学生')" width="110" />
-        <el-table-column prop="class_name" :label="t('班级')" min-width="140" />
-        <el-table-column prop="total_amount" :label="t('欠费金额')" width="120" align="right">
-          <template #default="{ row }">
-            <span class="text-[var(--nf-danger-text)]">¥{{ row.total_amount ?? 0 }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="level_name" :label="t('欠费等级')" width="110" />
-        <el-table-column prop="overdue_days" :label="t('逾期天数')" width="110" align="right" />
-        <el-table-column prop="notify_count" :label="t('催缴次数')" width="110" align="right" />
-        <el-table-column prop="last_notify_date" :label="t('最近催缴')" width="150" />
-        <el-table-column :label="t('操作')" width="110" fixed="right">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="notify(row)">{{ t('催缴') }}</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
+    <div class="rounded-xl bg-nf-card" v-loading="loading">
+      <tvue-crud :option="arrearsOption" :data="rows">
+        <template #total_amount="{ row }">
+          <span class="text-[var(--nf-danger-text)]">¥{{ row.total_amount ?? 0 }}</span>
+        </template>
+        <template #menu="{ row }">
+          <el-button link type="primary" @click="notify(row)">{{ t('催缴') }}</el-button>
+        </template>
+      </tvue-crud>
     </div>
   </section>
 </template>

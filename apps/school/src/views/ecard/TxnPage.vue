@@ -39,6 +39,21 @@ const load = async (): Promise<void> => {
 }
 
 onMounted(load)
+
+/** 消费流水：tvue-crud 只读 + 金额收支柱状着色。 */
+const txnOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: false,
+  column: [
+    { label: t('交易时间'), prop: 'txn_time', width: 170 },
+    { label: t('商户'), prop: 'merchant_name', minWidth: 150 },
+    { label: t('类型'), prop: 'txn_type', width: 110 },
+    { label: t('金额'), prop: 'amount', width: 110, align: 'right' },
+    { label: t('交易后余额'), prop: 'balance', width: 130, align: 'right' },
+  ],
+}
 </script>
 
 <template>
@@ -52,20 +67,14 @@ onMounted(load)
     </div>
 
     <div class="grid gap-4 lg:grid-cols-[1fr_320px]">
-      <article class="rounded-xl border border-nf-border bg-nf-card">
-        <el-table :data="rows" v-loading="loading" empty-text="暂无消费记录">
-          <el-table-column prop="txn_time" :label="t('交易时间')" width="170" />
-          <el-table-column prop="merchant_name" :label="t('商户')" min-width="150" />
-          <el-table-column prop="txn_type" :label="t('类型')" width="110" />
-          <el-table-column prop="amount" :label="t('金额')" width="110" align="right">
-            <template #default="{ row }">
-              <span :class="row.direction === 'IN' ? 'text-emerald-600' : 'text-[var(--nf-danger-text)]'">
-                {{ row.direction === 'IN' ? '+' : '-' }}¥{{ row.amount ?? 0 }}
-              </span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="balance" :label="t('交易后余额')" width="130" align="right" />
-        </el-table>
+      <article class="rounded-xl bg-nf-card" v-loading="loading">
+        <tvue-crud :option="txnOption" :data="rows">
+          <template #amount="{ row }">
+            <span :class="row.direction === 'IN' ? 'text-emerald-600' : 'text-[var(--nf-danger-text)]'">
+              {{ row.direction === 'IN' ? '+' : '-' }}¥{{ row.amount ?? 0 }}
+            </span>
+          </template>
+        </tvue-crud>
       </article>
 
       <article class="rounded-xl border border-nf-border bg-nf-card p-4">
