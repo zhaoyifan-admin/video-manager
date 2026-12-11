@@ -566,6 +566,10 @@ const effectiveSpan = (key: WidgetKey): 1 | 2 => {
 // 常规 grid 行轨道取整行最高项，矮组件下方留大片空白（masonry 缺口）；
 // 这里把行轨道切成 8px 细行，按每个组件实测高度换算 grid-row: span N，
 // 配合 dense 回填让后续组件补进空隙，占位（半宽/整行）仍由用户数据驱动。
+// 间距一致性：ceil 取整的余量（0~20px）默认落在格子内部下方，叠加 12px 间距
+// 会让模块间距在 12~32px 浮动；用 min-height 撑满跨度区域把余量收进卡片，
+// 模块外间距即恒等于网格 gap。min-height 不影响内容增长（RO 可重算），
+// 且 rows*20-12 是 span 公式的不动点，不会触发观测循环。
 const GRID_ROW_PX = 8
 const GRID_GAP_PX = 12
 
@@ -579,6 +583,7 @@ const widgetStyle = (key: WidgetKey): Record<string, string> => {
     gridColumn: effectiveSpan(key) === 2 ? '1 / -1' : 'span 1',
     gridRow: rows ? `span ${rows}` : 'span 8',
   }
+  if (rows) style.minHeight = `${rows * (GRID_ROW_PX + GRID_GAP_PX) - GRID_GAP_PX}px`
   const color = colorOf(key)
   if (color) style.borderTop = `3px solid ${color}`
   return style
