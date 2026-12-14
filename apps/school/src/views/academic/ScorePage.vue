@@ -37,7 +37,7 @@ onMounted(load)
 <template>
   <SchoolResourcePage resource="edu_score">
     <template #extra>
-      <article class="rounded-xl border border-nf-border bg-nf-card p-4">
+      <article class="rounded-xl bg-nf-card p-4">
         <div class="mb-3 flex items-center justify-between">
           <h3 class="text-sm font-medium text-nf-text">{{ t('分数段分布') }}</h3>
           <el-button :loading="loading" size="small" @click="load">{{ t('刷新') }}</el-button>

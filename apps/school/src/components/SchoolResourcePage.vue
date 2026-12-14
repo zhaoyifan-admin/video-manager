@@ -46,17 +46,6 @@ defineExpose({ reload: crud.reload })
       <div class="flex flex-wrap items-center gap-2">
         <!-- 业务定制页在此追加专属动作 -->
         <slot name="actions" :reload="crud.onLoad" :meta="crud.meta.value" />
-        <el-input
-          v-model="crud.keyword.value"
-          class="w-56"
-          clearable
-          :placeholder="t('按关键字搜索')"
-          @keyup.enter="crud.onKeywordSearch()"
-          @clear="crud.onKeywordSearch()"
-        />
-        <el-button :loading="crud.loading.value" @click="crud.onKeywordSearch()">
-          {{ t('搜索') }}
-        </el-button>
       </div>
     </div>
 

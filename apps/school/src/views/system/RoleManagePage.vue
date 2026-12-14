@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, nextTick } from 'vue'
+import { reactive, ref, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -12,11 +12,12 @@ import {
   type SchoolMenuNode,
   type SchoolRole,
 } from '@/api'
+import { useCrudSearch } from '@/utils/crud'
 
 const { t } = useI18n()
 
 const roles = ref<SchoolRole[]>([])
-const keyword = ref('')
+const search = reactive<Record<string, unknown>>({})
 const loading = ref(false)
 const error = ref('')
 
@@ -53,14 +54,17 @@ const scopeText: Record<string, string> = {
 /** 数据范围字典：交给 tvue-crud 内置 dicData 做值→文案映射。 */
 const scopeDic = Object.entries(scopeText).map(([value, label]) => ({ value, label }))
 
-/** 角色列表：tvue-crud 只读 + 自定义操作列（分配菜单/编辑/删除）。 */
+/** 角色列表：tvue-crud 只读 + 自定义操作列（分配菜单/编辑/删除）。
+ *  查询条件走 crud 内置搜索区：keyword 为后端跨列模糊匹配参数，用 hide:true 虚拟搜索列承接。 */
 const roleOption = {
   addBtn: false,
   editBtn: false,
   delBtn: false,
   menu: true,
   menuWidth: 230,
+  searchMenuSpan: 6,
   column: [
+    { label: t('关键字'), prop: 'keyword', hide: true, search: true, searchPlaceholder: t('角色编码 / 名称') },
     { label: t('角色编码'), prop: 'roleCode', width: 170 },
     { label: t('角色名称'), prop: 'roleName', minWidth: 130 },
     { label: t('数据范围'), prop: 'dataScope', width: 130, dicData: scopeDic },
@@ -73,13 +77,17 @@ async function load(): Promise<void> {
   loading.value = true
   error.value = ''
   try {
-    roles.value = await fetchSchoolRoles({ keyword: keyword.value })
+    const keyword = String(search.keyword || '').trim()
+    roles.value = await fetchSchoolRoles(keyword ? { keyword } : {})
   } catch (e) {
     error.value = (e as Error).message || t('加载失败')
   } finally {
     loading.value = false
   }
 }
+
+// 首载/刷新统一走 crud 的 @on-load；搜索走内置搜索区（search-change + search-reset），done 由 useCrudSearch 内部必调。
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(load, undefined, search)
 
 function openCreate(): void {
   editing.value = null
@@ -185,7 +193,7 @@ async function saveAssign(): Promise<void> {
   }
 }
 
-onMounted(load)
+// 首载由 crud @on-load 触发，无需 onMounted
 </script>
 
 <template>
@@ -202,18 +210,15 @@ onMounted(load)
 
     <el-alert v-if="error" type="error" :closable="false" @close="error = ''">{{ error }}</el-alert>
 
-    <div class="flex gap-2">
-      <el-input
-        v-model="keyword"
-        :placeholder="t('角色编码 / 名称')"
-        clearable
-        class="w-64"
-        @keyup.enter="load"
-      />
-      <el-button @click="load">{{ t('查询') }}</el-button>
-    </div>
-
-    <tvue-crud v-loading="loading" :option="roleOption" :data="roles">
+    <tvue-crud
+      v-loading="loading"
+      :option="roleOption"
+      :data="roles"
+      v-model:search="search"
+      @on-load="onLoad"
+      @search-change="onSearchChange"
+      @search-reset="onSearchReset"
+    >
       <template #builtIn="{ row }">
         <el-tag size="small" :type="row.builtIn ? 'info' : 'success'" effect="plain">
           {{ row.builtIn ? t('是') : t('否') }}

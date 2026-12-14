@@ -229,7 +229,7 @@ const itemSearch = reactive<Record<string, unknown>>({})
 const itemPage = reactive({currentPage: 1, pageSize: 10, total: 0})
 const itemOption = reactive<Record<string, unknown>>({
   border: false, stripe: true, index: true, menuWidth: 130, size: 'small', searchSpan: 8,
-  addBtn: true, editBtn: true, delBtn: true,
+  addBtn: true, editBtn: true, delBtn: true, height: '350px',
   column: [
     {label: t("字典值"), prop: 'value', search: true, span: 12},
     {label: t("显示文案"), prop: 'label', search: true, span: 12},

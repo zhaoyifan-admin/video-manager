@@ -41,7 +41,7 @@ const load = async (): Promise<void> => {
   loading.value = true
   try {
     const { listResource } = await import('@/api')
-    const result = await listResource<Topic>('/api/cms/topics', {
+    const result = await listResource<Topic>('/cms/topics', {
       pageNum: 1,
       pageSize: 50,
       ...(keyword.value ? { keyword: keyword.value } : {}),
@@ -126,7 +126,7 @@ const submitReply = async (): Promise<void> => {
       <article
         v-for="topic in topics"
         :key="topic.id"
-        class="rounded-xl border border-nf-border bg-nf-card p-4"
+        class="rounded-xl bg-nf-card p-4"
       >
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">

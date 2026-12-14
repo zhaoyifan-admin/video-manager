@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { fetchArrears, notifyArrears } from '@/api'
+import { useCrudSearch } from '@/utils/crud'
 
 const { t } = useI18n()
 
@@ -33,7 +34,8 @@ const load = async (): Promise<void> => {
   }
 }
 
-onMounted(load)
+// 首载/刷新统一走 crud 内置链路：@on-load 首载，内置 refreshBtn 触发 @refresh-change 重拉（页面无手写刷新按钮）。
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(load, undefined)
 
 const notify = async (row: ArrearsRow): Promise<void> => {
   try {
@@ -67,16 +69,20 @@ const arrearsOption = {
 
 <template>
   <section class="space-y-4">
-    <div class="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h2 class="text-lg font-medium text-nf-text">{{ t('欠费台账') }}</h2>
-        <p class="mt-1 text-xs text-nf-text-muted">{{ t('按学生归集欠费金额与逾期天数，支持一键催缴') }}</p>
-      </div>
-      <el-button :loading="loading" @click="load">{{ t('刷新') }}</el-button>
+    <div>
+      <h2 class="text-lg font-medium text-nf-text">{{ t('欠费台账') }}</h2>
+      <p class="mt-1 text-xs text-nf-text-muted">{{ t('按学生归集欠费金额与逾期天数，支持一键催缴') }}</p>
     </div>
 
     <div class="rounded-xl bg-nf-card" v-loading="loading">
-      <tvue-crud :option="arrearsOption" :data="rows">
+      <tvue-crud
+        :option="arrearsOption"
+        :data="rows"
+        @on-load="onLoad"
+        @search-change="onSearchChange"
+        @search-reset="onSearchReset"
+        @refresh-change="onLoad"
+      >
         <template #total_amount="{ row }">
           <span class="text-[var(--nf-danger-text)]">¥{{ row.total_amount ?? 0 }}</span>
         </template>

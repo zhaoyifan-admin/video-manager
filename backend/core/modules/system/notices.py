@@ -279,10 +279,14 @@ def withdraw_notice(notice_id):
 
 
 # ---------------- 用户端 ----------------
+# 用户端消费接口（我的通知 / 未读数 / 标记已读）只做登录校验，不挂 system:notice:read
+# 页面码：通知是下发给用户的消费数据，可见性由 VISIBLE_SQL（已发布 + 范围）控制；
+# 顶栏铃铛对全部登录用户存在，未分配通知中心菜单的用户也需拉取未读数。
+# system:notice:read 是通知中心页面码，只管页面路由可达；管理侧接口（下方 list 等）
+# 才挂页面码。
 
 @bp.get("/notices/mine")
 @require_login
-@require_perm("system:notice:read")
 def my_notices():
     _lazy_publish()
     page, size = page_args()
@@ -306,7 +310,6 @@ def my_notices():
 
 @bp.get("/notices/unread-count")
 @require_login
-@require_perm("system:notice:read")
 def unread_count():
     _lazy_publish()
     scope_sql, scope_args = _scope_clause(_scope())
@@ -321,7 +324,6 @@ def unread_count():
 
 @bp.post("/notices/<int:notice_id>/read")
 @require_login
-@require_perm("system:notice:read")
 def mark_read(notice_id):
     _lazy_publish()
     scope_sql, scope_args = _scope_clause(_scope())

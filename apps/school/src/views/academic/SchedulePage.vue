@@ -152,7 +152,7 @@ const switchView = async (next: 'class' | 'teacher' | 'space'): Promise<void> =>
       </ul>
     </el-alert>
 
-    <div class="overflow-x-auto rounded-xl border border-nf-border bg-nf-card p-3">
+    <div class="overflow-x-auto rounded-xl bg-nf-card p-3">
       <table class="w-full min-w-[900px] border-collapse text-sm">
         <thead>
           <tr>

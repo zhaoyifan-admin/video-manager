@@ -65,7 +65,7 @@ html[data-theme='light'] {
 
 .console-main {
   background: var(--nf-bg-page);
-  padding: 5px;
+  padding: 8px;
   overflow: hidden;
 }
 

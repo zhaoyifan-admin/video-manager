@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { fetchMerchantStatistics, fetchMyTransactions } from '@/api'
+import { useCrudSearch } from '@/utils/crud'
 
 const { t } = useI18n()
 
@@ -38,7 +39,20 @@ const load = async (): Promise<void> => {
   }
 }
 
-onMounted(load)
+// 首载/刷新统一走 crud 内置链路：@on-load 首载（流水+商户排行一次拉取），内置 refreshBtn 触发 @refresh-change 重拉。
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(load, undefined)
+
+/** 商户排行字段兜底映射（接口字段 merchant_name/name 与 total_amount/amount 存在别名）。 */
+const merchantRows = computed(() =>
+  merchants.value.map((merchant) => {
+    const row = merchant as Record<string, unknown>
+    return {
+      ...row,
+      merchant_name: String(row.merchant_name || row.name || ''),
+      total_amount: Number(row.total_amount ?? row.amount ?? 0),
+    }
+  }),
+)
 
 /** 消费流水：tvue-crud 只读 + 金额收支柱状着色。 */
 const txnOption = {
@@ -54,21 +68,45 @@ const txnOption = {
     { label: t('交易后余额'), prop: 'balance', width: 130, align: 'right' },
   ],
 }
+
+/** 商户排行：tvue 数据表格铁律，禁手写 ul 榜单 → tvue-crud 只读（窄面板紧凑配置，数据由流水 on-load 一并拉取，不绑 @on-load 防双首载）。 */
+const merchantOption = {
+  card: false,
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: false,
+  searchShow: false,
+  refreshBtn: false,
+  columnBtn: false,
+  gridBtn: false,
+  queryViewBtn: false,
+  dataToolsBtn: false,
+  index: true,
+  column: [
+    { label: t('商户'), prop: 'merchant_name', minWidth: 110, overHidden: true },
+    { label: t('消费额'), prop: 'total_amount', width: 90, align: 'right' },
+  ],
+}
 </script>
 
 <template>
   <section class="space-y-4">
-    <div class="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h2 class="text-lg font-medium text-nf-text">{{ t('消费流水') }}</h2>
-        <p class="mt-1 text-xs text-nf-text-muted">{{ t('本人一卡通交易明细与商户排行') }}</p>
-      </div>
-      <el-button :loading="loading" @click="load">{{ t('刷新') }}</el-button>
+    <div>
+      <h2 class="text-lg font-medium text-nf-text">{{ t('消费流水') }}</h2>
+      <p class="mt-1 text-xs text-nf-text-muted">{{ t('本人一卡通交易明细与商户排行') }}</p>
     </div>
 
     <div class="grid gap-4 lg:grid-cols-[1fr_320px]">
       <article class="rounded-xl bg-nf-card" v-loading="loading">
-        <tvue-crud :option="txnOption" :data="rows">
+        <tvue-crud
+          :option="txnOption"
+          :data="rows"
+          @on-load="onLoad"
+          @search-change="onSearchChange"
+          @search-reset="onSearchReset"
+          @refresh-change="onLoad"
+        >
           <template #amount="{ row }">
             <span :class="row.direction === 'IN' ? 'text-emerald-600' : 'text-[var(--nf-danger-text)]'">
               {{ row.direction === 'IN' ? '+' : '-' }}¥{{ row.amount ?? 0 }}
@@ -77,21 +115,10 @@ const txnOption = {
         </tvue-crud>
       </article>
 
-      <article class="rounded-xl border border-nf-border bg-nf-card p-4">
+      <article class="rounded-xl bg-nf-card p-4">
         <h3 class="mb-3 text-sm font-medium text-nf-text">{{ t('商户排行') }}</h3>
-        <el-empty v-if="!merchants.length" :description="t('暂无统计数据')" :image-size="60" />
-        <ul v-else class="space-y-2">
-          <li
-            v-for="(merchant, index) in merchants.slice(0, 10)"
-            :key="index"
-            class="flex items-center justify-between rounded-lg bg-nf-bg-subtle px-3 py-2 text-sm"
-          >
-            <span class="truncate text-nf-text">{{ merchant.merchant_name || merchant.name }}</span>
-            <span class="shrink-0 tabular-nums text-nf-text-muted">
-              ¥{{ merchant.total_amount ?? merchant.amount ?? 0 }}
-            </span>
-          </li>
-        </ul>
+        <!-- 数据由流水 on-load 一并拉取；此处 crud 不绑 @on-load，避免双首载 -->
+        <tvue-crud :option="merchantOption" :data="merchantRows.slice(0, 10)" />
       </article>
     </div>
   </section>

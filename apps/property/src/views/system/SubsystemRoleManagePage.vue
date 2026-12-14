@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { reactive, ref, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import axios from 'axios'
+import { ElMessage } from 'element-plus'
 import { PROPERTY_API_BASE, type ApiResult } from '@video-manager/shared'
+import { useCrudSearch } from '@/utils/crud'
 
 const { t } = useI18n()
 
@@ -35,7 +37,7 @@ interface GrantedMenu {
 
 const http = axios.create({ baseURL: PROPERTY_API_BASE, timeout: 15000, withCredentials: true })
 const roles = ref<RoleItem[]>([])
-const keyword = ref('')
+const search = reactive<Record<string, unknown>>({})
 const loading = ref(false)
 const error = ref('')
 const dialogOpen = ref(false)
@@ -51,13 +53,37 @@ const scopeText: Record<string, string> = {
   ALL: t('全部'), DEPT_TREE: t('本部门及下级'), DEPT: t('本部门'),
   CUSTOM: t('自定义'), SELF: t('仅本人'),
 }
-const filteredRoles = computed(() => roles.value)
+
+/** 数据范围字典：交给 tvue-crud 内置 dicData 做值→文案映射。 */
+const scopeDic = Object.entries(scopeText).map(([value, label]) => ({ value, label }))
+
+/** 角色列表：tvue-crud 只读 + 自定义操作列（分配菜单/编辑/删除）。
+ *  查询条件走 crud 内置搜索区：keyword 为后端跨列模糊匹配参数，用 hide:true 虚拟搜索列承接。 */
+const roleOption = {
+  addBtn: false,
+  editBtn: false,
+  delBtn: false,
+  menu: true,
+  menuWidth: 230,
+  searchMenuSpan: 6,
+  column: [
+    { label: t('关键字'), prop: 'keyword', hide: true, search: true, searchPlaceholder: t('角色编码 / 名称') },
+    { label: t('角色编码'), prop: 'roleCode', width: 160 },
+    { label: t('角色名称'), prop: 'roleName', minWidth: 140 },
+    { label: t('数据范围'), prop: 'dataScope', width: 130, dicData: scopeDic },
+    { label: t('用户数'), prop: 'userCount', width: 90 },
+    { label: t('内置'), prop: 'builtIn', width: 80 },
+  ],
+}
 
 async function load(): Promise<void> {
   loading.value = true
   error.value = ''
   try {
-    const res = await http.get<ApiResult<{ items: RoleItem[] }>>('/system-admin/roles', { params: { keyword: keyword.value } })
+    const keyword = String(search.keyword || '').trim()
+    const res = await http.get<ApiResult<{ items: RoleItem[] }>>('/system-admin/roles', {
+      params: keyword ? { keyword } : {},
+    })
     if (res.data.code !== 0) throw new Error(res.data.msg || t('加载失败'))
     roles.value = res.data.data?.items || []
   } catch (e) {
@@ -66,6 +92,9 @@ async function load(): Promise<void> {
     loading.value = false
   }
 }
+
+// 首载/刷新统一走 crud 的 @on-load；搜索走内置搜索区（search-change/search-reset），done 由 useCrudSearch 内部必调。
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(load, undefined, search)
 
 function openCreate(): void {
   editing.value = null
@@ -165,7 +194,7 @@ async function saveAssign(): Promise<void> {
   }
 }
 
-onMounted(load)
+// 首载由 crud @on-load 触发，无需 onMounted
 </script>
 
 <template>
@@ -178,32 +207,28 @@ onMounted(load)
       <el-button type="primary" @click="openCreate">{{ t('新增角色') }}</el-button>
     </div>
     <el-alert v-if="error" type="error" :closable="false" @close="error = ''">{{ error }}</el-alert>
-    <div class="flex gap-2">
-      <el-input v-model="keyword" :placeholder="t('角色编码 / 名称')" clearable class="w-64" @keyup.enter="load" />
-      <el-button @click="load">{{ t('查询') }}</el-button>
-    </div>
-    <el-table v-loading="loading" :data="filteredRoles" border stripe>
-      <el-table-column prop="roleCode" :label="t('角色编码')" width="160" />
-      <el-table-column prop="roleName" :label="t('角色名称')" min-width="140" />
-      <el-table-column :label="t('数据范围')" width="130">
-        <template #default="{ row }">{{ scopeText[row.dataScope] || row.dataScope }}</template>
-      </el-table-column>
-      <el-table-column prop="userCount" :label="t('用户数')" width="90" />
-      <el-table-column :label="t('内置')" width="80">
-        <template #default="{ row }">
-          <el-tag size="small" :type="row.builtIn ? 'info' : 'success'" effect="plain">
-            {{ row.builtIn ? t('是') : t('否') }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column :label="t('操作')" width="220" fixed="right">
-        <template #default="{ row }">
-          <el-button link type="primary" @click="openAssign(row)">{{ t('分配菜单') }}</el-button>
-          <el-button v-if="!row.builtIn" link type="primary" @click="openEdit(row)">{{ t('编辑') }}</el-button>
-          <el-button v-if="!row.builtIn" link type="danger" @click="remove(row)">{{ t('删除') }}</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+
+    <tvue-crud
+      v-loading="loading"
+      :option="roleOption"
+      :data="roles"
+      v-model:search="search"
+      @on-load="onLoad"
+      @search-change="onSearchChange"
+      @search-reset="onSearchReset"
+      @refresh-change="onLoad"
+    >
+      <template #builtIn="{ row }">
+        <el-tag size="small" :type="row.builtIn ? 'info' : 'success'" effect="plain">
+          {{ row.builtIn ? t('是') : t('否') }}
+        </el-tag>
+      </template>
+      <template #menu="{ row }">
+        <el-button link type="primary" @click="openAssign(row)">{{ t('分配菜单') }}</el-button>
+        <el-button v-if="!row.builtIn" link type="primary" @click="openEdit(row)">{{ t('编辑') }}</el-button>
+        <el-button v-if="!row.builtIn" link type="danger" @click="remove(row)">{{ t('删除') }}</el-button>
+      </template>
+    </tvue-crud>
 
     <el-dialog v-model="dialogOpen" :title="editing ? t('编辑角色') : t('新增角色')" width="480px">
       <el-form :model="form" label-width="90px">

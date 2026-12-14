@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import SchoolResourcePage from '@/components/SchoolResourcePage.vue'
 import { fetchReconcileDiff } from '@/api'
+import { useCrudSearch } from '@/utils/crud'
 
 const { t } = useI18n()
 
@@ -22,7 +23,8 @@ const load = async (): Promise<void> => {
   }
 }
 
-onMounted(load)
+// 首载/刷新统一走 crud 内置链路（对账差异清单自带 refreshBtn）：@on-load 首载，@refresh-change 重拉。
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(load, undefined)
 
 /** 对账差异清单：tvue-crud 纯只读。 */
 const diffOption = {
@@ -45,11 +47,16 @@ const diffOption = {
   <SchoolResourcePage resource="ecard_reconcile">
     <template #extra>
       <article class="rounded-xl bg-nf-card p-4">
-        <div class="mb-3 flex items-center justify-between">
-          <h3 class="text-sm font-medium text-nf-text">{{ t('对账差异清单') }}</h3>
-          <el-button size="small" :loading="loading" @click="load">{{ t('刷新') }}</el-button>
-        </div>
-        <tvue-crud :option="diffOption" :data="diffs" v-loading="loading" />
+        <h3 class="mb-3 text-sm font-medium text-nf-text">{{ t('对账差异清单') }}</h3>
+        <tvue-crud
+          :option="diffOption"
+          :data="diffs"
+          v-loading="loading"
+          @on-load="onLoad"
+          @search-change="onSearchChange"
+          @search-reset="onSearchReset"
+          @refresh-change="onLoad"
+        />
       </article>
     </template>
   </SchoolResourcePage>

@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import SchoolResourcePage from '@/components/SchoolResourcePage.vue'
-import { fetchWarnings, handleWarning } from '@/api'
+import { handleWarning } from '@/api'
 
 const { t } = useI18n()
+
+/** 组件 ref：拿 SchoolResourcePage defineExpose 的 reload（crud.reload），处置提交后重拉列表。 */
+const pageRef = ref<{ reload: () => Promise<void> } | null>(null)
 
 const LEVEL_LABELS: Record<string, string> = {
   HIGH: '高', MEDIUM: '中', LOW: '低',
@@ -24,7 +27,7 @@ const openHandle = (row: Record<string, unknown>): void => {
   dialogVisible.value = true
 }
 
-const submit = async (reload: () => void): Promise<void> => {
+const submit = async (): Promise<void> => {
   if (!current.value) return
   submitting.value = true
   try {
@@ -34,7 +37,7 @@ const submit = async (reload: () => void): Promise<void> => {
     })
     ElMessage.success(t('预警已处置'))
     dialogVisible.value = false
-    reload()
+    await pageRef.value?.reload()
   } catch (error) {
     ElMessage.error((error as Error).message)
   } finally {
@@ -44,11 +47,8 @@ const submit = async (reload: () => void): Promise<void> => {
 </script>
 
 <template>
-  <SchoolResourcePage resource="dwt_warn_record">
-    <template #actions="{ reload }">
-      <el-button @click="reload">{{ t('刷新') }}</el-button>
-    </template>
-  </SchoolResourcePage>
+  <!-- 刷新走台账 crud 内置 refreshBtn，页面不再手写刷新按钮 -->
+  <SchoolResourcePage ref="pageRef" resource="dwt_warn_record" />
 
   <el-dialog v-model="dialogVisible" :title="t('预警处置')" width="min(92vw, 460px)">
     <el-form label-position="top">
@@ -65,7 +65,7 @@ const submit = async (reload: () => void): Promise<void> => {
     </el-form>
     <template #footer>
       <el-button @click="dialogVisible = false">{{ t('取消') }}</el-button>
-      <el-button type="primary" :loading="submitting" @click="submit(() => {})">{{ t('提交') }}</el-button>
+      <el-button type="primary" :loading="submitting" @click="submit">{{ t('提交') }}</el-button>
     </template>
   </el-dialog>
 </template>

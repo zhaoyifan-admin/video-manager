@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { useI18n } from 'vue-i18n'
-import { fetchDashboard, type DashboardData } from '@/api'
+import {computed, onMounted, ref} from 'vue'
+import {useRouter} from 'vue-router'
+import {useI18n} from 'vue-i18n'
+import {type DashboardData, fetchDashboard} from '@/api'
+import AppIcon from '@/components/AppIcon.vue'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -26,16 +27,17 @@ const cards = computed(() => {
   const stats = data.value?.stats
   if (!stats) return []
   return [
-    { label: t('在校学生'), value: stats.students, tone: 'primary' },
-    { label: t('在职教师'), value: stats.teachers, tone: 'primary' },
-    { label: t('教学班级'), value: stats.classes, tone: 'primary' },
-    { label: t('校园空间'), value: stats.spaces, tone: 'primary' },
-    { label: t('课表安排'), value: stats.schedules, tone: 'primary' },
-    { label: t('资产台账'), value: stats.assets, tone: 'primary' },
-    { label: t('待处理报修'), value: stats.pendingRepairs, tone: 'warn' },
-    { label: t('未处理预警'), value: stats.pendingWarnings, tone: 'danger' },
-    { label: t('我的待办'), value: stats.todoTasks, tone: 'warn' },
-    { label: t('发布公告'), value: stats.myNotices, tone: 'primary' },
+    // 图标语义 + 色块配色（与主系统工作台 wb-stat 同口径）；bg 为卡片浅色底（alpha .07），warn/danger 走主题语义变量，双主题自适应
+    { label: t('在校学生'), value: stats.students, icon: 'el-icon-user', color: '#409eff', tint: 'rgba(64, 158, 255, .12)', bg: 'rgba(64, 158, 255, .07)', tone: 'primary' },
+    { label: t('在职教师'), value: stats.teachers, icon: 'el-icon-avatar', color: '#67c23a', tint: 'rgba(103, 194, 58, .12)', bg: 'rgba(103, 194, 58, .07)', tone: 'primary' },
+    { label: t('教学班级'), value: stats.classes, icon: 'el-icon-management', color: '#7c5cff', tint: 'rgba(124, 92, 255, .12)', bg: 'rgba(124, 92, 255, .07)', tone: 'primary' },
+    { label: t('校园空间'), value: stats.spaces, icon: 'el-icon-office-building', color: '#13a8a8', tint: 'rgba(19, 168, 168, .12)', bg: 'rgba(19, 168, 168, .07)', tone: 'primary' },
+    { label: t('课表安排'), value: stats.schedules, icon: 'el-icon-calendar', color: '#d48806', tint: 'rgba(212, 136, 6, .12)', bg: 'rgba(212, 136, 6, .07)', tone: 'primary' },
+    { label: t('资产台账'), value: stats.assets, icon: 'el-icon-box', color: '#1d5fa8', tint: 'rgba(29, 95, 168, .12)', bg: 'rgba(29, 95, 168, .07)', tone: 'primary' },
+    { label: t('待处理报修'), value: stats.pendingRepairs, icon: 'el-icon-tools', color: 'var(--nf-warn-text)', tint: 'var(--nf-warn-bg)', bg: 'var(--nf-warn-bg)', tone: 'warn' },
+    { label: t('未处理预警'), value: stats.pendingWarnings, icon: 'el-icon-warning', color: 'var(--nf-danger-text)', tint: 'var(--nf-danger-bg)', bg: 'var(--nf-danger-bg)', tone: 'danger' },
+    { label: t('我的待办'), value: stats.todoTasks, icon: 'el-icon-finished', color: 'var(--nf-warn-text)', tint: 'var(--nf-warn-bg)', bg: 'var(--nf-warn-bg)', tone: 'warn' },
+    { label: t('发布公告'), value: stats.myNotices, icon: 'el-icon-bell', color: '#409eff', tint: 'rgba(64, 158, 255, .12)', bg: 'rgba(64, 158, 255, .07)', tone: 'primary' },
   ]
 })
 
@@ -51,7 +53,7 @@ const weekdayText = (value: unknown): string => {
 </script>
 
 <template>
-  <section class="space-y-5 overflow-auto w-full h-full">
+  <section class="space-y-2 overflow-auto w-full h-full">
     <header class="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h2 class="text-lg font-medium text-nf-text">{{ t('智慧校园工作台') }}</h2>
@@ -70,27 +72,36 @@ const weekdayText = (value: unknown): string => {
     <el-skeleton v-if="loading && !data" :rows="4" animated />
 
     <template v-else>
-      <div class="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div class="grid grid-cols-2 gap-2 lg:grid-cols-5">
         <article
           v-for="card in cards"
           :key="card.label"
-          class="rounded-xl bg-nf-card px-4 py-3.5"
+          class="flex items-center gap-2 rounded-xl px-4 py-3.5 transition duration-200 hover:-translate-y-0.5 hover:shadow-lg"
+          :style="{ background: card.bg }"
         >
-          <p class="text-xs text-nf-text-muted">{{ card.label }}</p>
-          <p
-            class="mt-2 text-2xl font-medium tabular-nums"
-            :class="{
-              'text-[var(--nf-warn-text)]': card.tone === 'warn',
-              'text-[var(--nf-danger-text)]': card.tone === 'danger',
-              'text-nf-text': card.tone === 'primary',
-            }"
+          <span
+            class="grid h-9 w-9 flex-none place-items-center rounded-[9px]"
+            :style="{ color: card.color, background: card.tint }"
           >
-            {{ card.value ?? 0 }}
-          </p>
+            <AppIcon :name="card.icon" :size="18" />
+          </span>
+          <div class="min-w-0">
+            <p class="truncate text-xs text-nf-text-muted font-bold">{{ card.label }}</p>
+            <p
+              class="mt-0.5 text-xl font-medium leading-7 tabular-nums"
+              :class="{
+                'text-[var(--nf-warn-text)]': card.tone === 'warn',
+                'text-[var(--nf-danger-text)]': card.tone === 'danger',
+                'text-nf-text': card.tone === 'primary',
+              }"
+            >
+              {{ card.value ?? 0 }}
+            </p>
+          </div>
         </article>
       </div>
 
-      <div class="grid gap-4 lg:grid-cols-3">
+      <div class="grid gap-2 lg:grid-cols-3">
         <article class="rounded-xl bg-nf-card p-4">
           <div class="mb-3 flex items-center justify-between">
             <h3 class="text-sm font-medium text-nf-text">{{ t('我的待办') }}</h3>

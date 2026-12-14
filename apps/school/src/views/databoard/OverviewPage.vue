@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
 import { fetchDashboardBoard, fetchIndicators } from '@/api'
+import { useCrudSearch } from '@/utils/crud'
 
 const { t } = useI18n()
 
@@ -28,7 +29,8 @@ const load = async (): Promise<void> => {
   }
 }
 
-onMounted(load)
+// 首载/刷新统一走指标 crud 内置链路：@on-load 首载（看板+指标一次拉取），内置 refreshBtn 触发 @refresh-change 重拉。
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(load, undefined)
 
 /** 驾驶舱统计卡片（接口返回 stats / byType / recent）。 */
 interface DashboardBoard {
@@ -85,12 +87,9 @@ const indicatorOption = {
 
 <template>
   <section class="space-y-4">
-    <div class="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h2 class="text-lg font-medium text-nf-text">{{ t('数据驾驶舱') }}</h2>
-        <p class="mt-1 text-xs text-nf-text-muted">{{ t('校园核心指标的集中监控视图') }}</p>
-      </div>
-      <el-button :loading="loading" @click="load">{{ t('刷新') }}</el-button>
+    <div>
+      <h2 class="text-lg font-medium text-nf-text">{{ t('数据驾驶舱') }}</h2>
+      <p class="mt-1 text-xs text-nf-text-muted">{{ t('校园核心指标的集中监控视图') }}</p>
     </div>
 
     <div v-if="boardCards.length" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -106,7 +105,14 @@ const indicatorOption = {
 
     <article class="rounded-xl bg-nf-card p-4" v-loading="loading">
       <h3 class="mb-3 text-sm font-medium text-nf-text">{{ t('指标监控') }}</h3>
-      <tvue-crud :option="indicatorOption" :data="indicators" />
+      <tvue-crud
+        :option="indicatorOption"
+        :data="indicators"
+        @on-load="onLoad"
+        @search-change="onSearchChange"
+        @search-reset="onSearchReset"
+        @refresh-change="onLoad"
+      />
     </article>
   </section>
 </template>

@@ -98,7 +98,7 @@ const overviewCards = computed<Array<{ label: string; value: string }>>(() => {
         <div
           v-for="card in overviewCards"
           :key="card.label"
-          class="rounded-xl border border-nf-border bg-nf-card px-4 py-3"
+          class="rounded-xl bg-nf-card px-4 py-3"
         >
           <p class="text-xs text-nf-text-muted">{{ card.label }}</p>
           <p class="mt-1.5 text-xl font-medium tabular-nums text-nf-text">{{ card.value }}</p>

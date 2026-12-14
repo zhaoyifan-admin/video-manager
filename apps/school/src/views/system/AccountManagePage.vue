@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, nextTick } from 'vue'
+import { reactive, ref, onMounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
@@ -16,6 +16,7 @@ import {
   type SchoolRole,
   type SchoolRoleOption,
 } from '@/api'
+import { useCrudSearch } from '@/utils/crud'
 
 const { t } = useI18n()
 const authStore = useAuthStore()
@@ -24,7 +25,7 @@ const isSubsystemAdmin = authStore.isSubsystemAdmin
 
 const accounts = ref<SchoolAccount[]>([])
 const roles = ref<SchoolRole[]>([])
-const keyword = ref('')
+const search = reactive<Record<string, unknown>>({})
 const loading = ref(false)
 const error = ref('')
 
@@ -67,7 +68,8 @@ async function load(): Promise<void> {
   loading.value = true
   error.value = ''
   try {
-    accounts.value = await fetchSchoolAccounts({ keyword: keyword.value })
+    const keyword = String(search.keyword || '').trim()
+    accounts.value = await fetchSchoolAccounts(keyword ? { keyword } : {})
   } catch (e) {
     error.value = (e as Error).message || t('加载失败')
   } finally {
@@ -202,19 +204,20 @@ async function resetPassword(row: SchoolAccount): Promise<void> {
   }
 }
 
-onMounted(() => {
-  load()
-  loadRoles()
-})
+onMounted(loadRoles)
 
-/** 账号列表：tvue-crud 只读 + 自定义操作列（类型/状态/角色标签列走 slot）。 */
+/** 账号列表：tvue-crud 只读 + 自定义操作列（类型/状态/角色标签列走 slot）。
+ *  查询条件走 crud 内置搜索区：keyword 为后端跨列模糊匹配参数，用 hide:true 虚拟搜索列承接；
+ *  首载由 @on-load 触发，搜索走 search-change/search-reset。 */
 const accountOption = {
   addBtn: false,
   editBtn: false,
   delBtn: false,
   menu: true,
   menuWidth: 250,
+  searchMenuSpan: 6,
   column: [
+    { label: t('关键字'), prop: 'keyword', hide: true, search: true, searchPlaceholder: t('账号') },
     { label: t('账号'), prop: 'username', minWidth: 140 },
     { label: t('姓名'), prop: 'displayName', minWidth: 110 },
     { label: t('账号类型'), prop: 'accountType', width: 150 },
@@ -222,15 +225,20 @@ const accountOption = {
     { label: t('已分配角色'), prop: 'roleCodes', minWidth: 200 },
   ],
 }
+
+const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(load, undefined, search)
 </script>
 
 <template>
   <section class="space-y-4">
-    <div>
-      <h2 class="text-lg font-medium">{{ t('账号管理') }}</h2>
-      <p class="mt-1 text-xs text-[#757575]">
-        {{ t('管理账号由主系统创建分配，此处只读；本系统自建账号可完整增删查改并分配角色。') }}
-      </p>
+    <div class="flex items-center justify-between">
+      <div>
+        <h2 class="text-lg font-medium">{{ t('账号管理') }}</h2>
+        <p class="mt-1 text-xs text-[#757575]">
+          {{ t('管理账号由主系统创建分配，此处只读；本系统自建账号可完整增删查改并分配角色。') }}
+        </p>
+      </div>
+      <el-button type="primary" @click="openCreate">{{ t('新增账号') }}</el-button>
     </div>
 
     <el-alert
@@ -249,19 +257,15 @@ const accountOption = {
 
     <el-alert v-if="error" type="error" :closable="false" @close="error = ''">{{ error }}</el-alert>
 
-    <div class="flex gap-2">
-      <el-input
-        v-model="keyword"
-        :placeholder="t('账号')"
-        clearable
-        class="w-64"
-        @keyup.enter="load"
-      />
-      <el-button @click="load">{{ t('查询') }}</el-button>
-      <el-button type="primary" @click="openCreate">{{ t('新增账号') }}</el-button>
-    </div>
-
-    <tvue-crud v-loading="loading" :option="accountOption" :data="accounts">
+    <tvue-crud
+      v-loading="loading"
+      :option="accountOption"
+      :data="accounts"
+      v-model:search="search"
+      @on-load="onLoad"
+      @search-change="onSearchChange"
+      @search-reset="onSearchReset"
+    >
       <template #accountType="{ row }">
         <el-tag v-if="row.isSubsystemAdmin" type="warning" size="small" effect="plain">
           {{ t('管理账号(主系统)') }}

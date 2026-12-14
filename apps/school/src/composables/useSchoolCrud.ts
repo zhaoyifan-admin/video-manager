@@ -23,6 +23,7 @@ export interface CrudColumn {
   prop: string
   type?: string
   search?: boolean
+  searchPlaceholder?: string
   width?: number
   minWidth?: number
   span?: number
@@ -181,8 +182,17 @@ export const useSchoolCrud = (resourceName: string) => {
     column: [] as CrudColumn[],
   })
 
+  /** 关键字跨列模糊匹配：后端 list 接口 keyword 参数，走 crud 内置搜索区（虚拟列，不在表格展示）。 */
+  const KEYWORD_COLUMN: CrudColumn = {
+    label: t('关键字'),
+    prop: 'keyword',
+    hide: true,
+    search: true,
+    searchPlaceholder: t('按关键字搜索'),
+  }
+
   const refreshColumns = (): void => {
-    option.column = buildColumns()
+    option.column = [...buildColumns(), KEYWORD_COLUMN]
   }
 
   /**
@@ -387,19 +397,6 @@ export const useSchoolCrud = (resourceName: string) => {
     await onLoad(page, search)
   }
 
-  /** 顶部关键字搜索：后端在若干文本列上做模糊匹配。 */
-  const keyword = ref('')
-
-  const onKeywordSearch = async (): Promise<void> => {
-    if (keyword.value) {
-      search.keyword = keyword.value
-    } else {
-      delete search.keyword
-    }
-    page.currentPage = 1
-    await onLoad(page, search)
-  }
-
   onMounted(() => { void initialize() })
 
   return {
@@ -412,14 +409,12 @@ export const useSchoolCrud = (resourceName: string) => {
     permission,
     loading,
     errorMessage,
-    keyword,
     reload,
     initialize,
     refreshColumns,
     onLoad,
     onSearchChange,
     onSearchReset,
-    onKeywordSearch,
     onSave,
     onUpdate,
     onDelete,
