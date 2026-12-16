@@ -32,18 +32,21 @@
       <template #name="{ row }">
         <span>{{ dictName(row as DictType) }}</span>
       </template>
-      <!-- 字典名称译文：中文源文案在上面「字典名称」录入，译文由语言注册表驱动 -->
+      <!-- 字典名称译文：中文源文案在上面「字典名称」录入；译文为「语言下拉 + 输入框」形态，
+           候选由「国际化管理」的语言注册表驱动，与字典项词条共用同一语言选中值（联动切换） -->
       <template #i18n-form="{ value }">
-        <div class="w-full flex flex-col gap-2">
-          <div v-for="lang in locale.translateOptions" :key="lang.code" class="flex items-center gap-3">
-            <span class="w-20 shrink-0 truncate text-xs text-[var(--el-text-color-secondary)]">{{ lang.label }}</span>
-            <el-input class="flex-1" :model-value="String(value?.[lang.code] || '')"
-                      :placeholder="t('选填，留空则显示中文')"
-                      @update:model-value="setI18nField(value, lang.code, $event)"/>
-          </div>
-          <div v-if="!locale.translateOptions.length" class="text-xs text-[var(--el-text-color-placeholder)]">
-            {{ t('请先在「国际化管理」中启用一种非中文语言') }}
-          </div>
+        <div v-if="locale.translateOptions.length" class="flex w-full items-center gap-2">
+          <el-select class="w-40 shrink-0" :model-value="currentI18nLang"
+                     @update:model-value="i18nLang = $event">
+            <el-option v-for="lang in locale.translateOptions" :key="lang.code"
+                       :label="lang.label" :value="lang.code"/>
+          </el-select>
+          <el-input class="flex-1" :model-value="String(value?.[currentI18nLang] || '')"
+                    :placeholder="t('选填，留空则显示中文')"
+                    @update:model-value="setI18nField(value, currentI18nLang, $event)"/>
+        </div>
+        <div v-else class="text-xs text-[var(--el-text-color-placeholder)]">
+          {{ t('请先在「国际化管理」中启用一种非中文语言') }}
         </div>
       </template>
     </tvue-crud>
@@ -68,18 +71,20 @@
         <template #label="{ row }">
           <span>{{ dictItemLabel(row as DictItem) }}</span>
         </template>
-        <!-- 字典项文案译文：中文源文案在「显示文案」录入 -->
+        <!-- 字典项文案译文：中文源文案在「显示文案」录入；同为「语言下拉 + 输入框」形态 -->
         <template #i18n-form="{ value }">
-          <div class="w-full flex flex-col gap-2">
-            <div v-for="lang in locale.translateOptions" :key="lang.code" class="flex items-center gap-3">
-              <span class="w-20 shrink-0 truncate text-xs text-[var(--el-text-color-secondary)]">{{ lang.label }}</span>
-              <el-input class="flex-1" :model-value="String(value?.[lang.code] || '')"
-                        :placeholder="t('选填，留空则显示中文')"
-                        @update:model-value="setI18nField(value, lang.code, $event)"/>
-            </div>
-            <div v-if="!locale.translateOptions.length" class="text-xs text-[var(--el-text-color-placeholder)]">
-              {{ t('请先在「国际化管理」中启用一种非中文语言') }}
-            </div>
+          <div v-if="locale.translateOptions.length" class="flex w-full items-center gap-2">
+            <el-select class="w-40 shrink-0" :model-value="currentI18nLang"
+                       @update:model-value="i18nLang = $event">
+              <el-option v-for="lang in locale.translateOptions" :key="lang.code"
+                         :label="lang.label" :value="lang.code"/>
+            </el-select>
+            <el-input class="flex-1" :model-value="String(value?.[currentI18nLang] || '')"
+                      :placeholder="t('选填，留空则显示中文')"
+                      @update:model-value="setI18nField(value, currentI18nLang, $event)"/>
+          </div>
+          <div v-else class="text-xs text-[var(--el-text-color-placeholder)]">
+            {{ t('请先在「国际化管理」中启用一种非中文语言') }}
           </div>
         </template>
       </tvue-crud>
@@ -91,7 +96,7 @@
 import {localizedMenu, t} from '@/locales'
 import {can, crudPermission} from '@/utils/permission'
 import {queryValue, useCrudSearch} from '@/utils/crud'
-import {onMounted, reactive, ref} from 'vue'
+import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {
   createDictItem, createDictType, deleteDictItem, deleteDictType, listDictItems,
@@ -117,6 +122,11 @@ const setI18nField = (target: Record<string, unknown> | undefined, lang: string,
   if (!target) return
   target[lang] = String(text ?? '')
 }
+
+/** 弹窗译文「下拉 + 输入框」形态：字典类型与字典项词条共用同一语言选中值
+ *  （空值回落首个已启用语言），候选由「国际化管理」的语言注册表驱动。 */
+const i18nLang = ref('')
+const currentI18nLang = computed(() => i18nLang.value || locale.translateOptions[0]?.code || '')
 
 const data = ref<DictType[]>([])
 const typeCrudRef = ref<{ tableForm?: Record<string, unknown> }>()

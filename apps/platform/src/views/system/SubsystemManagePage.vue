@@ -56,29 +56,36 @@
         <span v-else class="text-[var(--el-text-color-placeholder)]">—</span>
       </template>
 
-      <!-- 名称/简称译文：中文源在上面的「系统名称/简称」录入，译文列由「国际化管理」的语言注册表驱动 -->
-      <template #nameI18n-form="{ value, size }">
-        <div class="flex w-full flex-col gap-2">
-          <div v-for="lang in locale.translateOptions" :key="lang.code" class="flex items-center gap-3">
-            <el-tag type="primary" :size="size"
-                    class="w-20 shrink-0 truncate text-xs text-[var(--el-text-color-secondary)]">{{ lang.label }}
-            </el-tag>
-            <el-input class="flex-1" :model-value="String(value?.[lang.code] || '')"
-                      :placeholder="t('选填，留空则显示中文')"
-                      @update:model-value="setI18nField(value, lang.code, $event)"/>
-          </div>
+      <!-- 名称/简称译文：中文源在上面的「系统名称/简称」录入；译文为「语言下拉 + 输入框」形态，
+           候选由「国际化管理」的语言注册表驱动，两处共用同一语言选中值（联动切换） -->
+      <template #nameI18n-form="{ value }">
+        <div v-if="locale.translateOptions.length" class="flex w-full items-center gap-2">
+          <el-select class="w-40 shrink-0" :model-value="currentI18nLang"
+                     @update:model-value="i18nLang = $event" style="width: 30%">
+            <el-option v-for="lang in locale.translateOptions" :key="lang.code"
+                       :label="lang.label" :value="lang.code"/>
+          </el-select>
+          <el-input class="flex-1" :model-value="String(value?.[currentI18nLang] || '')"
+                    :placeholder="t('选填，留空则显示中文')"
+                    @update:model-value="setI18nField(value, currentI18nLang, $event)"/>
+        </div>
+        <div v-else class="text-xs text-[var(--el-text-color-placeholder)]">
+          {{ t('请先在「国际化管理」中启用一种非中文语言') }}
         </div>
       </template>
-      <template #shortNameI18n-form="{ value, size }">
-        <div class="flex w-full flex-col gap-2">
-          <div v-for="lang in locale.translateOptions" :key="lang.code" class="flex items-center gap-3">
-            <el-tag type="primary" :size="size"
-                    class="w-20 shrink-0 truncate text-xs text-[var(--el-text-color-secondary)]">{{ lang.label }}
-            </el-tag>
-            <el-input class="flex-1" :model-value="String(value?.[lang.code] || '')"
-                      :placeholder="t('选填，留空则显示中文')"
-                      @update:model-value="setI18nField(value, lang.code, $event)"/>
-          </div>
+      <template #shortNameI18n-form="{ value }">
+        <div v-if="locale.translateOptions.length" class="flex w-full items-center gap-2">
+          <el-select class="w-40 shrink-0" :model-value="currentI18nLang"
+                     @update:model-value="i18nLang = $event" style="width: 30%">
+            <el-option v-for="lang in locale.translateOptions" :key="lang.code"
+                       :label="lang.label" :value="lang.code"/>
+          </el-select>
+          <el-input class="flex-1" :model-value="String(value?.[currentI18nLang] || '')"
+                    :placeholder="t('选填，留空则显示中文')"
+                    @update:model-value="setI18nField(value, currentI18nLang, $event)"/>
+        </div>
+        <div v-else class="text-xs text-[var(--el-text-color-placeholder)]">
+          {{ t('请先在「国际化管理」中启用一种非中文语言') }}
         </div>
       </template>
     </tvue-crud>
@@ -89,7 +96,7 @@
 import { t } from '@/locales'
 import { crudPermission } from '../../utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AppIcon from '../../components/AppIcon.vue'
 import { useLocaleStore } from '../../stores/locale'
@@ -111,6 +118,10 @@ const setI18nField = (value: Record<string, string> | undefined, lang: string, t
   if (!value) return
   value[lang] = String(text ?? '')
 }
+
+/** 弹窗译文「下拉 + 输入框」形态：名称/简称词条共用同一语言选中值（空值回落首个语言）。 */
+const i18nLang = ref('')
+const currentI18nLang = computed(() => i18nLang.value || locale.translateOptions[0]?.code || '')
 
 const groupOptions = [
   { label: t('接入系统'), value: '接入系统' },
@@ -160,13 +171,12 @@ const permission = crudPermission({
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 160, index: true, searchSpan: 6,
   column: [
-    { label: t('子系统编码'), prop: 'code', search: true, width: 140, rules: [{ required: true, message: t('请输入子系统编码'), trigger: 'blur' }] },
-    { label: t('系统名称'), prop: 'name', search: true, span: 12, rules: [{ required: true, message: t('请输入系统名称'), trigger: 'blur' }] },
-    { label: t('简称'), prop: 'shortName', span: 12, width: 80 },
-    { label: t('名称词条'), prop: 'nameI18n', hide: true, span: 24, value: {} },
-    { label: t('简称词条'), prop: 'shortNameI18n', hide: true, span: 24, value: {} },
-    { label: t('一句话描述'), prop: 'description', span: 24 },
-    { label: t('跳转地址'), prop: 'path', span: 24, placeholder: t('例如 /main/workbench 或 https://example.com'),},
+    { label: t('系统编码'), prop: 'code', search: true, width: 140, order: 1, rules: [{ required: true, message: t('请输入子系统编码'), trigger: 'blur' }] },
+    { label: t('系统名称'), prop: 'name', search: true, rules: [{ required: true, message: t('请输入系统名称'), trigger: 'blur' }] },
+    { label: t('名称词条'), prop: 'nameI18n', hide: true, value: {} },
+    { label: t('简称'), prop: 'shortName', width: 80 },
+    { label: t('简称词条'), prop: 'shortNameI18n', hide: true, value: {} },
+    { label: t('跳转地址'), prop: 'path', order: 2, placeholder: t('例如 /main/workbench 或 https://example.com'),},
     { label: t('图标'), prop: 'icon', width: 100, span: 12, type: 'icon', iconList, clearable: true, placeholder: t('请选择图标'),},
     { label: t('分组'), prop: 'group', type: 'select', dicData: groupOptions, span: 12, width: 100, value: '接入系统' },
     { label: t('主色'), prop: 'accent', type: 'color', span: 12, hide: true, placeholder: '#7c5cff' },
@@ -174,7 +184,8 @@ const option = reactive<Record<string, unknown>>({
     { label: t('角标'), prop: 'badge', span: 12, hide: true },
     { label: t('排序'), prop: 'sortNo', type: 'number', span: 12, width: 90, value: 0 },
     { label: t('启用'), prop: 'enabled', type: 'switch', span: 12, width: 90, value: true },
-    { label: t('子系统登录验证码'), prop: 'captchaType', type: 'select', dicData: captchaTypeOptions, span: 12, width: 110, value: 'clickWord' },
+    { label: t('验证码方式'), prop: 'captchaType', type: 'select', dicData: captchaTypeOptions, span: 12, width: 110, value: 'clickWord' },
+    { label: t('描述'), prop: 'description', type: 'textarea', span: 24 },
   ],
 })
 

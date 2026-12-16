@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL('.', import.meta.url))
  */
 const failLoud = (label: string) => (proxy: { on(event: string, listener: (...args: unknown[]) => void): void }) => {
   proxy.on('error', (...args: unknown[]) => {
-    const err = args[0] as Error
+    const err = args[0] as NodeJS.ErrnoException
     const res = args[2] as unknown
     if (!(res instanceof http.ServerResponse)) return
     res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' })
