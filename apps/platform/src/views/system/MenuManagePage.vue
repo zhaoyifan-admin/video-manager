@@ -111,24 +111,25 @@
             <el-tag type="primary" effect="plain">{{ parentPathText }}</el-tag>
           </template>
 
-          <!-- 国际化词条：中文源文案在上面的「菜单名称」录入，译文列由「国际化管理」的语言注册表驱动 -->
-          <template #i18n-form="{ value, size }">
-            <div class="w-full flex flex-col gap-2">
-              <div v-for="lang in locale.translateOptions" :key="lang.code" class="flex items-center gap-3">
-                <el-tag type="primary" :size="size"
-                        class="w-20 shrink-0 truncate text-xs text-[var(--el-text-color-secondary)]">{{ lang.label }}
-                </el-tag>
-                <el-input class="flex-1" :model-value="String(value?.[lang.code] || '')"
-                          :placeholder="t('选填，留空则显示中文')"
-                          @update:model-value="setI18nField(value, lang.code, $event)"/>
-              </div>
-              <div v-if="!locale.translateOptions.length" class="text-xs text-[var(--el-text-color-placeholder)]">
-                {{ t('请先在「国际化管理」中启用一种非中文语言') }}
-              </div>
+          <!-- 国际化词条：中文源文案在上面的「菜单名称」录入；译文为「语言下拉 + 输入框」形态，
+               下拉切换语言（候选由「国际化管理」的语言注册表驱动），输入框编辑当前语言译文 -->
+          <template #i18n-form="{ value }">
+            <div v-if="locale.translateOptions.length" class="flex w-full items-center gap-2">
+              <el-select class="shrink-0" :model-value="currentI18nLang"
+                         @update:model-value="i18nLang = $event" style="width: 23%">
+                <el-option v-for="lang in locale.translateOptions" :key="lang.code"
+                           :label="lang.label" :value="lang.code"/>
+              </el-select>
+              <el-input class="flex-1" :model-value="String(value?.[currentI18nLang] || '')"
+                        :placeholder="t('选填，留空则显示中文')"
+                        @update:model-value="setI18nField(value, currentI18nLang, $event)"/>
+            </div>
+            <div v-else class="text-xs text-[var(--el-text-color-placeholder)]">
+              {{ t('请先在「国际化管理」中启用一种非中文语言') }}
             </div>
           </template>
 
-          <!-- 菜单弹窗底部的按钮动态列表，增删按钮不建菜单树节点 -->
+          <!-- 菜单弹窗底部的按钮动态列表，增删按钮不建菜单树节点；译文同为「语言下拉 + 输入框」形态 -->
           <template #buttons-form="{ value }">
             <div class="button-editor">
               <el-button v-if="!value || !value.length" class="button-add-empty" @click="addButton(-1)">
@@ -137,21 +138,17 @@
                 </el-icon>
                 <span>{{ t("新增") }}</span>
               </el-button>
-              <div v-for="(item, index) in (value || [])" :key="index" class="button-row">
+              <div v-for="(item, index) in (value || [])" :key="index" class="button-row items-center">
                 <el-input v-model="item.code" :placeholder="t('请输入按钮编码')"/>
                 <el-input v-model="item.desc" :placeholder="t('请输入按钮描述（中文）')"/>
-                <div class="flex flex-1 flex-wrap items-center gap-2">
-                  <div v-for="lang in locale.translateOptions" :key="lang.code"
-                       class="flex min-w-[190px] flex-1 items-center gap-2">
-                    <el-tag class="w-16 shrink-0 truncate text-xs text-[var(--el-text-color-secondary)]">{{
-                        lang.label
-                      }}
-                    </el-tag>
-                    <el-input class="flex-1" :model-value="String(item.i18n?.[lang.code] || '')"
-                              :placeholder="t('{lang} 描述（选填）', { lang: lang.label })"
-                              @update:model-value="setButtonI18n(item, lang.code, $event)"/>
-                  </div>
-                </div>
+                <el-select v-model="item.lang" class="shrink-0" style="width: 15%">
+                  <el-option v-for="lang in locale.translateOptions" :key="lang.code"
+                             :label="lang.label" :value="lang.code"/>
+                </el-select>
+                <el-input class="flex-1"
+                          :model-value="String(item.i18n?.[item.lang || defaultLang()] || '')"
+                          :placeholder="t('选填，留空则显示中文')"
+                          @update:model-value="setButtonI18n(item, item.lang || defaultLang(), $event)"/>
                 <el-button size="small" @click="addButton(index)">
                   <el-icon>
                     <Plus/>
@@ -472,8 +469,10 @@ const onBeforeOpen = (callback: () => void, boxType: string): void => {
     option.addTitle = operateType.value === 'addChild' ? '新增子菜单' : t("新增菜单")
   }
   if (!Array.isArray(form.buttons)) form.buttons = []
-  form.buttons = (form.buttons as MenuButton[]).map(b => ({...b, i18n: {...(b.i18n || {})}}))
+  form.buttons = (form.buttons as MenuButton[]).map(b => ({...b, i18n: {...(b.i18n || {})}, lang: defaultLang()}))
   form.i18n = {...((form.i18n as Record<string, string>) || {})}
+  // 译文语言下拉回落首个已启用语言
+  i18nLang.value = ''
   // 存量菜单的 gear/user 等短名映射到 Element Plus；FA / iconfont 显式值补齐为可渲染 class
   form.icon = normalizeIcon(form.icon) || form.icon
   // 归属系统强制取左侧系统树当前节点，防止编辑历史跨系统数据时把菜单挂到别的系统。
@@ -607,17 +606,23 @@ const setI18nField = (target: Record<string, unknown> | undefined, lang: string,
   target[lang] = String(text ?? '')
 }
 
-const setButtonI18n = (item: MenuButton, lang: string, text: unknown): void => {
+const setButtonI18n = (item: MenuButton & { lang?: string }, lang: string, text: unknown): void => {
   if (!item.i18n) item.i18n = {}
   item.i18n[lang] = String(text ?? '')
 }
+
+/** 弹窗译文「下拉 + 输入框」形态：i18nLang 为菜单译文的下拉选中语言（空值回落首个语言），
+ *  按钮行译文语言存到行数据的临时字段 lang（仅表单内使用，提交 payload 不含它）。 */
+const defaultLang = (): string => locale.translateOptions[0]?.code || ''
+const i18nLang = ref('')
+const currentI18nLang = computed(() => i18nLang.value || defaultLang())
 
 const addButton = (rawIndex: number | string): void => {
   const form = crudRef.value?.tableForm
   if (!form) return
   if (!Array.isArray(form.buttons)) form.buttons = []
   const index = Number(rawIndex)
-  ;(form.buttons as MenuButton[]).splice(index + 1, 0, {id: 0, code: '', desc: '', i18n: {}})
+  ;(form.buttons as MenuButton[]).splice(index + 1, 0, {id: 0, code: '', desc: '', i18n: {}, lang: defaultLang()} as MenuButton)
 }
 
 const removeButton = (rawIndex: number | string): void => {
@@ -802,7 +807,6 @@ onMounted(() => {
 
 .button-row {
   display: flex;
-  align-items: center;
   gap: 12px;
   margin-bottom: 8px;
 }
