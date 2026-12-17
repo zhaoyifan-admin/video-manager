@@ -16,20 +16,6 @@
       <span v-if="notices.unread" class="tool-badge">{{ notices.unread > 99 ? '99+' : notices.unread }}</span>
     </div>
 
-    <!-- 版本信息：子系统无版本管理页，在此查看当前版本与更新记录 -->
-    <div
-      class="tool-btn tool-btn--version"
-      role="button"
-      tabindex="0"
-      :title="t('版本信息')"
-      :aria-label="t('版本信息')"
-      @click="showVersion"
-      @keydown.enter="showVersion"
-      @keydown.space.prevent="showVersion"
-    >
-      <VbenIcon name="tags" :size="16" />
-    </div>
-
     <!-- 刷新 -->
     <div
       v-if="theme.widgetRefresh"
@@ -163,7 +149,6 @@ import { useNoticeStore } from '../../stores/notices'
 import { useTabsStore } from '../../stores/tabs'
 import { useThemeStore } from '../../stores/theme'
 import { gotoSchoolLogin } from '../../utils/navigation'
-import { showVersionInfo } from '../../utils/updatePrompt'
 
 const emit = defineEmits<{ openSettings: [] }>()
 const router = useRouter()
@@ -175,7 +160,6 @@ const tabs = useTabsStore()
 const user = computed(() => auth.user)
 
 const openNotices = (): void => { void router.push('/notices') }
-const showVersion = (): void => { void showVersionInfo('school') }
 const refresh = (): void => { window.location.reload() }
 
 // 主题切换：全局圆形揭示动画由 store 处理，这里只传触发坐标；图标做弹入反馈

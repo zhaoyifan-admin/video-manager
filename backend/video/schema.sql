@@ -1033,34 +1033,6 @@ CREATE TABLE IF NOT EXISTS sys_notice_receipt (
   CONSTRAINT fk_receipt_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='公告已回执：以是否存在回执判定已读，撤回不清空';
 
--- 应用版本：前端包上传/发布/应用/回滚（apply/rollback 仅管理员；普通用户仅收通知）。
-CREATE TABLE IF NOT EXISTS sys_app_version (
-  id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY COMMENT '版本 ID',
-  sub_code     VARCHAR(64) NOT NULL DEFAULT 'main' COMMENT '所属系统编码：main/video/property/school',
-  version      VARCHAR(32) NOT NULL COMMENT '版本号（semver，如 1.4.0）',
-  description  TEXT COMMENT '更新描述：发布后随通知下发并在更新确认弹窗展示',
-  file_name    VARCHAR(255) NOT NULL DEFAULT '' COMMENT '包文件名（zip）',
-  file_size    BIGINT NOT NULL DEFAULT 0 COMMENT '包大小（字节）',
-  file_hash    VARCHAR(64) NOT NULL DEFAULT '' COMMENT '包 sha256 校验值',
-  status       ENUM('DRAFT','PUBLISHED','ROLLED_BACK') NOT NULL DEFAULT 'DRAFT' COMMENT '状态：草稿/已发布/已回滚',
-  created_by   INT UNSIGNED NULL COMMENT '上传人 users.id',
-  created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '上传时间',
-  published_at DATETIME NULL DEFAULT NULL COMMENT '发布时间（发布时下发更新通知）',
-  applied_at   DATETIME NULL DEFAULT NULL COMMENT '最近一次应用到 dist 的时间',
-  applied_by   INT UNSIGNED NULL COMMENT '最近一次应用人 users.id',
-  UNIQUE KEY uk_sub_version (sub_code, version),
-  KEY idx_version_status (status, sub_code)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='应用版本：前端包上传/发布/应用/回滚';
-
--- 版本更新回执：普通用户「知道了」落 IGNORED，管理员应用落 UPDATED；触达与采纳统计。
-CREATE TABLE IF NOT EXISTS sys_version_ack (
-  version_id INT UNSIGNED NOT NULL COMMENT '版本 ID，指向 sys_app_version.id',
-  user_id    INT UNSIGNED NOT NULL COMMENT '用户 users.id',
-  action     ENUM('UPDATED','IGNORED') NOT NULL COMMENT 'UPDATED=已应用/已刷新，IGNORED=知晓',
-  ack_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '回执时间，重复确认不覆盖',
-  PRIMARY KEY (version_id, user_id)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='版本更新回执：触达与采纳统计';
-
 INSERT IGNORE INTO sys_config (config_key, config_value, config_group, value_type, cache_flag, remark)
 VALUES
   ('dict_version', '1', 'system', 'number', 0, '字典缓存版本号：字典变更后递增'),
@@ -1130,23 +1102,6 @@ VALUES
   ('system-notice-publish', 'system-notice', 'BUTTON', '发布公告', '', '', '', 'system:notice:publish', 184, 0, 0),
   ('system-notice-withdraw', 'system-notice', 'BUTTON', '撤回公告', '', '', '', 'system:notice:withdraw', 185, 0, 0),
   ('system-notice-read', 'notice-center', 'BUTTON', '查看通知', '', '', '', 'system:notice:read', 401, 0, 0);
-
--- 版本管理：上传/发布/应用/回滚/删除草稿；admin 角色经下方全量授权自动获得，
--- manager 不授予（应用更新仅管理员可触发，普通用户仅收通知）。
-INSERT IGNORE INTO sys_menu
-  (menu_code, parent_code, menu_type, title, route_path, component_key, icon_key, permission_code, sort_no, visible_flag, cache_flag)
-VALUES
-  ('system-version', 'system-root', 'MENU', '版本管理', '/main/system/version', 'VersionManagePage', 'upload', 'system:version:list', 190, 1, 0),
-  ('system-version-create',  'system-version', 'BUTTON', '上传版本', '', '', '', 'system:version:create',  191, 0, 0),
-  ('system-version-publish', 'system-version', 'BUTTON', '发布版本', '', '', '', 'system:version:publish', 192, 0, 0),
-  ('system-version-apply',   'system-version', 'BUTTON', '应用更新', '', '', '', 'system:version:apply',   193, 0, 0),
-  ('system-version-rollback','system-version', 'BUTTON', '回滚版本', '', '', '', 'system:version:rollback',194, 0, 0),
-  ('system-version-delete',  'system-version', 'BUTTON', '删除草稿', '', '', '', 'system:version:delete',  195, 0, 0);
-
-INSERT IGNORE INTO sys_menu_component
-  (sub_code, component_key, label, component_path, sort_no)
-VALUES
-  ('main', 'VersionManagePage', '版本管理', 'system/VersionManagePage.vue', 145);
 
 UPDATE sys_menu m
 JOIN sys_menu p ON p.menu_code = m.parent_code
@@ -1460,7 +1415,6 @@ JOIN (
   UNION ALL SELECT 'system-dict', 'Dictionary Management'
   UNION ALL SELECT 'system-config', 'Config Settings'
   UNION ALL SELECT 'system-notice', 'Notices'
-  UNION ALL SELECT 'system-version', 'Version Management'
   UNION ALL SELECT 'system-i18n', 'Internationalization Management'
   UNION ALL SELECT 'log-operation', 'Operation Logs'
   UNION ALL SELECT 'log-login', 'Login Logs'

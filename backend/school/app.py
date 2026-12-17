@@ -212,9 +212,7 @@ def create_app() -> Flask:
             return fail("静态资源不存在", 404)
         if path.startswith("api/"):
             return fail("接口不存在", 404)
-        resp = send_from_directory(DIST_DIR, "index.html")
-        resp.headers["Cache-Control"] = "no-cache"
-        return resp
+        return send_from_directory(DIST_DIR, "index.html")
 
     @app.errorhandler(Exception)
     def handle_error(error):
