@@ -8,8 +8,8 @@ const http = axios.create({
   timeout: 10000,
 })
 
-let onUnauthorized: (() => void) | null = null
-export const setUnauthorizedHandler = (fn: (() => void) | null): void => {
+let onUnauthorized: ((kicked?: boolean) => void) | null = null
+export const setUnauthorizedHandler = (fn: ((kicked?: boolean) => void) | null): void => {
   onUnauthorized = fn
 }
 
@@ -25,7 +25,8 @@ http.interceptors.response.use(
   (err: AxiosError<ApiResult<unknown>>) => {
     const config = err.config as RequestConfig | undefined
     if (err.response?.status === 401 && !config?._skipAuthRedirect) {
-      onUnauthorized?.()
+      // kicked=true 表示同账号新登录互踢，前端弹「已在其他设备登录」提示
+      onUnauthorized?.(Boolean(err.response.data?.kicked))
     }
     return Promise.reject(new Error(err.response?.data?.msg || t('网络错误，请确认后端服务已启动')))
   },
@@ -1112,3 +1113,34 @@ export const saveCustomerRoleScope = (
     url: `/system/customers/${customerId}/roles/${roleId}/scope`,
     method: 'PUT', data: { dataScope, deptIds },
   })
+
+// ---------- 第三方图标源（存 sys_config key=icon_sources） ----------
+
+export interface IconSource {
+  name: string
+  url: string
+}
+
+/** 读取图标源列表：四端启动时注入样式/脚本并解析可选图标；未登录时静默失败。 */
+export const fetchIconSources = (): Promise<IconSource[]> =>
+  request<{ items: IconSource[] }>({
+    url: '/system/icon-sources', method: 'GET', _skipAuthRedirect: true,
+  }).then(data => data?.items || [])
+
+/** 保存图标源：复用通用参数接口，key=icon_sources（json 类型）。 */
+export const saveIconSources = async (sources: IconSource[]): Promise<void> => {
+  const value = JSON.stringify(sources)
+  const payload = {
+    key: 'icon_sources', value, valueType: 'json', group: 'system',
+    remark: '菜单第三方图标源（阿里 iconfont 等）',
+  }
+  const listed = await request<{ items: Array<{ id: number; key: string }> }>({
+    url: '/system/configs', method: 'GET', params: { keyword: 'icon_sources', page: 1, pageSize: 10 },
+  })
+  const existing = (listed?.items || []).find(item => item.key === 'icon_sources')
+  if (existing) {
+    await request({ url: `/system/configs/${existing.id}`, method: 'PUT', data: payload })
+  } else {
+    await request({ url: '/system/configs', method: 'POST', data: payload })
+  }
+}

@@ -34,6 +34,8 @@ export default defineConfig(({ mode }) => {
       emptyOutDir: true,
     },
     server: {
+      // 监听地址走 VITE_HOST（0.0.0.0 = 内网可访问；缺省仅本机）
+      host: env.VITE_HOST || 'localhost',
       port: devPort,
       // dev 必须独占端口：被占用直接报错退出，禁止静默漂移造成「改了没生效」假象
       strictPort: true,
@@ -41,6 +43,7 @@ export default defineConfig(({ mode }) => {
     },
     preview: {
       // preview 与 dev 错开端口（+100），避免静态预览占用 dev 端口被误当成开发服务器
+      host: env.VITE_HOST || 'localhost',
       port: devPort + 100,
       strictPort: true,
       proxy: apiProxy,

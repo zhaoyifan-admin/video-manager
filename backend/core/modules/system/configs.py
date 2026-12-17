@@ -219,3 +219,28 @@ def refresh_configs():
     """主动刷新参数缓存：递增版本号并清空本进程相关缓存。"""
     _bump_version()
     return ok({"refreshed": True})
+
+
+@bp.get("/icon-sources")
+@require_login
+def icon_sources():
+    """第三方图标源列表（阿里 iconfont 等），存 sys_config key=icon_sources（json）。
+
+    四端前端启动时读取以注入样式/脚本并解析可选图标；写入复用通用参数接口
+    （system:config:create / update），此处只读且登录即可用，免权限码。
+    """
+    row = db.query(
+        "SELECT config_value FROM sys_config WHERE config_key = 'icon_sources'", one=True
+    )
+    if not row:
+        return ok({"items": []})
+    try:
+        parsed = json.loads(row["config_value"])
+        items = [
+            {"name": str(item.get("name") or "").strip() or "未命名源",
+             "url": str(item.get("url") or "").strip()}
+            for item in parsed if isinstance(item, dict) and str(item.get("url") or "").strip()
+        ]
+    except (ValueError, TypeError):
+        items = []
+    return ok({"items": items})

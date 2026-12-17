@@ -62,6 +62,13 @@
               </el-icon>
               <span>{{ t("批量删除") }}</span>
             </el-button>
+            <!-- 第三方图标源管理：保存 iconfont 等外链后，「阿里图标」页签自动接入源内真实图标 -->
+            <el-button v-permission="'system:config:update'" plain :size="size" @click="iconSourceOpen = true">
+              <el-icon>
+                <PictureFilled/>
+              </el-icon>
+              <span>{{ t("图标源") }}</span>
+            </el-button>
             <span class="menu-home-tip">{{ t('每个系统只能有一个主页，设置后原主页自动取消') }}</span>
           </template>
 
@@ -165,6 +172,9 @@
         </tvue-crud>
       </section>
     </div>
+
+    <!-- 第三方图标源管理：保存后图标选择器与各端菜单渲染即时生效 -->
+    <IconSourceManager v-model:visible="iconSourceOpen" />
   </div>
 </template>
 
@@ -175,16 +185,20 @@ import {useCrudSearch} from '@/utils/crud'
 import {computed, nextTick, onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {
-  createMenu, deleteMenu, getComponentOptions, listActiveSubsystems, listMenus, updateMenu,
-  type MenuButton, type MenuItem,
+  createMenu, deleteMenu, getComponentOptions, listActiveSubsystems, listMenus,
+  updateMenu, type MenuButton, type MenuItem,
 } from '@/api'
 import AppIcon from '../../components/AppIcon.vue'
-import {Folder, House, Menu, Monitor, School, VideoPlay} from '@element-plus/icons-vue'
+import IconSourceManager from '../../components/IconSourceManager.vue'
+import {Delete, Folder, House, Menu, Monitor, PictureFilled, Plus, School, VideoPlay} from '@element-plus/icons-vue'
 import {useLocaleStore} from '@/stores/locale'
 import {iconList, normalizeIcon, resolveIcon} from '@/utils/icons'
 
 type MenuType = MenuItem['type']
 type OperateType = 'add' | 'addChild' | 'edit'
+
+// ---------- 第三方图标源管理（弹窗逻辑见 IconSourceManager 组件） ----------
+const iconSourceOpen = ref(false)
 
 type FormColumn = {
   prop: string

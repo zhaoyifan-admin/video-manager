@@ -213,20 +213,17 @@ export const useTabsStore = defineStore('tabs', {
       return this.finishBatchClose(removed, path)
     },
 
-    /** 关闭全部标签（含固定标签）：清空后导航到首页，并屏蔽首页路径，
-     *  避免路由 watcher 立即把首页补回导致「关不干净」。 */
+    /** 关闭全部标签：固定标签（首页/工作台）保留，只清非固定标签；
+     *  激活页被关闭时导航回保留的首页标签，返回需要导航的路径（无则 null）。 */
     closeAll(): string | null {
       if (!this.tabs.length) return null
-      const removed = this.tabs.map(item => item.path)
-      this.suppressMany(removed)
-      this.tabs = []
-      const target = this.homePath || removed[0]
-      this.activePath = target
-      this.persist()
-      window.setTimeout(() => {
-        for (const path of removed) this.release(path)
-      }, 1000)
-      return target
+      const removed = this.tabs.filter(item => !item.fixed).map(item => item.path)
+      if (!removed.length) return null
+      this.tabs = this.tabs.filter(item => item.fixed)
+      const keepPath = this.tabs.some(item => item.path === this.activePath)
+        ? this.activePath
+        : (this.tabs.find(item => item.path === this.homePath)?.path || this.tabs[0]?.path || '')
+      return this.finishBatchClose(removed, keepPath)
     },
 
     reset(): void {

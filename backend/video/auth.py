@@ -1,4 +1,5 @@
 """认证工具：密码哈希、会话登录态、登录校验装饰器"""
+import secrets
 from functools import wraps
 
 from flask import g, has_app_context, jsonify, session
@@ -7,6 +8,9 @@ from werkzeug.security import check_password_hash, generate_password_hash
 import db
 
 SESSION_KEY = "user_id"
+SESSION_TOKEN_KEY = "session_token"
+
+KICKED_MSG = "您的账号已在其他设备登录，您已被迫下线"
 
 
 def hash_password(password):
@@ -20,24 +24,39 @@ def verify_password(password_hash, password):
 
 
 def set_login(user_id):
-    """写入登录态（cookie 签名会话）"""
+    """写入登录态（cookie 签名会话）并登记会话令牌。
+
+    同账号互踢：每次登录生成新令牌写入 users.session_token，旧会话所持
+    旧令牌在下次请求校验时失配，即被判定下线（配合 require_login 的提示）。
+    """
+    token = secrets.token_hex(16)
+    db.execute("UPDATE users SET session_token = %s WHERE id = %s", (token, user_id))
     session[SESSION_KEY] = user_id
+    session[SESSION_TOKEN_KEY] = token
     session.permanent = True  # 配合 PERMANENT_SESSION_LIFETIME 长效保持
 
 
 def clear_login():
     """清除登录态"""
     session.pop(SESSION_KEY, None)
+    session.pop(SESSION_TOKEN_KEY, None)
 
 
 def current_user():
-    """返回当前登录用户（dict：id/username/role/created_at/avatar），未登录返回 None"""
+    """返回当前登录用户（dict：id/username/role/created_at/avatar），未登录或被踢返回 None"""
     uid = session.get(SESSION_KEY)
     if not uid:
         return None
-    return db.query(
-        "SELECT id, username, role, created_at, avatar FROM users WHERE id = %s", (uid,), one=True
+    user = db.query(
+        "SELECT id, username, role, created_at, avatar, session_token FROM users WHERE id = %s", (uid,), one=True
     )
+    if not user:
+        return None
+    # 同账号互踢：库中令牌已被新登录刷新，而本会话仍持旧令牌（或未登记）→ 视为已下线。
+    # 库中令牌为空串（从未在新版登录）时保持兼容，不判定下线。
+    if (user.get("session_token") or "") and session.get(SESSION_TOKEN_KEY) != user["session_token"]:
+        return None
+    return user
 
 
 def is_super_admin(user):
@@ -160,12 +179,18 @@ def require_auditor(fn):
 
 
 def require_login(fn):
-    """视图装饰器：未登录返回 401；登录后通过 g.user 注入当前用户"""
+    """视图装饰器：未登录返回 401；登录后通过 g.user 注入当前用户。
+
+    会话残留 user_id 但令牌校验失败（同账号新登录互踢）时，返回带
+    kicked 标记的 401，前端据此弹出「已在其他设备登录」的下线提示。
+    """
 
     @wraps(fn)
     def wrapper(*args, **kwargs):
         user = current_user()
         if not user:
+            if session.get(SESSION_KEY):
+                return jsonify({"code": 1, "msg": KICKED_MSG, "kicked": True, "data": None}), 401
             return jsonify({"code": 1, "msg": "未登录或登录已过期"}), 401
         g.user = user
         return fn(*args, **kwargs)

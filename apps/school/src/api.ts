@@ -22,9 +22,9 @@ const platformHttp = axios.create({
   withCredentials: true,
 })
 
-let unauthorizedHandler: (() => void) | null = null
+let unauthorizedHandler: ((kicked?: boolean) => void) | null = null
 
-export const setUnauthorizedHandler = (handler: () => void): void => {
+export const setUnauthorizedHandler = (handler: ((kicked?: boolean) => void) | null): void => {
   unauthorizedHandler = handler
 }
 
@@ -32,7 +32,10 @@ const attachUnauthorized = (client: typeof http): void => {
   client.interceptors.response.use(
     (response: AxiosResponse) => response,
     (error) => {
-      if (error?.response?.status === 401) unauthorizedHandler?.()
+      if (error?.response?.status === 401) {
+        // kicked=true 表示同账号新登录互踢，前端弹「已在其他设备登录」提示
+        unauthorizedHandler?.(Boolean(error?.response?.data?.kicked))
+      }
       return Promise.reject(error)
     },
   )

@@ -1,3 +1,31 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+
+# 依赖版本集中管理（Vben Admin 式 catalog：各包 package.json 用 "catalog:" 引用，
+# 版本只在此处维护一份，升级/对齐改这里即可，杜绝多端版本漂移）。
+# 内部包不用 catalog：包间依赖一律 "workspace:*"。
+catalog:
+  # ---------- 运行时依赖 ----------
+  vue: ^3.5.46
+  vue-router: ^5.5.3
+  pinia: ^4.1.0
+  '@pinia/colada': ^1.4.9
+  '@vue/compiler-sfc': ^3.5.46
+  '@vue/devtools-api': ^8.2.1
+  vue-i18n: ^11.4.24
+  element-plus: ^2.14.8
+  '@element-plus/icons-vue': ^2.3.2
+  '@zhaoyifannan/tvue': 3.9.11-beta.5
+  axios: ^1.21.1
+  crypto-js: ^4.2.0
+  '@fortawesome/fontawesome-free': ^7.3.1
+  # ---------- 构建与开发依赖 ----------
+  vite: ^8.4.0
+  '@vitejs/plugin-vue': ^6.0.11
+  tailwindcss: ^4.3.5
+  '@tailwindcss/vite': ^4.3.5
+  typescript: ^5.9.3
+  vue-tsc: ^3.3.14
+  '@types/node': ^22.15.0
+  '@types/crypto-js': ^4.2.2

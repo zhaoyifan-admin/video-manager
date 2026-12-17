@@ -11,7 +11,7 @@ import os
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
-from flask import Flask, g, jsonify, request, send_from_directory
+from flask import Flask, g, jsonify, request, send_from_directory, session
 from flask.json.provider import DefaultJSONProvider
 from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
@@ -166,6 +166,10 @@ def create_app() -> Flask:
         """
         user = current_user()
         if not user:
+            # 会话残留 user_id 但令牌失配 → 被新登录踢下线，前端弹下线提示
+            from .auth import KICKED_MSG, SESSION_KEY
+            if session.get(SESSION_KEY):
+                return jsonify({"code": 1, "msg": KICKED_MSG, "kicked": True, "data": None}), 401
             return jsonify({"code": 1, "msg": "未登录或登录已过期", "data": None}), 401
         from core.customer_context import customer_id_of, sub_permissions
         from core.rbac import load_identity
@@ -191,6 +195,9 @@ def create_app() -> Flask:
         """当前用户可见的智慧校园菜单树（源自平台 sys_menu，sub_code = school）。"""
         user = current_user()
         if not user:
+            from .auth import KICKED_MSG, SESSION_KEY
+            if session.get(SESSION_KEY):
+                return jsonify({"code": 1, "msg": KICKED_MSG, "kicked": True, "data": None}), 401
             return jsonify({"code": 1, "msg": "未登录或登录已过期", "data": None}), 401
         from core.rbac import load_subtree_menus
         tree = load_subtree_menus(user, "school")

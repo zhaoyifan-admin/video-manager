@@ -4,6 +4,72 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+catalogs:
+  default:
+    '@element-plus/icons-vue':
+      specifier: ^2.3.2
+      version: 2.3.2
+    '@fortawesome/fontawesome-free':
+      specifier: ^7.3.1
+      version: 7.3.1
+    '@pinia/colada':
+      specifier: ^1.4.9
+      version: 1.4.9
+    '@tailwindcss/vite':
+      specifier: ^4.3.5
+      version: 4.3.5
+    '@types/crypto-js':
+      specifier: ^4.2.2
+      version: 4.2.2
+    '@types/node':
+      specifier: ^22.15.0
+      version: 22.20.7
+    '@vitejs/plugin-vue':
+      specifier: ^6.0.11
+      version: 6.0.11
+    '@vue/compiler-sfc':
+      specifier: ^3.5.46
+      version: 3.5.46
+    '@vue/devtools-api':
+      specifier: ^8.2.1
+      version: 8.2.1
+    '@zhaoyifannan/tvue':
+      specifier: 3.9.11-beta.5
+      version: 3.9.11-beta.5
+    axios:
+      specifier: ^1.21.1
+      version: 1.21.1
+    crypto-js:
+      specifier: ^4.2.0
+      version: 4.2.0
+    element-plus:
+      specifier: ^2.14.8
+      version: 2.14.8
+    pinia:
+      specifier: ^4.1.0
+      version: 4.1.0
+    tailwindcss:
+      specifier: ^4.3.5
+      version: 4.3.5
+    typescript:
+      specifier: ^5.9.3
+      version: 5.9.3
+    vite:
+      specifier: ^8.4.0
+      version: 8.4.0
+    vue:
+      specifier: ^3.5.46
+      version: 3.5.46
+    vue-i18n:
+      specifier: ^11.4.24
+      version: 11.4.24
+    vue-router:
+      specifier: ^5.5.3
+      version: 5.5.3
+    vue-tsc:
+      specifier: ^3.3.14
+      version: 3.3.14
+
 importers:
 
   .:
@@ -24,248 +90,248 @@ importers:
   apps/platform:
     dependencies:
       '@element-plus/icons-vue':
-        specifier: ^2.3.2
+        specifier: 'catalog:'
         version: 2.3.2(vue@3.5.46(typescript@5.9.3))
       '@fortawesome/fontawesome-free':
-        specifier: ^7.3.1
+        specifier: 'catalog:'
         version: 7.3.1
       '@pinia/colada':
-        specifier: ^1.4.9
+        specifier: 'catalog:'
         version: 1.4.9(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))
       '@video-manager/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@vue/compiler-sfc':
-        specifier: ^3.5.46
+        specifier: 'catalog:'
         version: 3.5.46
       '@vue/devtools-api':
-        specifier: ^8.2.1
+        specifier: 'catalog:'
         version: 8.2.1
       '@zhaoyifannan/tvue':
-        specifier: 3.9.11-beta.5
+        specifier: 'catalog:'
         version: 3.9.11-beta.5(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))
       axios:
-        specifier: ^1.21.1
+        specifier: 'catalog:'
         version: 1.21.1
       crypto-js:
-        specifier: ^4.2.0
+        specifier: 'catalog:'
         version: 4.2.0
       element-plus:
-        specifier: ^2.14.8
+        specifier: 'catalog:'
         version: 2.14.8(vue@3.5.46(typescript@5.9.3))
       pinia:
-        specifier: ^4.1.0
+        specifier: 'catalog:'
         version: 4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.46(typescript@5.9.3))
       vue:
-        specifier: ^3.5.46
+        specifier: 'catalog:'
         version: 3.5.46(typescript@5.9.3)
       vue-i18n:
-        specifier: ^11.4.24
+        specifier: 'catalog:'
         version: 11.4.24(vue@3.5.46(typescript@5.9.3))
       vue-router:
-        specifier: ^5.5.3
+        specifier: 'catalog:'
         version: 5.5.3(@pinia/colada@1.4.9(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3)))(@vue/compiler-sfc@3.5.46)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.46(typescript@5.9.3)))(rolldown@1.3.4)(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))(vue@3.5.46(typescript@5.9.3))
     devDependencies:
       '@tailwindcss/vite':
-        specifier: ^4.3.5
+        specifier: 'catalog:'
         version: 4.3.5(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))
       '@types/crypto-js':
-        specifier: ^4.2.2
+        specifier: 'catalog:'
         version: 4.2.2
       '@types/node':
-        specifier: ^22.15.0
+        specifier: 'catalog:'
         version: 22.20.7
       '@vitejs/plugin-vue':
-        specifier: ^6.0.11
+        specifier: 'catalog:'
         version: 6.0.11(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))(vue@3.5.46(typescript@5.9.3))
       tailwindcss:
-        specifier: ^4.3.5
+        specifier: 'catalog:'
         version: 4.3.5
       typescript:
-        specifier: ^5.9.3
+        specifier: 'catalog:'
         version: 5.9.3
       vite:
-        specifier: ^8.4.0
+        specifier: 'catalog:'
         version: 8.4.0(@types/node@22.20.7)(jiti@2.7.0)
       vue-tsc:
-        specifier: ^3.3.14
+        specifier: 'catalog:'
         version: 3.3.14(typescript@5.9.3)
 
   apps/property:
     dependencies:
       '@element-plus/icons-vue':
-        specifier: ^2.3.2
+        specifier: 'catalog:'
         version: 2.3.2(vue@3.5.46(typescript@5.9.3))
       '@video-manager/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@zhaoyifannan/tvue':
-        specifier: 3.9.11-beta.3
-        version: 3.9.11-beta.3(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))
+        specifier: 'catalog:'
+        version: 3.9.11-beta.5(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))
       axios:
-        specifier: ^1.21.1
+        specifier: 'catalog:'
         version: 1.21.1
       crypto-js:
-        specifier: ^4.2.0
+        specifier: 'catalog:'
         version: 4.2.0
       element-plus:
-        specifier: ^2.14.8
+        specifier: 'catalog:'
         version: 2.14.8(vue@3.5.46(typescript@5.9.3))
       pinia:
-        specifier: ^4.1.0
+        specifier: 'catalog:'
         version: 4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.46(typescript@5.9.3))
       vue:
-        specifier: ^3.5.46
+        specifier: 'catalog:'
         version: 3.5.46(typescript@5.9.3)
       vue-i18n:
-        specifier: ^11.4.24
+        specifier: 'catalog:'
         version: 11.4.24(vue@3.5.46(typescript@5.9.3))
       vue-router:
-        specifier: ^5.5.3
+        specifier: 'catalog:'
         version: 5.5.3(@pinia/colada@1.4.9(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3)))(@vue/compiler-sfc@3.5.46)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.46(typescript@5.9.3)))(rolldown@1.3.4)(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))(vue@3.5.46(typescript@5.9.3))
     devDependencies:
       '@tailwindcss/vite':
-        specifier: ^4.3.5
+        specifier: 'catalog:'
         version: 4.3.5(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))
       '@types/crypto-js':
-        specifier: ^4.2.2
+        specifier: 'catalog:'
         version: 4.2.2
       '@types/node':
-        specifier: ^22.15.0
+        specifier: 'catalog:'
         version: 22.20.7
       '@vitejs/plugin-vue':
-        specifier: ^6.0.11
+        specifier: 'catalog:'
         version: 6.0.11(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))(vue@3.5.46(typescript@5.9.3))
       tailwindcss:
-        specifier: ^4.3.5
+        specifier: 'catalog:'
         version: 4.3.5
       typescript:
-        specifier: ^5.9.3
+        specifier: 'catalog:'
         version: 5.9.3
       vite:
-        specifier: ^8.4.0
+        specifier: 'catalog:'
         version: 8.4.0(@types/node@22.20.7)(jiti@2.7.0)
       vue-tsc:
-        specifier: ^3.3.14
+        specifier: 'catalog:'
         version: 3.3.14(typescript@5.9.3)
 
   apps/school:
     dependencies:
       '@element-plus/icons-vue':
-        specifier: ^2.3.2
+        specifier: 'catalog:'
         version: 2.3.2(vue@3.5.46(typescript@5.9.3))
       '@video-manager/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@zhaoyifannan/tvue':
-        specifier: 3.9.11-beta.5
+        specifier: 'catalog:'
         version: 3.9.11-beta.5(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))
       axios:
-        specifier: ^1.21.1
+        specifier: 'catalog:'
         version: 1.21.1
       crypto-js:
-        specifier: ^4.2.0
+        specifier: 'catalog:'
         version: 4.2.0
       element-plus:
-        specifier: ^2.14.8
+        specifier: 'catalog:'
         version: 2.14.8(vue@3.5.46(typescript@5.9.3))
       pinia:
-        specifier: ^4.1.0
+        specifier: 'catalog:'
         version: 4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.46(typescript@5.9.3))
       vue:
-        specifier: ^3.5.46
+        specifier: 'catalog:'
         version: 3.5.46(typescript@5.9.3)
       vue-i18n:
-        specifier: ^11.4.24
+        specifier: 'catalog:'
         version: 11.4.24(vue@3.5.46(typescript@5.9.3))
       vue-router:
-        specifier: ^5.5.3
+        specifier: 'catalog:'
         version: 5.5.3(@pinia/colada@1.4.9(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3)))(@vue/compiler-sfc@3.5.46)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.46(typescript@5.9.3)))(rolldown@1.3.4)(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))(vue@3.5.46(typescript@5.9.3))
     devDependencies:
       '@tailwindcss/vite':
-        specifier: ^4.3.5
+        specifier: 'catalog:'
         version: 4.3.5(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))
       '@types/crypto-js':
-        specifier: ^4.2.2
+        specifier: 'catalog:'
         version: 4.2.2
       '@types/node':
-        specifier: ^22.15.0
+        specifier: 'catalog:'
         version: 22.20.7
       '@vitejs/plugin-vue':
-        specifier: ^6.0.11
+        specifier: 'catalog:'
         version: 6.0.11(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))(vue@3.5.46(typescript@5.9.3))
       tailwindcss:
-        specifier: ^4.3.5
+        specifier: 'catalog:'
         version: 4.3.5
       typescript:
-        specifier: ^5.9.3
+        specifier: 'catalog:'
         version: 5.9.3
       vite:
-        specifier: ^8.4.0
+        specifier: 'catalog:'
         version: 8.4.0(@types/node@22.20.7)(jiti@2.7.0)
       vue-tsc:
-        specifier: ^3.3.14
+        specifier: 'catalog:'
         version: 3.3.14(typescript@5.9.3)
 
   apps/video:
     dependencies:
       '@fortawesome/fontawesome-free':
-        specifier: ^7.3.1
+        specifier: 'catalog:'
         version: 7.3.1
       '@pinia/colada':
-        specifier: ^1.4.9
+        specifier: 'catalog:'
         version: 1.4.9(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))
       '@video-manager/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@vue/compiler-sfc':
-        specifier: ^3.5.46
+        specifier: 'catalog:'
         version: 3.5.46
       '@vue/devtools-api':
-        specifier: ^8.2.1
+        specifier: 'catalog:'
         version: 8.2.1
       axios:
-        specifier: ^1.21.1
+        specifier: 'catalog:'
         version: 1.21.1
       pinia:
-        specifier: ^4.1.0
+        specifier: 'catalog:'
         version: 4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.46(typescript@5.9.3))
       vue:
-        specifier: ^3.5.46
+        specifier: 'catalog:'
         version: 3.5.46(typescript@5.9.3)
       vue-i18n:
-        specifier: ^11.4.24
+        specifier: 'catalog:'
         version: 11.4.24(vue@3.5.46(typescript@5.9.3))
       vue-router:
-        specifier: ^5.5.3
+        specifier: 'catalog:'
         version: 5.5.3(@pinia/colada@1.4.9(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3)))(@vue/compiler-sfc@3.5.46)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.46(typescript@5.9.3)))(rolldown@1.3.4)(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))(vue@3.5.46(typescript@5.9.3))
     devDependencies:
       '@tailwindcss/vite':
-        specifier: ^4.3.5
+        specifier: 'catalog:'
         version: 4.3.5(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))
       '@types/node':
-        specifier: ^22.15.0
+        specifier: 'catalog:'
         version: 22.20.7
       '@vitejs/plugin-vue':
-        specifier: ^6.0.11
+        specifier: 'catalog:'
         version: 6.0.11(vite@8.4.0(@types/node@22.20.7)(jiti@2.7.0))(vue@3.5.46(typescript@5.9.3))
       tailwindcss:
-        specifier: ^4.3.5
+        specifier: 'catalog:'
         version: 4.3.5
       typescript:
-        specifier: ^5.9.3
+        specifier: 'catalog:'
         version: 5.9.3
       vite:
-        specifier: ^8.4.0
+        specifier: 'catalog:'
         version: 8.4.0(@types/node@22.20.7)(jiti@2.7.0)
       vue-tsc:
-        specifier: ^3.3.14
+        specifier: 'catalog:'
         version: 3.3.14(typescript@5.9.3)
 
   packages/shared:
     devDependencies:
       typescript:
-        specifier: ^5.9.3
+        specifier: 'catalog:'
         version: 5.9.3
 
 packages:
@@ -700,13 +766,6 @@ packages:
     engines: {node: '>=22'}
     peerDependencies:
       vue: ^3.5.0
-
-  '@zhaoyifannan/tvue@3.9.11-beta.3':
-    resolution: {integrity: sha512-NAIP0LOLplPtFLUvY5APKEyQgoDyfSOra7jTUlC8wmjqsbtYKZEoN/Iy5vQcnKLHe20gMkHtPjQOnU46sFeXbg==}
-    peerDependencies:
-      '@element-plus/icons-vue': '>=2.0.0'
-      element-plus: '>=2.2.0'
-      vue: '>=3.2.0'
 
   '@zhaoyifannan/tvue@3.9.11-beta.5':
     resolution: {integrity: sha512-aojrknYzB3mENhY2hhv0mv8IdZUFRvjDInfQ/BVpAGrTsCwjIBk98a8ZCof8+izPtSQK8jeH/0rTBvL9fH5vvQ==}
@@ -1671,22 +1730,6 @@ snapshots:
   '@vueuse/shared@15.0.0(vue@3.5.46(typescript@5.9.3))':
     dependencies:
       vue: 3.5.46(typescript@5.9.3)
-
-  '@zhaoyifannan/tvue@3.9.11-beta.3(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))':
-    dependencies:
-      '@element-plus/icons-vue': 2.3.2(vue@3.5.46(typescript@5.9.3))
-      async-validator: 4.2.5
-      axios: 0.21.4
-      countup.js: 1.9.3
-      dayjs: 1.11.23
-      element-plus: 2.14.8(vue@3.5.46(typescript@5.9.3))
-      lodash: 4.18.1
-      lodash-es: 4.18.1
-      qrcode-generator: 2.0.4
-      tailwindcss: 4.3.5
-      vue: 3.5.46(typescript@5.9.3)
-    transitivePeerDependencies:
-      - debug
 
   '@zhaoyifannan/tvue@3.9.11-beta.5(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))':
     dependencies:

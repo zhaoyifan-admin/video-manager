@@ -1,4 +1,5 @@
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
+import { reactive } from 'vue'
 
 /**
  * 菜单图标统一走 tvue 原生的 tvue-input-icon。
@@ -195,7 +196,10 @@ const fontAwesomeItems = makeItems(fontAwesomeSolidNames, fontAwesomeLabels, nam
 const fontAwesomeBrandItems = makeItems(fontAwesomeBrandNames, fontAwesomeLabels, name => `fa-brands fa-${name}`)
 const iconfontItems = makeItems(iconfontSymbolNames, iconfontLabels, name => `iconfont icon-${name}`)
 
-/** 供 tvue-input-icon 使用的分组图标列表 */
+/** 「阿里图标」页签列表：初始为静态兜底表，接入图标源后整体替换为源内真实图标 */
+export const iconfontTabList = reactive<IconListItem[]>([...iconfontItems])
+
+/** 供 tvue-input-icon 使用的分组图标列表（「阿里图标」页签为响应式数组，随图标源动态填充） */
 export const iconList: IconListTab[] = [
   {
     label: '常用',
@@ -212,7 +216,7 @@ export const iconList: IconListTab[] = [
   { label: 'Element Plus', prop: 'element', list: elementItems },
   { label: 'FontAwesome', prop: 'fontawesome', list: fontAwesomeItems },
   { label: 'FA 品牌', prop: 'fontawesome-brands', list: fontAwesomeBrandItems },
-  { label: '阿里图标', prop: 'iconfont', list: iconfontItems },
+  { label: '阿里图标', prop: 'iconfont', list: iconfontTabList },
 ]
 
 /**
@@ -273,4 +277,71 @@ export const resolveIcon = (value: unknown): ResolvedIcon => {
 export const iconComponentName = (value: unknown): string => {
   const icon = resolveIcon(value)
   return icon.kind === 'el' ? icon.value : ''
+}
+
+// ---------- 第三方图标源（sys_config key=icon_sources，经 /api/system/icon-sources 下发） ----------
+
+export interface IconSource {
+  name: string
+  url: string
+}
+
+/** 把 //at.alicdn.com 形式的协议相对地址补全为当前协议绝对地址 */
+const absoluteUrl = (raw: string): string =>
+  raw.startsWith('//') ? `${window.location.protocol}${raw}` : raw
+
+/** 注入 iconfont Symbol 脚本（<script> 执行后 <symbol id="icon-xxx"> 注册到页面） */
+const loadIconSymbolScript = (raw: string): void => {
+  if (typeof document === 'undefined') return
+  const src = absoluteUrl(raw)
+  const exists = Array.from(document.querySelectorAll<HTMLScriptElement>('script[data-iconfont-src]'))
+    .some(script => script.dataset.iconfontSrc === src)
+  if (exists) return
+  const script = document.createElement('script')
+  script.src = src
+  script.dataset.iconfontSrc = src
+  document.head.appendChild(script)
+}
+
+/** 从源文件文本解析图标名：font-class CSS（.icon-xxx:before）与 Symbol JS（id="icon-xxx"）两种形态 */
+const parseSourceIconNames = (text: string, url: string): { kind: 'css' | 'symbol'; names: string[] } => {
+  const isJs = url.split('?')[0].endsWith('.js') || text.includes('<symbol')
+  const re = isJs ? /id="icon-([a-zA-Z0-9_-]+)"/g : /\.icon-([a-zA-Z0-9_-]+):before/g
+  const names: string[] = []
+  let match: RegExpExecArray | null
+  while ((match = re.exec(text)) !== null) {
+    if (!names.includes(match[1])) names.push(match[1])
+  }
+  return { kind: isJs ? 'symbol' : 'css', names }
+}
+
+/**
+ * 应用图标源配置：注入样式/脚本使菜单图标真实字形可见，
+ * 并解析源内全部图标名填充「阿里图标」选择页签（解析失败保留静态兜底表）。
+ */
+export const setIconSources = async (sources: IconSource[]): Promise<void> => {
+  if (!Array.isArray(sources) || !sources.length) return
+  const urls = sources.map(item => String(item?.url || '').trim()).filter(Boolean)
+  loadIconfontStyles(urls.filter(url => !url.split('?')[0].endsWith('.js')))
+  urls.filter(url => url.split('?')[0].endsWith('.js')).forEach(loadIconSymbolScript)
+
+  const collected: IconListItem[] = []
+  await Promise.all(urls.map(async url => {
+    try {
+      const resp = await fetch(absoluteUrl(url), { mode: 'cors' })
+      if (!resp.ok) return
+      const { kind, names } = parseSourceIconNames(await resp.text(), url)
+      names.forEach(name => {
+        const value = kind === 'symbol' ? `#icon-${name}` : `iconfont icon-${name}`
+        if (!collected.some(item => item.value === value)) {
+          collected.push({ label: name, value, size: 20 })
+        }
+      })
+    } catch {
+      // CDN 不通 / CORS 受限时保留静态兜底表，不阻塞启动
+    }
+  }))
+  if (collected.length) {
+    iconfontTabList.splice(0, iconfontTabList.length, ...collected)
+  }
 }

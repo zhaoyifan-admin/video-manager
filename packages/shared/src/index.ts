@@ -2,6 +2,8 @@ export interface ApiResult<T> {
   code: number
   msg: string
   data: T
+  /** 同账号互踢下线标记：仅 401 且会话被新登录挤掉时为 true */
+  kicked?: boolean
 }
 
 export type UserRole = 'admin' | 'manager' | 'user'

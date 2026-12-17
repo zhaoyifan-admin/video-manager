@@ -221,6 +221,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash VARCHAR(255) NOT NULL COMMENT '密码哈希（pbkdf2）',
   role          VARCHAR(20) NOT NULL DEFAULT 'user' COMMENT '角色：user 普通用户 / manager 管理员 / admin 超级管理员',
   avatar        VARCHAR(255) NOT NULL DEFAULT '' COMMENT '头像相对路径（uploads/avatars/...），空串表示未设置，前端回退为首字母',
+  session_token VARCHAR(64) NOT NULL DEFAULT '' COMMENT '当前有效会话令牌：登录时刷新，同账号新登录使旧会话失效（互踢下线）；空串表示尚无有效会话',
   created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '注册时间'
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='用户表：登录账号，密码存哈希（pbkdf2）';
 
@@ -234,9 +235,23 @@ SET @avatar_ddl = IF(
   "ALTER TABLE users ADD COLUMN avatar VARCHAR(255) NOT NULL DEFAULT '' COMMENT '头像相对路径（uploads/avatars/...），空串表示未设置' AFTER role",
   'SELECT ''users.avatar 已存在，跳过补列'' AS msg'
 );
-PREPARE stmt FROM @avatar_ddl;
-EXECUTE stmt;
-DEALLOCATE PREPARE stmt;
+PREPARE avatar_stmt FROM @avatar_ddl;
+EXECUTE avatar_stmt;
+DEALLOCATE PREPARE avatar_stmt;
+
+-- 存量库升级：补齐 session_token 列（幂等）——同账号互踢下线的会话令牌
+SET @session_token_exists = (
+  SELECT COUNT(*) FROM information_schema.columns
+  WHERE table_schema = DATABASE() AND table_name = 'users' AND column_name = 'session_token'
+);
+SET @session_token_ddl = IF(
+  @session_token_exists = 0,
+  "ALTER TABLE users ADD COLUMN session_token VARCHAR(64) NOT NULL DEFAULT '' COMMENT '当前有效会话令牌：登录时刷新，同账号新登录使旧会话失效（互踢下线）' AFTER avatar",
+  'SELECT ''users.session_token 已存在，跳过补列'' AS msg'
+);
+PREPARE session_token_stmt FROM @session_token_ddl;
+EXECUTE session_token_stmt;
+DEALLOCATE PREPARE session_token_stmt;
 
 -- 合集：把多部影片归到一组（剧集 / 系列），可按合集筛选
 CREATE TABLE IF NOT EXISTS collections (

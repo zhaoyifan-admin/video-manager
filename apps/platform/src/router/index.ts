@@ -1,8 +1,12 @@
+import { ElMessageBox } from 'element-plus'
 import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
 import { staticRoutes, globalFallbackRoute, getDefaultConsolePath } from './static'
 import { hasPermission, syncConsoleRoutes, resetDynamicRoutes } from './dynamic'
 import { useAuthStore } from '../stores/auth'
 import { setUnauthorizedHandler } from '../api'
+import { t } from '@/locales'
+
+let kickAlertActive = false
 
 const router = createRouter({
   history: createWebHistory(),
@@ -44,12 +48,24 @@ router.beforeEach(async (to: RouteLocationNormalized) => {
   return true
 })
 
-setUnauthorizedHandler(() => {
+setUnauthorizedHandler((kicked?: boolean) => {
   const auth = useAuthStore()
   auth.resetAuth()
   resetDynamicRoutes(router)
   if (router.currentRoute.value.name !== 'login') {
-    router.push({ name: 'login' })
+    if (kicked) {
+      // 同账号互踢：阻断式提示后回登录页（防抖，避免并发 401 弹多个框）
+      if (!kickAlertActive) {
+        kickAlertActive = true
+        ElMessageBox.alert(t('您的账号已在其他设备登录，您已被迫下线'), t('下线通知'), { type: 'warning' })
+          .finally(() => {
+            kickAlertActive = false
+            router.push({ name: 'login' })
+          })
+      }
+    } else {
+      router.push({ name: 'login' })
+    }
   }
 })
 

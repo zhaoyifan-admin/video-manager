@@ -242,7 +242,7 @@ const buildGrantTree = (items: MenuItem[]): GrantTreeNode[] =>
 const customerOptions = ref<CustomerChoice[]>([])
 
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, index: true, searchSpan: 6, searchMenuSpan: 24,
+  card: true, border: false, stripe: true, index: true, searchMenuSpan: 6,
   column: [
     {
       // 表单恢复原有联动（tvue 内置 cascader 机制）：客户变化时按该客户订阅
@@ -287,7 +287,7 @@ const option = reactive<Record<string, unknown>>({
     {label: t("排序"), prop: 'sortNo', type: 'number', span: 12, hide: true},
     {label: t("用户数"), prop: 'userCount', display: false, width: 90},
     {label: t("状态"), prop: 'enabled', type: 'switch', span: 12, value: true},
-    {label: t("内置"), prop: 'builtIn', width: 80},
+    {label: t("内置"), prop: 'builtIn', type: 'switch', width: 80},
     {label: t("备注"), prop: 'remark', type: 'textarea', span: 24},
   ],
 })

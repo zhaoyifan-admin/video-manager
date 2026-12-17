@@ -6,11 +6,13 @@ import os
 import re
 import uuid
 
-from flask import Blueprint, g, request, send_file
+from flask import Blueprint, g, request, send_file, session
 
 import config
 import db
 from auth import (
+    KICKED_MSG,
+    SESSION_KEY,
     clear_login,
     current_user,
     hash_password,
@@ -224,6 +226,9 @@ def logout():
 def me():
     user = current_user()
     if not user:
+        # 会话残留 user_id 但令牌失配 → 被新登录踢下线，前端弹下线提示
+        if session.get(SESSION_KEY):
+            return jsonify({"code": 1, "msg": KICKED_MSG, "kicked": True}), 401
         return fail("未登录", 401)
     return ok(_public(user))
 

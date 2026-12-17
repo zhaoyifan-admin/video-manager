@@ -41,4 +41,10 @@ for (const [name, component] of Object.entries(ElementPlusIconsVue)) {
   app.component(name, component)
 }
 app.directive('permission', permissionDirective)
+// 平台保存的第三方图标源：未登录静默跳过，登录后刷新页面即注入生效
+import axios from 'axios'
+import { setIconSources } from './utils/icons'
+axios.get('/api/system/icon-sources', { withCredentials: true, timeout: 5000 })
+  .then(resp => { if (resp.data?.code === 0) setIconSources(resp.data?.data?.items || []) })
+  .catch(() => {})
 app.mount('#app')

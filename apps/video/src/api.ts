@@ -15,12 +15,12 @@ const http = axios.create({
 })
 
 // 后端契约：{code, msg, data}，code === 0 表示成功。
-// 401（未登录/登录过期）时触发全局回调（main.ts 注册，跳转登录页）；
+// 401（未登录/登录过期/被新登录互踢）时触发全局回调（main.ts 注册，跳转登录页）；
 // 带 _skipAuthRedirect 标记的认证接口自身处理 401，不触发跳转
 type VideoRequestConfig = AxiosRequestConfig & { _skipAuthRedirect?: boolean }
 
-let onUnauthorized: (() => void) | null = null
-export const setUnauthorizedHandler = (fn: (() => void) | null): void => {
+let onUnauthorized: ((kicked?: boolean) => void) | null = null
+export const setUnauthorizedHandler = (fn: ((kicked?: boolean) => void) | null): void => {
   onUnauthorized = fn
 }
 
@@ -30,10 +30,11 @@ http.interceptors.response.use(
     if (body && body.code === 0) return body.data as never
     return Promise.reject(new Error(body?.msg || t('请求失败')))
   },
-  (err: AxiosError<{ msg?: string }>) => {
+  (err: AxiosError<{ msg?: string; kicked?: boolean }>) => {
     const config = err.config as VideoRequestConfig | undefined
     if (err.response?.status === 401 && !config?._skipAuthRedirect) {
-      onUnauthorized?.()
+      // kicked=true 表示同账号新登录互踢，跳主系统登录页时携带提示标记
+      onUnauthorized?.(Boolean(err.response.data?.kicked))
     }
     return Promise.reject(new Error(err.response?.data?.msg || t('网络错误，请确认后端服务已启动')))
   },

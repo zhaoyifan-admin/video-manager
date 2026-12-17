@@ -274,3 +274,35 @@ export const iconComponentName = (value: unknown): string => {
   const icon = resolveIcon(value)
   return icon.kind === 'el' ? icon.value : ''
 }
+
+// ---------- 第三方图标源（平台 sys_config icon_sources，经 /api/system/icon-sources 下发） ----------
+
+/** 把 //at.alicdn.com 形式的协议相对地址补全为当前协议绝对地址 */
+const absoluteIconSourceUrl = (raw: string): string =>
+  raw.startsWith('//') ? `${window.location.protocol}${raw}` : raw
+
+/** 注入 iconfont Symbol 脚本（<script> 执行后 <symbol id="icon-xxx"> 注册到页面，供 #icon-xxx 渲染） */
+const loadIconSymbolScript = (raw: string): void => {
+  if (typeof document === 'undefined') return
+  const src = absoluteIconSourceUrl(raw)
+  const exists = Array.from(document.querySelectorAll<HTMLScriptElement>('script[data-iconfont-src]'))
+    .some(script => script.dataset.iconfontSrc === src)
+  if (exists) return
+  const script = document.createElement('script')
+  script.src = src
+  script.dataset.iconfontSrc = src
+  document.head.appendChild(script)
+}
+
+/**
+ * 应用平台保存的图标源：css 链接注入样式表、js 链接注入 Symbol 脚本，
+ * 使菜单里的 iconfont / #icon-xxx 图标在本子系统渲染出真实字形。
+ */
+export const setIconSources = (sources: Array<{ name?: string; url?: string }>): void => {
+  if (!Array.isArray(sources) || !sources.length) return
+  const urls = sources.map(item => String(item?.url || '').trim()).filter(Boolean)
+  if (typeof loadIconfontStyles === 'function') {
+    loadIconfontStyles(urls.filter(url => !url.split('?')[0].endsWith('.js')))
+  }
+  urls.filter(url => url.split('?')[0].endsWith('.js')).forEach(loadIconSymbolScript)
+}

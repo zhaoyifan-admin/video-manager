@@ -30,10 +30,11 @@ const videoHref = (path: string): string => {
 }
 
 // 统一登录入口在主系统：子系统不自行要求账号密码，过期后带原路径回到 /login。
-const gotoMainLogin = (redirect?: string): void => {
+const gotoMainLogin = (redirect?: string, kicked?: boolean): void => {
   const from = `${window.location.pathname}${window.location.search}${window.location.hash}`
   const target = redirect || videoHref(from)
-  window.location.assign(`/login?redirect=${encodeURIComponent(target)}`)
+  const kickMark = kicked ? '&kicked=1' : ''
+  window.location.assign(`/login?redirect=${encodeURIComponent(target)}${kickMark}`)
 }
 
 const routes: RouteRecordRaw[] = [
@@ -63,10 +64,11 @@ router.beforeEach(async (to) => {
   return true
 })
 
-// 任意接口返回 401（登录过期）：清空登录态并回到主系统入口，登录后原路返回
-setUnauthorizedHandler(() => {
+// 任意接口返回 401（登录过期 / 被新登录互踢）：清空登录态并回到主系统入口，登录后原路返回；
+// 被踢时 URL 携带 kicked=1，由主系统登录页弹出下线提示
+setUnauthorizedHandler((kicked?: boolean) => {
   useAuthStore().resetAuth()
-  gotoMainLogin()
+  gotoMainLogin(undefined, kicked)
 })
 
 // 根组件：路由视图 + 全局 Toast / 确认框（全部手写，无 UI 框架）

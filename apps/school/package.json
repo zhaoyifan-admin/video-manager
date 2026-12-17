@@ -10,25 +10,25 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@element-plus/icons-vue": "^2.3.2",
+    "@element-plus/icons-vue": "catalog:",
     "@video-manager/shared": "workspace:*",
-    "@zhaoyifannan/tvue": "3.9.11-beta.5",
-    "axios": "^1.21.1",
-    "crypto-js": "^4.2.0",
-    "element-plus": "^2.14.8",
-    "pinia": "^4.1.0",
-    "vue": "^3.5.46",
-    "vue-i18n": "^11.4.24",
-    "vue-router": "^5.5.3"
+    "@zhaoyifannan/tvue": "catalog:",
+    "axios": "catalog:",
+    "crypto-js": "catalog:",
+    "element-plus": "catalog:",
+    "pinia": "catalog:",
+    "vue": "catalog:",
+    "vue-i18n": "catalog:",
+    "vue-router": "catalog:"
   },
   "devDependencies": {
-    "@tailwindcss/vite": "^4.3.5",
-    "@types/crypto-js": "^4.2.2",
-    "@types/node": "^22.15.0",
-    "@vitejs/plugin-vue": "^6.0.11",
-    "tailwindcss": "^4.3.5",
-    "typescript": "^5.9.3",
-    "vite": "^8.4.0",
-    "vue-tsc": "^3.3.14"
+    "@tailwindcss/vite": "catalog:",
+    "@types/crypto-js": "catalog:",
+    "@types/node": "catalog:",
+    "@vitejs/plugin-vue": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vue-tsc": "catalog:"
   }
 }

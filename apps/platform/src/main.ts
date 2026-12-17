@@ -10,7 +10,8 @@ import Tvue from '@zhaoyifannan/tvue'
 import '@zhaoyifannan/tvue/dist/index.css'
 // FontAwesome Free（solid / brands）供菜单图标选择器与侧边栏共用
 import '@fortawesome/fontawesome-free/css/all.min.css'
-import { loadIconfontStyles } from './utils/icons'
+import { loadIconfontStyles, setIconSources } from './utils/icons'
+import { fetchIconSources } from './api'
 import './theme.css'
 import './console-theme.css'
 import router from './router'
@@ -42,6 +43,7 @@ for (const [name, component] of Object.entries(ElementPlusIconsVue)) {
   app.component(name, component)
 }
 app.directive('permission', permissionDirective)
-// 用户在 utils/icons.ts 的 ICONFONT_CSS_URLS 中配置阿里 iconfont 项目链接后自动加载
+// 静态兜底 iconfont 样式 + 已保存的第三方图标源（sys_config icon_sources）：注入样式/脚本并解析可选图标
 loadIconfontStyles()
+fetchIconSources().then(setIconSources).catch(() => {})
 app.mount('#app')

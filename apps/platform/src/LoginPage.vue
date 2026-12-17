@@ -189,8 +189,9 @@
 
 <script setup lang="ts">
 import { t } from '@/locales'
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { getAuthConfig, login } from './api'
 import { useAuthStore } from './stores/auth'
 import { useThemeStore } from './stores/theme'
@@ -205,6 +206,14 @@ const router = useRouter()
 const auth = useAuthStore()
 const theme = useThemeStore()
 const locale = useLocaleStore()
+
+// 视频子系统等跨端被踢时经 URL 参数带提示（video 端无 element-plus，提示统一在登录页展示）
+onMounted(() => {
+  if (route.query.kicked === '1') {
+    ElMessage.warning(t('您的账号已在其他设备登录，您已被迫下线'))
+    router.replace({ query: { ...route.query, kicked: undefined } })
+  }
+})
 
 // 主题切换：带圆形揭示动画，偏好与登录后主系统共享
 const toggleTheme = (event: MouseEvent): void => {
