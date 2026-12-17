@@ -40,7 +40,7 @@ const option = reactive<Record<string, unknown>>({
     { label: t("排序"), prop: 'sortNo', type: 'number', span: 12, hide: true },
     { label: t("用户数"), prop: 'userCount', addDisplay: false, editDisplay: false, width: 90 },
     { label: t("状态"), prop: 'enabled', type: 'switch', span: 12, value: true },
-    { label: t("备注"), prop: 'remark', span: 24 },
+    { label: t("备注"), prop: 'remark', type: 'textarea', span: 24 },
   ],
 })
 

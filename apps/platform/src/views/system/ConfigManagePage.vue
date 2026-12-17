@@ -55,15 +55,15 @@ const option = reactive<Record<string, unknown>>({
   addBtn: true, editBtn: true, delBtn: true,
   column: [
     {label: t("参数键"), prop: 'key', search: true, width: 190},
-    {label: t("参数值"), prop: 'value', span: 24},
-    {label: t("分组"), prop: 'group', search: true, span: 12, value: 'system'},
+    {label: t("参数值"), prop: 'value'},
+    {label: t("分组"), prop: 'group', search: true, value: 'system'},
     {
       label: t("值类型"), prop: 'valueType', type: 'select', dicData: valueTypes,
-      props: {label: 'label', value: 'value'}, span: 12, value: 'string',
+      props: {label: 'label', value: 'value'}, value: 'string',
     },
-    {label: t("参与缓存"), prop: 'cache', type: 'switch', span: 12, value: true},
+    {label: t("参与缓存"), prop: 'cache', type: 'switch', value: true},
     {label: t("内核参数"), prop: 'builtIn', addDisplay: false, editDisplay: false, width: 90},
-    {label: t("备注"), prop: 'remark', span: 24},
+    {label: t("备注"), prop: 'remark', type: 'textarea', span: 24},
   ],
 })
 

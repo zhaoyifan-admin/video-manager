@@ -36,12 +36,12 @@
            候选由「国际化管理」的语言注册表驱动，与字典项词条共用同一语言选中值（联动切换） -->
       <template #i18n-form="{ value }">
         <div v-if="locale.translateOptions.length" class="flex w-full items-center gap-2">
-          <el-select class="w-40 shrink-0" :model-value="currentI18nLang"
+          <el-select class="flex-1 shrink-0" :model-value="currentI18nLang"
                      @update:model-value="i18nLang = $event">
             <el-option v-for="lang in locale.translateOptions" :key="lang.code"
                        :label="lang.label" :value="lang.code"/>
           </el-select>
-          <el-input class="flex-1" :model-value="String(value?.[currentI18nLang] || '')"
+          <el-input class="flex-3" :model-value="String(value?.[currentI18nLang] || '')"
                     :placeholder="t('选填，留空则显示中文')"
                     @update:model-value="setI18nField(value, currentI18nLang, $event)"/>
         </div>
@@ -74,12 +74,12 @@
         <!-- 字典项文案译文：中文源文案在「显示文案」录入；同为「语言下拉 + 输入框」形态 -->
         <template #i18n-form="{ value }">
           <div v-if="locale.translateOptions.length" class="flex w-full items-center gap-2">
-            <el-select class="w-40 shrink-0" :model-value="currentI18nLang"
+            <el-select class="flex-1 shrink-0" :model-value="currentI18nLang"
                        @update:model-value="i18nLang = $event">
               <el-option v-for="lang in locale.translateOptions" :key="lang.code"
                          :label="lang.label" :value="lang.code"/>
             </el-select>
-            <el-input class="flex-1" :model-value="String(value?.[currentI18nLang] || '')"
+            <el-input class="flex-3" :model-value="String(value?.[currentI18nLang] || '')"
                       :placeholder="t('选填，留空则显示中文')"
                       @update:model-value="setI18nField(value, currentI18nLang, $event)"/>
           </div>
@@ -141,9 +141,9 @@ const option = reactive<Record<string, unknown>>({
     {label: t("字典编码"), prop: 'code', search: true, width: 160},
     {label: t("字典名称"), prop: 'name', search: true, span: 12},
     {label: t("字典项数"), prop: 'itemCount', addDisplay: false, editDisplay: false, width: 100},
-    {label: t("状态"), prop: 'enabled', type: 'switch', span: 12, value: true},
-    {label: t("备注"), prop: 'remark', span: 24},
-    {label: t("国际化词条"), prop: 'i18n', hide: true, span: 24, display: true},
+    {label: t("状态"), prop: 'enabled', type: 'switch', value: true},
+    {label: t("国际化词条"), prop: 'i18n', hide: true, display: true},
+    {label: t("备注"), prop: 'remark', type: 'textarea', span: 24},
   ],
 })
 

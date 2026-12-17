@@ -120,15 +120,15 @@
 
           <!-- 国际化词条：中文源文案在上面的「菜单名称」录入；译文为「语言下拉 + 输入框」形态，
                下拉切换语言（候选由「国际化管理」的语言注册表驱动），输入框编辑当前语言译文 -->
-          <template #i18n-form="{ value }">
+          <template #i18n-form="{ value, size }">
             <div v-if="locale.translateOptions.length" class="flex w-full items-center gap-2">
               <el-select class="shrink-0" :model-value="currentI18nLang"
-                         @update:model-value="i18nLang = $event" style="width: 23%">
+                         @update:model-value="i18nLang = $event" :size="size" style="width: 23%">
                 <el-option v-for="lang in locale.translateOptions" :key="lang.code"
                            :label="lang.label" :value="lang.code"/>
               </el-select>
               <el-input class="flex-1" :model-value="String(value?.[currentI18nLang] || '')"
-                        :placeholder="t('选填，留空则显示中文')"
+                        :placeholder="t('选填，留空则显示中文')" :size="size"
                         @update:model-value="setI18nField(value, currentI18nLang, $event)"/>
             </div>
             <div v-else class="text-xs text-[var(--el-text-color-placeholder)]">
@@ -137,31 +137,31 @@
           </template>
 
           <!-- 菜单弹窗底部的按钮动态列表，增删按钮不建菜单树节点；译文同为「语言下拉 + 输入框」形态 -->
-          <template #buttons-form="{ value }">
+          <template #buttons-form="{ value, size }">
             <div class="button-editor">
-              <el-button v-if="!value || !value.length" class="button-add-empty" @click="addButton(-1)">
+              <el-button v-if="!value || !value.length" :size="size" class="button-add-empty" @click="addButton(-1)">
                 <el-icon>
                   <Plus/>
                 </el-icon>
                 <span>{{ t("新增") }}</span>
               </el-button>
               <div v-for="(item, index) in (value || [])" :key="index" class="button-row items-center">
-                <el-input v-model="item.code" :placeholder="t('请输入按钮编码')"/>
-                <el-input v-model="item.desc" :placeholder="t('请输入按钮描述（中文）')"/>
-                <el-select v-model="item.lang" class="shrink-0" style="width: 15%">
+                <el-input v-model="item.code" :size="size" :placeholder="t('请输入按钮编码')"/>
+                <el-input v-model="item.desc" :size="size" :placeholder="t('请输入按钮描述（中文）')"/>
+                <el-select v-model="item.lang" :size="size" class="shrink-0" style="width: 15%">
                   <el-option v-for="lang in locale.translateOptions" :key="lang.code"
                              :label="lang.label" :value="lang.code"/>
                 </el-select>
-                <el-input class="flex-1"
+                <el-input class="flex-1" :size="size"
                           :model-value="String(item.i18n?.[item.lang || defaultLang()] || '')"
                           :placeholder="t('选填，留空则显示中文')"
                           @update:model-value="setButtonI18n(item, item.lang || defaultLang(), $event)"/>
-                <el-button size="small" @click="addButton(index)">
+                <el-button type="primary" :size="size" @click="addButton(index)">
                   <el-icon>
                     <Plus/>
                   </el-icon>
                 </el-button>
-                <el-button size="small" @click="removeButton(index)">
+                <el-button type="danger" :size="size" @click="removeButton(index)">
                   <el-icon>
                     <Minus/>
                   </el-icon>
@@ -255,8 +255,8 @@ const fillComponentNameMap = (dic: Record<'DIR' | 'MENU', ComponentDic> | null):
 }
 
 const typeText: Record<MenuType, string> = {DIR: t("目录"), MENU: t("菜单"), BUTTON: t("按钮")}
-const typeTag: Record<MenuType, 'info' | 'primary' | 'warning'> = {
-  DIR: 'info', MENU: 'primary', BUTTON: 'warning',
+const typeTag: Record<MenuType, 'warning' | 'primary' | 'success'> = {
+  DIR: 'warning', MENU: 'primary', BUTTON: 'success',
 }
 const yesNo = [{label: '是', value: true}, {label: '否', value: false}]
 
@@ -398,7 +398,7 @@ const option = reactive<Record<string, unknown>>({
     {label: t("显示"), prop: 'visible', width: 90, span: 12, type: 'radio', dicData: yesNo},
     {label: t("设为主页"), prop: 'isHome', width: 90, span: 12, type: 'radio', dicData: yesNo,},
     {label: t("父级菜单"), prop: 'parentId', width: 100, span: 24, disabled: true},
-    {label: t("排序"), prop: 'sortNo', width: 70, span: 12, type: 'number', fixed: 'right'},
+    {label: t("排序"), prop: 'sortNo', width: 70, span: 12, type: 'number'},
     {label: t("缓存页面"), prop: 'cache', hide: true, span: 12, type: 'radio', dicData: yesNo},
     {label: t("国际化词条"), prop: 'i18n', hide: true, span: 24, display: false},
     {label: t("按钮"), prop: 'buttons', hide: true, span: 24, display: false},

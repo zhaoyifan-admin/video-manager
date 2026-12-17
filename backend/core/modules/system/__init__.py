@@ -22,6 +22,7 @@ from .dictionaries import bp as dictionaries_bp
 from .configs import bp as configs_bp
 from .notices import bp as notices_bp
 from .languages import bp as languages_bp
+from .versions import bp as versions_bp
 
 bp = Blueprint("system", __name__, url_prefix="/api/system")
 
@@ -126,3 +127,4 @@ bp.register_blueprint(dictionaries_bp)
 bp.register_blueprint(configs_bp)
 bp.register_blueprint(notices_bp)
 bp.register_blueprint(languages_bp)
+bp.register_blueprint(versions_bp)

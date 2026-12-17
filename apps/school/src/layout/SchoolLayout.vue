@@ -73,6 +73,7 @@ import GlobalTab from './components/GlobalTab.vue'
 import HeaderBreadcrumb from './components/HeaderBreadcrumb.vue'
 import HeaderTools from './components/HeaderTools.vue'
 import ThemeDrawer from './components/ThemeDrawer.vue'
+import { startUpdateCheck } from '../utils/updatePrompt'
 
 const route = useRoute()
 const router = useRouter()
@@ -200,6 +201,8 @@ watch(() => theme.tabPersist, enabled => { if (!enabled) tabs.clearPersisted() }
 
 onMounted(() => {
   void notices.refresh()
+  // 系统更新提示：检查已应用版本，弹窗由用户自行确认是否刷新
+  startUpdateCheck('school')
 })
 </script>
 

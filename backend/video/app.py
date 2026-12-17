@@ -66,7 +66,9 @@ def create_app():
         if path.startswith("api/"):
             return jsonify({"code": 1, "msg": "接口不存在"}), 404
         # 前端路由（/play/:id、/detail/:id）回退到 index.html，由 vue-router 接管
-        return send_from_directory(DIST_DIR, "index.html")
+        resp = send_from_directory(DIST_DIR, "index.html")
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
 
     # ---------- 全局错误处理 ----------
     @app.errorhandler(Exception)

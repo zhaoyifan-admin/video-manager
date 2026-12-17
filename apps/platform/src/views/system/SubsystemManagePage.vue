@@ -10,8 +10,8 @@
           </span>
         </div>
       </template>
-      <div class="flex flex-wrap items-center gap-3">
-        <el-select v-model="mainCaptchaType" class="w-44" :placeholder="t('请选择验证码题型')">
+      <div class="flex items-center gap-3">
+        <el-select v-model="mainCaptchaType" :placeholder="t('请选择验证码题型')">
           <el-option
             v-for="item in captchaTypeOptions"
             :key="item.value"

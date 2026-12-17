@@ -1144,3 +1144,77 @@ export const saveIconSources = async (sources: IconSource[]): Promise<void> => {
     await request({ url: '/system/configs', method: 'POST', data: payload })
   }
 }
+
+// ---------- 应用版本管理（上传/发布/应用/回滚；latest 与 ack 登录即可用） ----------
+
+export type AppVersionStatus = 'DRAFT' | 'PUBLISHED' | 'ROLLED_BACK'
+
+export interface AppVersionItem {
+  id: number
+  subCode: string
+  version: string
+  description: string
+  fileName: string
+  fileSize: number
+  fileHash: string
+  status: AppVersionStatus
+  createdAt: string
+  publishedAt: string | null
+  appliedAt: string | null
+  creatorName: string
+  applierName: string
+  updatedCount: number
+  ignoredCount: number
+}
+
+export interface LatestAppVersion {
+  id: number
+  version: string
+  description: string
+  publishedAt: string
+  appliedAt: string
+}
+
+/** 版本列表（管理端，system:version:list）。 */
+export const listAppVersions = (params: Record<string, unknown>): Promise<{ items: AppVersionItem[]; total: number }> =>
+  request<{ items: AppVersionItem[]; total: number }>({
+    url: '/system/versions', method: 'GET', params,
+  })
+
+/** 上传版本包（multipart：subCode/version/description/file）。 */
+export const uploadAppVersion = (form: FormData): Promise<{ id: number }> => {
+  return request<{ id: number }>({
+    url: '/system/versions/upload', method: 'POST', data: form,
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+}
+
+/** 草稿期修订版本号与更新描述。 */
+export const updateAppVersion = (id: number, data: { version?: string; description?: string }): Promise<void> =>
+  request<void>({ url: `/system/versions/${id}`, method: 'PUT', data })
+
+/** 发布：草稿 → 已发布，并按启用客户下发更新通知。 */
+export const publishAppVersion = (id: number): Promise<void> =>
+  request<void>({ url: `/system/versions/${id}/publish`, method: 'POST' })
+
+/** 应用更新：仅管理员（system:version:apply）；热替换 dist 后全局生效。 */
+export const applyAppVersion = (id: number): Promise<{ appliedAt: string }> =>
+  request<{ appliedAt: string }>({ url: `/system/versions/${id}/apply`, method: 'POST' })
+
+/** 回滚到最近一次备份。 */
+export const rollbackAppVersion = (id: number): Promise<void> =>
+  request<void>({ url: `/system/versions/${id}/rollback`, method: 'POST' })
+
+/** 删除草稿。 */
+export const deleteAppVersion = (id: number): Promise<void> =>
+  request<void>({ url: `/system/versions/${id}`, method: 'DELETE' })
+
+/** 当前生效版本（已发布且已应用）：各端启动检查，登录即可用，未登录静默。 */
+export const fetchLatestVersion = (subCode: string): Promise<LatestAppVersion | null> =>
+  request<{ item: LatestAppVersion | null }>({
+    url: '/system/versions/latest', method: 'GET', params: { subCode }, _skipAuthRedirect: true,
+  }).then(data => data?.item || null)
+
+/** 用户知晓/采纳回执。 */
+export const ackAppVersion = (id: number, action: 'UPDATED' | 'IGNORED'): Promise<void> =>
+  request<void>({ url: `/system/versions/${id}/ack`, method: 'POST', data: { action }, _skipAuthRedirect: true })

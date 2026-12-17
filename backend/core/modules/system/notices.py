@@ -4,8 +4,8 @@
 定时发布采用惰性发布（查询时把到点的 SCHEDULED 转为 PUBLISHED），
 单进程/多进程都幂等，无需后台线程；撤回只改状态，不清空已读回执。
 
-归属隔离：公告按 customer_id + sub_code 切片；平台超管沿用 rbac 的全量语义
-（按钮级授权对超管不生效），可读写全部公告，其余账号只能读改本客户 + 本系统的公告。
+归属隔离：公告按 customer_id + sub_code 切片；管理端一律按本客户切片
+（平台超管也不例外，不跨客户管理，sub_code 不限制），用户端按本客户 + 本系统。
 状态机在后端强校验：草稿不可撤回、已撤回不可编辑/再发布、重复发布清空已读回执。
 """
 from datetime import datetime
@@ -15,7 +15,11 @@ from flask import Blueprint, g, request
 import db
 from auth import require_login
 from responses import fail, ok
-from core.customer_context import customer_id_of, is_platform_admin, sub_code_from_request
+from core.customer_context import (
+    customer_id_of,
+    is_platform_customer,
+    sub_code_from_request,
+)
 from core.security import require_perm
 from core.subsystem_code import normalize as normalize_sub_code
 from .support import page_args
@@ -54,17 +58,37 @@ def _lazy_publish():
 
 
 def _scope():
-    """当前请求的公告归属：客户 + 子系统。超管返回 None 表示不限制。"""
-    if is_platform_admin(g.user):
-        return None
+    """管理端公告归属：一律按本客户切片，平台超管也不例外（不跨客户管理）。"""
+    return customer_id_of(g.user), None
+
+
+def _user_scope():
+    """用户侧入口（通知中心/未读数/已读回执）一律按本客户 + 本系统切片，
+    平台超管也不例外——逐客户下发的通知（如版本更新广播）每个客户一条，
+    超管若不限制会把所有客户的副本重复展示。"""
     return customer_id_of(g.user), normalize_sub_code(sub_code_from_request(request))
 
 
+def _user_visible_clause(cid, sub, alias="n"):
+    """用户侧可见范围：本客户副本（本系统或全局空串）+ 平台发布的全局公告。
+
+    平台客户（customer_id=1）发布的公告 sub_code 落 ''，不按系统隔离、全端可见；
+    逐客户下发的副本（具体 sub_code，如版本广播）只归本客户，避免跨客户重复。"""
+    return (
+        f" AND (({alias}.customer_id = %s AND ({alias}.sub_code = %s "
+        f"OR {alias}.sub_code = '' OR {alias}.sub_code IS NULL)) "
+        f"OR ({alias}.customer_id = 1 AND ({alias}.sub_code = '' OR {alias}.sub_code IS NULL)))",
+        [cid, sub],
+    )
+
+
 def _scope_clause(scope, alias="n"):
-    """生成归属过滤片段；参数化，避免字符串拼值。"""
+    """生成归属过滤片段；参数化，避免字符串拼值。sub_code 为 None 时不按系统过滤。"""
     if not scope:
         return "", []
     customer_id, sub_code = scope
+    if not sub_code:
+        return f" AND {alias}.customer_id = %s", [customer_id]
     return (
         f" AND {alias}.customer_id = %s AND {alias}.sub_code = %s",
         [customer_id, sub_code],
@@ -85,11 +109,9 @@ def _get_notice(notice_id):
     row = db.query("SELECT * FROM sys_notice WHERE id = %s", (notice_id,), one=True)
     if not row:
         return None
-    scope = _scope()
-    if scope:
-        cid, sub = scope
-        if int(row.get("customer_id") or 0) != cid or normalize_sub_code(row.get("sub_code")) != sub:
-            return None
+    cid, _sub = _scope()
+    if int(row.get("customer_id") or 0) != cid:
+        return None
     return row
 
 
@@ -177,8 +199,12 @@ def create_notice():
     error = _validate_time_range(publish_at, withdraw_at)
     if error:
         return fail(error)
-    scope = _scope() or (customer_id_of(g.user), normalize_sub_code(sub_code_from_request(request)))
-    customer_id, sub_code = scope
+    customer_id = customer_id_of(g.user)
+    if is_platform_customer(customer_id):
+        # 平台侧发布不按系统隔离：sub_code 落空串（全局），各客户各系统均可见
+        sub_code = ""
+    else:
+        sub_code = normalize_sub_code(sub_code_from_request(request))
     result = db.execute(
         "INSERT INTO sys_notice (title, content_md, notice_type, publish_at, withdraw_at, "
         "publisher_id, status, customer_id, sub_code) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
@@ -291,7 +317,7 @@ def my_notices():
     _lazy_publish()
     page, size = page_args()
     user_id = g.user["id"]
-    scope_sql, scope_args = _scope_clause(_scope())
+    scope_sql, scope_args = _user_visible_clause(*_user_scope())
     total = db.query(
         f"SELECT COUNT(*) c FROM sys_notice n WHERE {VISIBLE_SQL}{scope_sql}",
         scope_args, one=True,
@@ -312,7 +338,7 @@ def my_notices():
 @require_login
 def unread_count():
     _lazy_publish()
-    scope_sql, scope_args = _scope_clause(_scope())
+    scope_sql, scope_args = _user_visible_clause(*_user_scope())
     row = db.query(
         "SELECT COUNT(*) c FROM sys_notice n "
         "LEFT JOIN sys_notice_receipt r ON r.notice_id = n.id AND r.user_id = %s "
@@ -326,7 +352,7 @@ def unread_count():
 @require_login
 def mark_read(notice_id):
     _lazy_publish()
-    scope_sql, scope_args = _scope_clause(_scope())
+    scope_sql, scope_args = _user_visible_clause(*_user_scope())
     visible = db.query(
         f"SELECT n.id FROM sys_notice n WHERE n.id = %s AND {VISIBLE_SQL}{scope_sql}",
         [notice_id] + scope_args, one=True,

@@ -145,7 +145,10 @@ def create_platform_app():
             return jsonify({"code": 1, "msg": "静态资源不存在"}), 404
         if path.startswith("api/"):
             return jsonify({"code": 1, "msg": "接口不存在"}), 404
-        return send_from_directory(PLATFORM_DIST, "index.html")
+        # index.html 强制协商缓存：热替换 dist 后用户刷新即拿到新入口，hash 资源不受影响。
+        resp = send_from_directory(PLATFORM_DIST, "index.html")
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
 
     @app.errorhandler(Exception)
     def handle_error(e):
@@ -218,7 +221,9 @@ def load_static_subsystem_app(code):
             return jsonify({"code": 1, "msg": "静态资源不存在"}), 404
         if path.startswith("api/"):
             return jsonify({"code": 1, "msg": "接口不存在"}), 404
-        return send_from_directory(dist_dir, "index.html")
+        resp = send_from_directory(dist_dir, "index.html")
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
 
     return sub_app
 
