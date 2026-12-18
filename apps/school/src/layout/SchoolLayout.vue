@@ -66,6 +66,7 @@ import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
 import { useNoticeStore } from '../stores/notices'
 import { useTabsStore } from '../stores/tabs'
+import { FALLBACK_ROUTE_NAME } from '../router/dynamic'
 import { useThemeStore } from '../stores/theme'
 import AppLogo from './components/AppLogo.vue'
 import AppMenu from './components/AppMenu.vue'
@@ -83,6 +84,11 @@ const notices = useNoticeStore()
 const tabs = useTabsStore()
 // 必须先于下方路由 watcher(immediate) 恢复标签，否则同步逻辑会先把存储覆盖成首页+当前页。
 tabs.loadPersisted()
+// 历史版本会把 404 兜底页记入页签并持久化；恢复时按路由解析剔除，避免重登录后残留「页面不存在」
+for (const tab of [...tabs.tabs]) {
+  const resolved = router.resolve(tab.path)
+  if (resolved.name === 'not-found-catch-all' || resolved.name === FALLBACK_ROUTE_NAME) tabs.drop(tab.path)
+}
 const settingsVisible = ref(false)
 
 const compactAside = computed(() => theme.sidebarCollapsed)
@@ -175,7 +181,9 @@ watch(
         icon: homeNode?.icon,
       })
     }
-    if (route.path && route.name !== 'login') {
+    // 404 兜底页（布局内 fallback / 全局 catch-all）不记为页签，避免出现「页面不存在」标签
+    const isNotFoundRoute = route.name === 'not-found-catch-all' || route.name === FALLBACK_ROUTE_NAME
+    if (route.path && route.name !== 'login' && !isNotFoundRoute) {
       tabs.addTab({
         path: route.path,
         title: node ? localizedMenu(node.title, node.i18n, locale.locale) : String(route.meta.title || t('页面')),

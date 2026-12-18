@@ -226,6 +226,15 @@ export const useTabsStore = defineStore('tabs', {
       return this.finishBatchClose(removed, keepPath)
     },
 
+    /** 布局层定向剔除单个失效标签（如持久化恢复出的 404 兜底页），不触发导航 */
+    drop(path: string): void {
+      const index = this.tabs.findIndex(item => item.path === path)
+      if (index < 0) return
+      this.tabs.splice(index, 1)
+      if (this.activePath === path) this.activePath = this.homePath || this.tabs[0]?.path || ''
+      this.persist()
+    },
+
     reset(): void {
       this.tabs = []
       this.activePath = ''

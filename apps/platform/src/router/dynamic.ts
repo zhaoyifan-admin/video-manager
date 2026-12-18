@@ -10,6 +10,8 @@ import { setDefaultConsolePath, resetDefaultConsolePath } from './static'
 
 // 动态路由：由后端 /api/system/menus 返回的菜单树生成，挂载在 main 下。
 const DYNAMIC_PREFIX = 'main-dynamic-'
+// main 布局内的 404 兜底路由名：布局层据此把「页面不存在」排除出页签
+export const FALLBACK_ROUTE_NAME = `${DYNAMIC_PREFIX}fallback`
 
 // 构建期自动发现 views 下的所有页面组件；新增 .vue 文件无需改本文件。
 // 运行期只用后端登记的 componentPath 在已发现的集合内解析，不做任意路径 import。
@@ -150,11 +152,11 @@ export const syncConsoleRoutes = async (router: Router, user: CurrentUser | null
   // main 内兜底必须在动态路由之后注册，否则通配路由会抢占具体菜单路径。
   router.addRoute('main', {
     path: ':pathMatch(.*)*',
-    name: `${DYNAMIC_PREFIX}fallback`,
+    name: FALLBACK_ROUTE_NAME,
     component: NotFound,
     meta: { title: t('页面不存在') },
   })
-  dynamicRouteNames.push(`${DYNAMIC_PREFIX}fallback`)
+  dynamicRouteNames.push(FALLBACK_ROUTE_NAME)
   routesSignature = signature
   return true
 }

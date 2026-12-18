@@ -8,6 +8,8 @@ import { useLocaleStore } from '../stores/locale'
 import type { CurrentUser, MenuNode } from '@video-manager/shared'
 
 const DYNAMIC_PREFIX = 'school-dynamic-'
+// school 布局内的 404 兜底路由名：布局层据此把「页面不存在」排除出页签
+export const FALLBACK_ROUTE_NAME = `${DYNAMIC_PREFIX}fallback`
 
 // 构建期自动发现 views 下页面；运行期只按后端登记的 componentPath 解析，不做任意路径 import。
 // 新增页面流程：建 .vue → 组件标识管理页登记路径 → 菜单引用，不再改本文件。
@@ -145,11 +147,11 @@ export const syncSchoolRoutes = async (router: Router, user: CurrentUser | null)
 
   router.addRoute('school', {
     path: ':pathMatch(.*)*',
-    name: `${DYNAMIC_PREFIX}fallback`,
+    name: FALLBACK_ROUTE_NAME,
     component: NotFound,
     meta: { title: t('页面不存在') },
   })
-  dynamicRouteNames.push(`${DYNAMIC_PREFIX}fallback`)
+  dynamicRouteNames.push(FALLBACK_ROUTE_NAME)
   routesSignature = signature
   return true
 }
