@@ -511,7 +511,9 @@ export const deleteMenu = (id: number): Promise<void> =>
 
 // ---------------- 国际化管理 ----------------
 export const listLanguages = (): Promise<{ items: LanguageItem[]; builtInCodes: string[] }> =>
-  request<{ items: LanguageItem[]; builtInCodes: string[] }>({ url: '/system/languages', method: 'GET' })
+  // 语言列表在应用启动（含登录页）即拉取：探测型请求，401/被踢一律由 store 静默兜底，
+  // 不得触发 401 拦截器的「已在其他设备登录」弹窗。
+  request<{ items: LanguageItem[]; builtInCodes: string[] }>({ url: '/system/languages', method: 'GET', _skipAuthRedirect: true })
 
 export const createLanguage = (data: LanguagePayload): Promise<{ code: string }> =>
   request<{ code: string }>({ url: '/system/languages', method: 'POST', data })

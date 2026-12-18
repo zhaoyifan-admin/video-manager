@@ -3,6 +3,7 @@ import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vu
 import { staticRoutes, globalFallbackRoute } from './static'
 import { hasPermission, syncSchoolRoutes, resetSchoolRoutes } from './dynamic'
 import { useAuthStore } from '../stores/auth'
+import { useTabsStore } from '../stores/tabs'
 import { setUnauthorizedHandler } from '../api'
 import { gotoSchoolLogin, schoolHref } from '../utils/navigation'
 import { t } from '@/locales'
@@ -23,7 +24,8 @@ router.beforeEach(async (to: RouteLocationNormalized) => {
   const auth = useAuthStore()
   const user = await auth.ensureLoaded()
   if (!user) {
-    if (to.meta?.public === true) return true
+    // catch-all 兜底的菜单页不可当 public 放行：未登录一律回登录页（带 redirect）。
+    if (to.meta?.public === true && !isFallback) return true
     gotoSchoolLogin(schoolHref(to.fullPath))
     return false
   }
@@ -46,6 +48,8 @@ router.beforeEach(async (to: RouteLocationNormalized) => {
 setUnauthorizedHandler((kicked?: boolean) => {
   const auth = useAuthStore()
   auth.resetAuth()
+  // 会话已失效（被踢或 401）：页签含 localStorage 持久化一并清空，下次登录不残留。
+  useTabsStore().reset()
   resetSchoolRoutes(router)
   if (router.currentRoute.value.name !== 'login') {
     if (kicked) {

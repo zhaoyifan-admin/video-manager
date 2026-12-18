@@ -3,6 +3,7 @@ import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vu
 import { staticRoutes, globalFallbackRoute, getDefaultConsolePath } from './static'
 import { hasPermission, syncConsoleRoutes, resetDynamicRoutes } from './dynamic'
 import { useAuthStore } from '../stores/auth'
+import { useTabsStore } from '../stores/tabs'
 import { setUnauthorizedHandler } from '../api'
 import { t } from '@/locales'
 
@@ -28,7 +29,9 @@ router.beforeEach(async (to: RouteLocationNormalized) => {
   }
   const user = await auth.ensureLoaded()
   const isPublic = to.meta?.public === true
-  if (!user && !isPublic) {
+  // /main 是控制台保护区：直接粘贴 /main/xxx 到未登录设备时，动态路由尚未注入，
+  // 请求会被 public 的 404 兜底接住——此时也必须回登录页，不能以 404 面目放行。
+  if (!user && (!isPublic || to.path.startsWith('/main'))) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
   if (user && to.path.startsWith('/main')) {
@@ -51,6 +54,8 @@ router.beforeEach(async (to: RouteLocationNormalized) => {
 setUnauthorizedHandler((kicked?: boolean) => {
   const auth = useAuthStore()
   auth.resetAuth()
+  // 会话已失效（被踢或 401）：页签含 localStorage 持久化一并清空，下次登录不残留。
+  useTabsStore().reset()
   resetDynamicRoutes(router)
   if (router.currentRoute.value.name !== 'login') {
     if (kicked) {
