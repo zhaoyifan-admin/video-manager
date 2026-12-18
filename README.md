@@ -110,7 +110,7 @@ py setup.py
 py setup.py --mysql-password 你的MySQL密码 --admin-password 你的强密码 --with-ffmpeg
 ```
 
-安装程序幂等：可反复运行，不覆盖已有 `config.py` 自定义配置、不清空数据、不重复建超管；验收用 Flask `test_client` 进程内完成，不占用 5000/9000 端口。自动完成的步骤：
+安装程序幂等：可反复运行，不覆盖已有 `config.py` 自定义配置、不清空数据、不重复建超管；验收用 Flask `test_client` 进程内完成，不占用 8080/9000 端口。自动完成的步骤：
 
 1. 环境检查（Python / Node / MySQL 端口）
 2. 创建 `backend/video/venv` 并按 `backend/requirements.txt` 安装依赖
@@ -129,7 +129,7 @@ py setup.py --mysql-password 你的MySQL密码 --admin-password 你的强密码 
 backend\video\venv\Scripts\python backend\app.py
 ```
 
-打开 `http://127.0.0.1:5000/` 进入平台登录（默认超管 `admin / admin123`，**上线后立即改密**），登录后从控制台进入各子系统。
+打开 `http://127.0.0.1:8080/` 进入平台登录（默认超管 `admin / admin123`，**上线后立即改密**），登录后从控制台进入各子系统。
 
 ### 常用参数
 
@@ -165,8 +165,8 @@ pnpm build                  # 依次构建四个前端到各 app 的 dist/
 pnpm typecheck              # turbo 全量 vue-tsc 类型检查
 ```
 
-- 后端启动：`python3 backend/app.py`（5000 端口）；改后端 Python 代码后须**重启 Flask 进程**（`DEBUG=False` 不自动重载）
-- 生产 / 局域网长期运行：`cd backend && venv 的 python -m waitress --host=0.0.0.0 --port=5000 app:application`
+- 后端启动：`python3 backend/app.py`（8080 端口）；改后端 Python 代码后须**重启 Flask 进程**（`DEBUG=False` 不自动重载）
+- 生产 / 局域网长期运行：`cd backend && venv 的 python -m waitress --host=0.0.0.0 --port=8080 app:application`
 - 新增子系统步骤：`backend/<name>/` 建后端包（`app.py` 提供 `create_app()`）→ `apps/<name>/` 建前端应用 → `backend/app.py` 按范式挂载 → `apps/platform/vite.config.ts` 的 `subsystemProxy` 补 server / preview 代理 → `sys_subsystem` 登记并配菜单
 
 ## 多客户与权限模型（要点）

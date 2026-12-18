@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL('.', import.meta.url))
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, root)
   const devPort = Number(env.VITE_PORT || 9002)
-  const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:5000'
+  const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:8080'
   const apiProxy = {
     // 业务接口走 /property/api（shared:PROPERTY_API_BASE）。
     // 红线：禁止代理整个 /property 前缀——Vite proxy 先于模块转换中间件执行，

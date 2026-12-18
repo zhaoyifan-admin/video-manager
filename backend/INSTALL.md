@@ -72,7 +72,7 @@
 3. `schema_subsystem_admin_v2.sql` 内部 §5（客户启用模板角色）必须先于 §4.1（客户维度授权），否则首轮执行时客户登记尚未建立、客户维度授权不会落库。
 4. 校务菜单/按钮双源已同源化：存量库走 `schema_school_system_admin.sql`（第 20 步，幂等补齐），演示库最终以 `school/seed_def.py`（第 22 步全量重建）为准——两者编码/权限码/route 完全一致，`school-system-menu`（已下线的菜单授权单页）与 `school:system:user:*` 死编码在任何一源中均已废除。`seed.py` 只重建 built_in=0 演示角色，平台模板角色 school-admin（customer_id=1）被保留并在菜单重建后自动重灌授权。
 
-前端装机：`pnpm install && pnpm build`（turbo 依次构建 platform/video/property/school），静态产物分别落到各 app 的 `dist/`；后端 `python3 backend/app.py`（5000 端口）。新增子系统必须在 `apps/platform/vite.config.ts` 的 `subsystemProxy` 同时加 server/preview 代理。
+前端装机：`pnpm install && pnpm build`（turbo 依次构建 platform/video/property/school），静态产物分别落到各 app 的 `dist/`；后端 `python3 backend/app.py`（8080 端口）。新增子系统必须在 `apps/platform/vite.config.ts` 的 `subsystemProxy` 同时加 server/preview 代理。
 
 ## 四、存量库升级顺序（B 类，按需补跑）
 
