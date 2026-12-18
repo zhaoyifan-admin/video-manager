@@ -23,6 +23,16 @@
         <template #roleCodes="{ row }">
           <el-tag v-for="code in row.roleCodes" :key="code" size="small" class="mr-1">{{ roleName(code) }}</el-tag>
         </template>
+        <template #isSubsystemAdmin="{ row }">
+          <el-tag :type="row.isSubsystemAdmin ? 'success' : 'danger'" size="small">
+            {{ row.isSubsystemAdmin ? t('是') : t('否') }}
+          </el-tag>
+        </template>
+        <template #enabled="{ row }">
+          <el-tag :type="row.enabled ? 'success' : 'danger'" size="small">
+            {{ row.enabled ? t('启用') : t('停用') }}
+          </el-tag>
+        </template>
         <template #menu="{ row }">
           <el-button v-permission="'system:user:reset-pwd'" link type="warning" @click="openReset(row as SystemUser)">{{ t("重置密码") }}</el-button>
         </template>
