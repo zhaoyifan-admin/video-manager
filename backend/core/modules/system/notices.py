@@ -157,7 +157,12 @@ def list_notices():
         where.append("n.status = %s")
         args.append(status)
     scope_sql, scope_args = _scope_clause(_scope())
-    clause = ("WHERE " + " AND ".join(where) + scope_sql) if (where or scope_sql) else ""
+    # scope_sql 恒非空（_scope 恒有客户切片），必须并入条件列表统一拼接；
+    # 直接在 join 结果后追加会在 where 为空时产生「WHERE AND col = %s」语法错误。
+    conditions = list(where)
+    if scope_sql:
+        conditions.append(scope_sql.strip()[4:].strip())
+    clause = ("WHERE " + " AND ".join(conditions)) if conditions else ""
     total = db.query(f"SELECT COUNT(*) c FROM sys_notice n {clause}", args + scope_args, one=True)["c"]
     rows = db.query(
         "SELECT n.*, u.username publisher_name, "
