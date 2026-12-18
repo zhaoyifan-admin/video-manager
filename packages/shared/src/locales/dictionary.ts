@@ -1198,6 +1198,14 @@ export const enMessages: Record<string, string> = {
   "角色已添加": "Role added",
   "角色已移除": "Role removed",
   "确认从本客户移除角色「{name}」？仅取消本客户的使用，角色本身会保留。": "Remove role \"{name}\" from this customer? Only this customer's access is removed; the role itself is kept.",
+  // ===== 角色分配权限（菜单与按钮 + 数据权限） =====
+  "本校区": "Own Campus",
+  "本组织及下级": "Own Org and Below",
+  "本组织": "Own Org",
+  "本班级": "Own Class",
+  "任课班级": "Taught Classes",
+  "内置角色的数据范围由主系统维护，此处仅可查看。": "Data scope of built-in roles is maintained by the main system; read-only here.",
+  "数据范围保存失败": "Failed to save data scope",
 }
 
 /** 中文为源语言：key 即中文原文，无需再维护一份中文翻译。 */

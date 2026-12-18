@@ -20,6 +20,16 @@ USERNAME_RE = re.compile(r"^[a-zA-Z0-9_.-]{3,64}$")
 
 ROLE_CODE_RE = re.compile(r"^[a-zA-Z0-9_-]{2,64}$")
 
+#: 角色数据范围白名单：按归属系统区分口径。
+#: 主系统/物业用「部门」口径；智慧校园用「校区」口径（与 school/auth.py 的
+#: _SCOPE_MAP 对齐：ALL/CAMPUS/ORG_CHILD/ORG/CLASS/TEACH_CLASS/SELF/CUSTOM）。
+#: ⚖️ 早前统一按部门口径校验，导致校园角色（ORG/ORG_CHILD/CLASS/TEACH_CLASS）
+#: 一律被判「无效的数据范围」而无法编辑，此处分系统放行。
+ROLE_SCOPE_WHITELIST = {
+    "school": ("ALL", "CAMPUS", "ORG_CHILD", "ORG", "CLASS", "TEACH_CLASS", "SELF", "CUSTOM"),
+}
+DEFAULT_ROLE_SCOPES = ("ALL", "DEPT_TREE", "DEPT", "CUSTOM", "SELF")
+
 
 def role_row(row):
     return {
@@ -97,12 +107,15 @@ def _validate_role(sub_code, customer_id, body, current=None):
         code = current["role_code"]
         scope = current.get("data_scope") or "SELF"
     else:
-        scope = str(body.get("dataScope") or "SELF").upper()
-        if scope not in ("ALL", "DEPT_TREE", "DEPT", "CUSTOM", "SELF"):
+        # ⚖️ 缺省沿用原值（与主系统 update_role 同口径）：表单未携带 dataScope /
+        # sortNo 时不得把角色的数据范围静默重置为 SELF、排序归零。
+        scope = str(body.get("dataScope") or (current or {}).get("data_scope") or "SELF").upper()
+        allowed = ROLE_SCOPE_WHITELIST.get(sub_code, DEFAULT_ROLE_SCOPES)
+        if scope not in allowed:
             return None, "无效的数据范围"
 
     try:
-        sort_no = int(body.get("sortNo") or 0)
+        sort_no = int(body.get("sortNo") or (current or {}).get("sort_no") or 0)
     except (TypeError, ValueError):
         sort_no = 0
     status = 1 if body.get("enabled", True) else 0
