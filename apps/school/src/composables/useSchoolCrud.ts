@@ -28,10 +28,21 @@ export interface CrudColumn {
   minWidth?: number
   span?: number
   hide?: boolean
+  align?: string
   dicData?: Array<{ value: string | number; label: string }>
   props?: { label: string; value: string }
   value?: string | number | boolean
   disabled?: boolean
+  /** 表单校验规则：必填等约束交由 tvue-crud 内置表单执行。 */
+  rules?: Array<Record<string, unknown>>
+  /** 表单显隐控制：新增/编辑/查看三个场景分别生效。 */
+  addDisplay?: boolean
+  editDisplay?: boolean
+  viewDisplay?: boolean
+  /** 编辑态锁定（如角色编码不允许改）。 */
+  editDisabled?: boolean
+  /** 表格单元格格式化：值 → 展示文案。 */
+  formatter?: (row: unknown, column: unknown, value: unknown) => string
 }
 
 /** 资源目录与字典全局缓存：一次拉取，全部页面复用。 */
@@ -78,9 +89,6 @@ const widthOf = (field: ResourceField): number => {
   return 140
 }
 
-/** 表格默认展示列数上限，超出的字段只进表单。 */
-const VISIBLE_COLUMNS = 9
-
 /**
  * 智慧校园通用 CRUD：以资源目录的字段元数据驱动表格与表单。
  *
@@ -90,6 +98,8 @@ const VISIBLE_COLUMNS = 9
  *    后端加字段时前端无需改动，避免 137 个页面各自硬编码导致的漂移。
  * 2. 外键字段（ref）自动挂下拉候选，候选来自被引用资源的 options 接口。
  * 3. 字典字段（dictCode）自动挂字典项，字典来自 /meta/dicts。
+ * 4. 页面形态与主系统保持一致：显示形式与内置方法全部交给 tvue-crud
+ *    （内置搜索区、内置分页、内置增删改、内置刷新），页面不手写查询/刷新/重置按钮。
  */
 export const useSchoolCrud = (resourceName: string) => {
   const { t } = useI18n()
@@ -109,8 +119,11 @@ export const useSchoolCrud = (resourceName: string) => {
    * - 元数据未返回（资源未登记功能权限码）：按钮不做限制；
    * - 各动作为 `:list` 码：代理写能力，持页面权限即显示按钮；
    * - 各动作为显式写码：按当前用户持有码判定，`*` 全量放行。
+   *
+   * 签名与主系统 `crudPermission` 同构：(key, row, index) → boolean，
+   * 便于调用方在需要时叠加行级只读判断。
    */
-  const permission = (key: string): boolean => {
+  const permission = (key: string, _row?: unknown, _index?: number): boolean => {
     const codes = meta.value?.permissions
     if (!codes) return true
     const code =
@@ -158,6 +171,14 @@ export const useSchoolCrud = (resourceName: string) => {
         column.dicData = field.options
         column.props = { label: 'label', value: 'value' }
       }
+      // 必填约束：交由 tvue-crud 内置表单做前置校验，避免弹窗提交后才报错
+      if (field.required) {
+        column.rules = [{
+          required: true,
+          message: `${t('请填写')}${field.label}`,
+          trigger: column.type === 'select' ? 'change' : 'blur',
+        }]
+      }
       // 搜索项：文本字段与枚举字段各取前若干个
       if (isText && visible < 3) {
         column.search = true
@@ -176,9 +197,11 @@ export const useSchoolCrud = (resourceName: string) => {
     border: false,
     stripe: true,
     index: true,
-    menuWidth: 150,
+    selection: false,
+    menuWidth: 160,
     searchSpan: 6,
     searchMenuSpan: 6,
+    dialogWidth: '60%',
     column: [] as CrudColumn[],
   })
 
@@ -306,7 +329,10 @@ export const useSchoolCrud = (resourceName: string) => {
 
   const { onLoad, onSearchChange, onSearchReset } = useCrudSearch(fetchRows, page, search)
 
-  /** 必填校验：后端只做白名单过滤，业务必填在前端先行拦截。 */
+  /**
+   * 服务端兜底校验：内置表单规则已在前端拦截大部分非法输入，
+   * 这里补一道与后端白名单一致的必填检查，避免绕过组件直接提交。
+   */
   const validate = (form: Record<string, unknown>): boolean => {
     const required = (meta.value?.fields || []).filter((field) => field.required)
     const missing = required.find((field) => {

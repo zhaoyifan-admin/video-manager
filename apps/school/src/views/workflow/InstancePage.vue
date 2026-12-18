@@ -25,6 +25,8 @@ const instanceOption = {
   addBtn: false,
   editBtn: false,
   delBtn: false,
+  searchShow: false,
+  refreshBtn: false,
   menu: true,
   menuWidth: 100,
   column: [

@@ -52,6 +52,7 @@ const arrearsOption = {
   addBtn: false,
   editBtn: false,
   delBtn: false,
+  searchShow: false,
   menu: true,
   menuWidth: 100,
   column: [
@@ -68,12 +69,7 @@ const arrearsOption = {
 </script>
 
 <template>
-  <section class="space-y-4">
-    <div>
-      <h2 class="text-lg font-medium text-nf-text">{{ t('欠费台账') }}</h2>
-      <p class="mt-1 text-xs text-nf-text-muted">{{ t('按学生归集欠费金额与逾期天数，支持一键催缴') }}</p>
-    </div>
-
+  <section class="console-page space-y-4">
     <div class="rounded-xl bg-nf-card" v-loading="loading">
       <tvue-crud
         :option="arrearsOption"

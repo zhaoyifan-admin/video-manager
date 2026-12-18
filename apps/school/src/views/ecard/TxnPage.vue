@@ -59,6 +59,7 @@ const txnOption = {
   addBtn: false,
   editBtn: false,
   delBtn: false,
+  searchShow: false,
   menu: false,
   column: [
     { label: t('交易时间'), prop: 'txn_time', width: 170 },
@@ -91,12 +92,7 @@ const merchantOption = {
 </script>
 
 <template>
-  <section class="space-y-4">
-    <div>
-      <h2 class="text-lg font-medium text-nf-text">{{ t('消费流水') }}</h2>
-      <p class="mt-1 text-xs text-nf-text-muted">{{ t('本人一卡通交易明细与商户排行') }}</p>
-    </div>
-
+  <section class="console-page space-y-4">
     <div class="grid gap-4 lg:grid-cols-[1fr_320px]">
       <article class="rounded-xl bg-nf-card" v-loading="loading">
         <tvue-crud

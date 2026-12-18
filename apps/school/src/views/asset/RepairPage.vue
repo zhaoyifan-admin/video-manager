@@ -203,6 +203,8 @@ const pendingOption = {
   addBtn: false,
   editBtn: false,
   delBtn: false,
+  searchShow: false,
+  refreshBtn: false,
   menu: true,
   menuWidth: 150,
   column: [
@@ -218,6 +220,8 @@ const archivedOption = {
   addBtn: false,
   editBtn: false,
   delBtn: false,
+  searchShow: false,
+  refreshBtn: false,
   menu: false,
   column: [
     { label: t('工单号'), prop: 'order_no', width: 170 },

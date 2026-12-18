@@ -125,13 +125,7 @@ const distributionOption = {
 </script>
 
 <template>
-  <section class="space-y-4">
-    <div>
-      <h2 class="text-lg font-medium text-nf-text">{{ t('教室分布') }}</h2>
-      <p class="mt-1 text-xs text-nf-text-muted">
-        {{ t('按楼栋、楼层、类型与容量检索校园空间，左侧树可快速定位') }}
-      </p>
-    </div>
+  <section class="console-page space-y-4">
 
     <div class="grid gap-4 lg:grid-cols-[260px_1fr]">
       <aside class="rounded-xl bg-nf-card p-3">
@@ -156,6 +150,7 @@ const distributionOption = {
             @on-load="onLoad"
             @search-change="onSearchChange"
             @search-reset="onSearchReset"
+            @refresh-change="onLoad"
           >
             <template #is_seatable="{ row }">
               <el-tag v-if="row.is_seatable" size="small" type="success" effect="plain">

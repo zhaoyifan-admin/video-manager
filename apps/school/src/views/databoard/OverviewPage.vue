@@ -71,6 +71,7 @@ const indicatorOption = {
   addBtn: false,
   editBtn: false,
   delBtn: false,
+  searchShow: false,
   menu: false,
   column: [
     { label: t('指标名称'), prop: 'indicator_name', minWidth: 180 },
@@ -86,11 +87,7 @@ const indicatorOption = {
 </script>
 
 <template>
-  <section class="space-y-4">
-    <div>
-      <h2 class="text-lg font-medium text-nf-text">{{ t('数据驾驶舱') }}</h2>
-      <p class="mt-1 text-xs text-nf-text-muted">{{ t('校园核心指标的集中监控视图') }}</p>
-    </div>
+  <section class="console-page space-y-4">
 
     <div v-if="boardCards.length" class="grid grid-cols-2 gap-3 lg:grid-cols-4">
       <div

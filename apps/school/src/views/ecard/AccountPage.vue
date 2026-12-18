@@ -47,6 +47,8 @@ const subsidyOption = {
   addBtn: false,
   editBtn: false,
   delBtn: false,
+  searchShow: false,
+  refreshBtn: false,
   menu: false,
   column: [
     { label: t('补贴类型'), prop: 'subsidy_type', width: 120 },

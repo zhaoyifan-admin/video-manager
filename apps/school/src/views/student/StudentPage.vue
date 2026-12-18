@@ -41,6 +41,8 @@ const childOption = {
   addBtn: false,
   editBtn: false,
   delBtn: false,
+  searchShow: false,
+  refreshBtn: false,
   menu: true,
   menuWidth: 110,
   column: [
@@ -56,6 +58,8 @@ const scoreOption = {
   addBtn: false,
   editBtn: false,
   delBtn: false,
+  searchShow: false,
+  refreshBtn: false,
   menu: false,
   column: [
     { label: t('课程'), prop: 'course_name', minWidth: 150 },

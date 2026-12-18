@@ -110,14 +110,8 @@ const switchView = async (next: 'class' | 'teacher' | 'space'): Promise<void> =>
 </script>
 
 <template>
-  <section class="space-y-4">
+  <section class="console-page space-y-4">
     <div class="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h2 class="text-lg font-medium text-nf-text">{{ t('排课管理') }}</h2>
-        <p class="mt-1 text-xs text-nf-text-muted">
-          {{ t('按班级 / 教师 / 教室三个视角查看一周课表，并自动检测三类占用冲突') }}
-        </p>
-      </div>
       <div class="flex flex-wrap items-center gap-2">
         <el-radio-group v-model="view" size="small" @change="switchView(view)">
           <el-radio-button value="class">{{ t('班级视角') }}</el-radio-button>

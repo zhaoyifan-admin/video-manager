@@ -31,6 +31,7 @@ const diffOption = {
   addBtn: false,
   editBtn: false,
   delBtn: false,
+  searchShow: false,
   menu: false,
   column: [
     { label: t('对账日期'), prop: 'reconcile_date', width: 130 },

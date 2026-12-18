@@ -81,6 +81,8 @@ const todayOption = {
   addBtn: false,
   editBtn: false,
   delBtn: false,
+  searchShow: false,
+  refreshBtn: false,
   menu: false,
   column: [
     { label: t('学生'), prop: 'student_name', width: 120 },

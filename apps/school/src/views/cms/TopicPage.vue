@@ -103,12 +103,8 @@ const submitReply = async (): Promise<void> => {
 </script>
 
 <template>
-  <section class="space-y-4">
+  <section class="console-page space-y-4">
     <div class="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h2 class="text-lg font-medium text-nf-text">{{ t('校园论坛') }}</h2>
-        <p class="mt-1 text-xs text-nf-text-muted">{{ t('围绕校园生活的讨论区，支持回复与点赞') }}</p>
-      </div>
       <div class="flex items-center gap-2">
         <el-input
           v-model="keyword"

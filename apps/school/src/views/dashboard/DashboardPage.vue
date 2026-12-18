@@ -53,17 +53,14 @@ const weekdayText = (value: unknown): string => {
 </script>
 
 <template>
-  <section class="space-y-2 overflow-auto w-full h-full">
+  <section class="console-page space-y-2">
     <header class="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h2 class="text-lg font-medium text-nf-text">{{ t('智慧校园工作台') }}</h2>
-        <p class="mt-1 text-xs text-nf-text-muted">
-          <template v-if="data?.term">
-            {{ t('当前学期') }}：{{ data.term.term_name }}
-          </template>
-          <template v-else>{{ t('尚未设置当前学期') }}</template>
-        </p>
-      </div>
+      <p class="text-xs text-nf-text-muted">
+        <template v-if="data?.term">
+          {{ t('当前学期') }}：{{ data.term.term_name }}
+        </template>
+        <template v-else>{{ t('尚未设置当前学期') }}</template>
+      </p>
       <el-button :loading="loading" @click="load">
         {{ t('刷新') }}
       </el-button>

@@ -256,11 +256,7 @@ const onHolidayDel = makeDel(holidayUrl, '节假日')
 </script>
 
 <template>
-  <section class="space-y-2">
-    <div>
-      <h2 class="text-lg font-medium text-nf-text">{{ t('校历日程') }}</h2>
-      <p class="mt-1 text-xs text-nf-text-muted">{{ t('按月查看校园日程安排与节假日') }}</p>
-    </div>
+  <section class="console-page space-y-2">
 
     <div class="grid gap-2 lg:grid-cols-[1fr_320px]">
       <article class="rounded-xl" v-loading="loading">

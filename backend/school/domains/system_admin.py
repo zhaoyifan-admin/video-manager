@@ -16,6 +16,7 @@ from flask import Blueprint, g, request
 
 from core import subsystem_admin as admin
 from core.customer_context import customer_id_of
+from core.modules.system.support import page_args, pwd_policy
 
 from ..auth import require_login
 from ..core.responses import fail, ok
@@ -82,7 +83,17 @@ def menu_assign_save():
 @require_login
 @require_perm("school:system:role:list")
 def list_roles():
-    return ok({"items": admin.list_roles(SUB_CODE, _cid(), request.args.get("keyword", ""))})
+    """角色列表（分页，与主系统 /api/system/roles 契约一致）：
+    本客户自建角色 + 登记启用给本客户的角色，按 sub_code 收口。"""
+    page, size = page_args()
+    result = admin.list_roles_paged(
+        SUB_CODE, _cid(), request.args.get("keyword", ""), page, size
+    )
+    return ok({
+        **result,
+        "page": page,
+        "pageSize": size,
+    })
 
 
 @bp.post("/roles")
@@ -143,8 +154,18 @@ def assign_menus(role_id: int):
 @require_login
 @require_perm("school:system:account:list")
 def list_users():
-    """账号列表：主系统分配的管理账号（只读）+ 本系统自建用户。"""
-    return ok({"items": admin.list_users(SUB_CODE, _cid(), request.args.get("keyword", ""))})
+    """账号列表（分页，与主系统 /api/system/users 契约一致）：
+    主系统分配的管理账号（只读）+ 本系统自建用户；随列表下发密码策略供前端校验。"""
+    page, size = page_args()
+    result = admin.list_users_paged(
+        SUB_CODE, _cid(), request.args.get("keyword", ""), page, size
+    )
+    return ok({
+        **result,
+        "page": page,
+        "pageSize": size,
+        "pwdPolicy": pwd_policy(),
+    })
 
 
 @bp.post("/users")

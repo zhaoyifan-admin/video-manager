@@ -62,6 +62,9 @@ const send = <T>(
   data?: Record<string, unknown>,
 ): Promise<T> => call<T>(http, { url, method, data })
 
+/** 统一请求入口（与主系统 api.ts 同口径）：{ url, method, params, data }。 */
+export const request = <T>(config: AxiosRequestConfig): Promise<T> => call<T>(http, config)
+
 // ---------------------------------------------------------------------------
 // 类型
 // ---------------------------------------------------------------------------
@@ -219,37 +222,100 @@ export interface SchoolRoleOption {
   children?: SchoolRoleOption[]
 }
 
-export const fetchSchoolAccounts = (params?: Record<string, unknown>): Promise<SchoolAccount[]> =>
-  get<{ items: SchoolAccount[] }>('/system-admin/users', params).then((d) => d?.items || [])
+/** 密码策略：后端 sys_config.security 下发，改配置即时生效。 */
+export interface PasswordPolicy {
+  minLength: number
+  requireComplex: boolean
+  historyLimit: number
+  lockThreshold: number
+  lockMinutes: number
+  expireDays: number
+}
+
+/** 账号列表分页结果（与主系统 /api/system/users 契约一致）。 */
+export interface SchoolAccountPage {
+  items: SchoolAccount[]
+  total: number
+  page: number
+  pageSize: number
+  pwdPolicy: PasswordPolicy
+}
+
+/** 账号列表（分页）：页面主用，keyword 跨账号与姓名模糊匹配。 */
+export const fetchSchoolAccountsPage = (
+  params?: Record<string, unknown>,
+): Promise<SchoolAccountPage> =>
+  request<SchoolAccountPage>({ url: '/system-admin/users', method: 'GET', params })
+
+/** 账号全量列表（兼容旧调用：内部自动翻页）。 */
+export const fetchSchoolAccounts = async (
+  params?: Record<string, unknown>,
+): Promise<SchoolAccount[]> => {
+  const items: SchoolAccount[] = []
+  let page = 1
+  let total = 0
+  do {
+    const result = await fetchSchoolAccountsPage({ ...(params || {}), page, pageSize: 200 })
+    items.push(...(result.items || []))
+    total = result.total || 0
+    page += 1
+  } while (items.length < total && page <= 20)
+  return items
+}
 
 export const createSchoolAccount = (data: Record<string, unknown>): Promise<{ id: number }> =>
-  send<{ id: number }>('POST', '/system-admin/users', data)
+  request<{ id: number }>({ url: '/system-admin/users', method: 'POST', data })
 
 export const updateSchoolAccount = (
   id: number,
   data: Record<string, unknown>,
-): Promise<{ id: number }> => send<{ id: number }>('PUT', `/system-admin/users/${id}`, data)
+): Promise<{ id: number }> =>
+  request<{ id: number }>({ url: `/system-admin/users/${id}`, method: 'PUT', data })
 
 export const deleteSchoolAccount = (id: number): Promise<{ id: number }> =>
-  send<{ id: number }>('DELETE', `/system-admin/users/${id}`)
+  request<{ id: number }>({ url: `/system-admin/users/${id}`, method: 'DELETE' })
 
 export const resetSchoolAccountPassword = (
   id: number,
   password: string,
 ): Promise<{ id: number }> =>
-  send<{ id: number }>('POST', `/system-admin/users/${id}/reset-password`, { password })
+  request<{ id: number }>({
+    url: `/system-admin/users/${id}/reset-password`, method: 'POST', data: { password },
+  })
 
 export const fetchSchoolAccountRoles = (id: number): Promise<SchoolRoleOption[]> =>
-  get<{ items: SchoolRoleOption[] }>(`/system-admin/users/${id}/roles`).then((d) => d?.items || [])
+  request<{ items: SchoolRoleOption[] }>({ url: `/system-admin/users/${id}/roles`, method: 'GET' })
+    .then((d) => d?.items || [])
 
 export const assignSchoolAccountRoles = (
   id: number,
   roleIds: number[],
 ): Promise<{ userId: number }> =>
-  send<{ userId: number }>('PUT', `/system-admin/users/${id}/roles`, { roleIds })
+  request<{ userId: number }>({
+    url: `/system-admin/users/${id}/roles`, method: 'PUT', data: { roleIds },
+  })
 
-export const fetchSchoolRoles = (params?: Record<string, unknown>): Promise<SchoolRole[]> =>
-  get<{ items: SchoolRole[] }>('/system-admin/roles', params).then((d) => d?.items || [])
+/** 角色列表分页结果（与主系统 /api/system/roles 契约一致）。 */
+export interface SchoolRolePage {
+  items: SchoolRole[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+/** 角色列表（分页）：页面主用，keyword 跨角色编码与名称模糊匹配。 */
+export const fetchSchoolRolesPage = (
+  params?: Record<string, unknown>,
+): Promise<SchoolRolePage> =>
+  request<SchoolRolePage>({ url: '/system-admin/roles', method: 'GET', params })
+
+/** 角色全量列表（兼容旧调用：内部按最大页长拉取）。 */
+export const fetchSchoolRoles = async (
+  params?: Record<string, unknown>,
+): Promise<SchoolRole[]> => {
+  const result = await fetchSchoolRolesPage({ ...(params || {}), page: 1, pageSize: 200 })
+  return result.items || []
+}
 
 export const createSchoolRole = (data: Record<string, unknown>): Promise<{ id: number }> =>
   send<{ id: number }>('POST', '/system-admin/roles', data)
@@ -281,27 +347,27 @@ export const assignSchoolRoleMenus = (
 export const listResource = <T>(
   url: string,
   params?: Record<string, unknown>,
-): Promise<PageResult<T>> => get<PageResult<T>>(url, params)
+): Promise<PageResult<T>> => request<PageResult<T>>({ url, method: 'GET', params })
 
 export const fetchResourceDetail = <T>(url: string, id: number): Promise<T> =>
-  get<T>(`${url}/${id}`)
+  request<T>({ url: `${url}/${id}`, method: 'GET' })
 
 export const createResource = (url: string, data: Record<string, unknown>): Promise<{ id: number }> =>
-  send<{ id: number }>('POST', url, data)
+  request<{ id: number }>({ url, method: 'POST', data })
 
 export const updateResource = (
   url: string,
   id: number,
   data: Record<string, unknown>,
-): Promise<{ id: number }> => send<{ id: number }>('PUT', `${url}/${id}`, data)
+): Promise<{ id: number }> => request<{ id: number }>({ url: `${url}/${id}`, method: 'PUT', data })
 
 export const deleteResource = (url: string, id: number): Promise<{ id: number }> =>
-  send<{ id: number }>('DELETE', `${url}/${id}`)
+  request<{ id: number }>({ url: `${url}/${id}`, method: 'DELETE' })
 
 export const fetchResourceOptions = (
   url: string,
   params?: Record<string, unknown>,
-): Promise<OptionItem[]> => get<OptionItem[]>(`${url}/options`, params)
+): Promise<OptionItem[]> => request<OptionItem[]>({ url: `${url}/options`, method: 'GET', params })
 
 // ---------------------------------------------------------------------------
 // 业务接口

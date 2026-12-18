@@ -36,15 +36,11 @@ onMounted(load)
 </script>
 
 <template>
-  <section class="space-y-4">
-    <div class="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h2 class="text-lg font-medium text-nf-text">{{ t('消息中心') }}</h2>
-        <p class="mt-1 text-xs text-nf-text-muted">
-          {{ t('站内消息与通知的回执状态') }}
-          <span v-if="unread" class="ml-1 text-[var(--nf-warn-text)]">{{ unread }} {{ t('条未读') }}</span>
-        </p>
-      </div>
+  <section class="console-page space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <p class="text-xs text-nf-text-muted">
+        <span v-if="unread" class="ml-1 text-[var(--nf-warn-text)]">{{ unread }} {{ t('条未读') }}</span>
+      </p>
       <el-button :loading="loading" @click="load">{{ t('刷新') }}</el-button>
     </div>
 

@@ -1,7 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useRoute } from 'vue-router'
-import { useI18n } from 'vue-i18n'
 import { useSchoolCrud } from '@/composables/useSchoolCrud'
 import type { ResourceMeta } from '@/api'
 
@@ -22,33 +19,16 @@ defineSlots<{
   }) => void
 }>()
 
-const route = useRoute()
-const { t } = useI18n()
-
 const crud = useSchoolCrud(props.resource)
-
-const title = computed(() => (route.meta.title as string) || crud.meta.value?.label || '')
 
 /** 对外暴露列表重载能力，供业务定制页在写操作后刷新数据。 */
 defineExpose({ reload: crud.reload })
 </script>
 
 <template>
-  <section class="space-y-4">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h2 class="text-lg font-medium text-nf-text">{{ title }}</h2>
-        <p class="mt-1 text-xs text-nf-text-muted">
-          {{ crud.meta.value?.label || '' }}
-          <span v-if="crud.meta.value" class="ml-2 opacity-60">{{ crud.meta.value.domain }}</span>
-        </p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <!-- 业务定制页在此追加专属动作 -->
-        <slot name="actions" :reload="crud.onLoad" :meta="crud.meta.value" />
-      </div>
-    </div>
-
+  <!-- 页面形态对齐主系统：console-page 外壳 + tvue-crud 内置搜索区/分页/增删改/刷新，
+       页面自身不手写查询、刷新、重置按钮。 -->
+  <div class="console-page">
     <el-alert
       v-if="crud.errorMessage.value"
       class="!rounded-lg"
@@ -71,9 +51,15 @@ defineExpose({ reload: crud.reload })
       @on-load="crud.onLoad"
       @search-change="crud.onSearchChange"
       @search-reset="crud.onSearchReset"
+      @refresh-change="crud.onLoad"
       @row-save="crud.onSave"
       @row-update="crud.onUpdate"
       @row-del="crud.onDelete"
-    />
-  </section>
+    >
+      <!-- 业务定制页在此追加专属动作（业务动作，非刷新） -->
+      <template #top-menu>
+        <slot name="actions" :reload="crud.onLoad" :meta="crud.meta.value" />
+      </template>
+    </tvue-crud>
+  </div>
 </template>

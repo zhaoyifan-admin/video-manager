@@ -31,6 +31,8 @@ const activityOption = {
   addBtn: false,
   editBtn: false,
   delBtn: false,
+  searchShow: false,
+  refreshBtn: false,
   menu: false,
   column: [
     { label: t('活动名称'), prop: 'activity_title', minWidth: 200 },

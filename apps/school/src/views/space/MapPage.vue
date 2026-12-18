@@ -106,13 +106,7 @@ const spaceOption = computed(() => ({
 </script>
 
 <template>
-  <section class="space-y-4">
-    <div>
-      <h2 class="text-lg font-medium text-nf-text">{{ t('楼层平面图') }}</h2>
-      <p class="mt-1 text-xs text-nf-text-muted">
-        {{ t('按楼层查看空间分布、容量与平面图配置') }}
-      </p>
-    </div>
+  <section class="console-page space-y-4">
 
     <div class="grid gap-4 lg:grid-cols-2">
       <article class="rounded-xl bg-nf-card p-4">

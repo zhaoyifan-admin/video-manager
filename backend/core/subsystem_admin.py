@@ -13,7 +13,7 @@ import re
 import db
 from auth import hash_password
 from .modules.system.support import (
-    bump_permission_version, sync_user_roles, validate_password, write_password_history,
+    bump_permission_version, like, sync_user_roles, validate_password, write_password_history,
 )
 
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9_.-]{3,64}$")
@@ -35,10 +35,12 @@ def role_row(row):
     }
 
 
-def list_roles(sub_code, customer_id, keyword=""):
-    """本子系统可见角色：本客户自建 + 登记启用给本客户的角色，且 sub_code 匹配。"""
+def _role_list_sql(sub_code, customer_id, keyword=""):
+    """角色列表的 FROM + WHERE 片段：全量读取与分页读取共用同一口径。
+
+    可见范围：本客户自建 + 登记启用给本客户的角色，且 sub_code 匹配。
+    """
     sql = (
-        "SELECT r.*, (SELECT COUNT(*) FROM sys_user_role ur WHERE ur.role_id = r.id) AS user_count "
         "FROM sys_role r WHERE r.sub_code = %s AND (r.customer_id = %s "
         "OR EXISTS (SELECT 1 FROM sys_customer_role cr WHERE cr.customer_id = %s "
         "AND cr.role_id = r.id AND cr.enabled_flag = 1))"
@@ -47,8 +49,32 @@ def list_roles(sub_code, customer_id, keyword=""):
     if keyword:
         sql += " AND (r.role_code LIKE %s OR r.role_name LIKE %s)"
         args.extend([f"%{keyword}%", f"%{keyword}%"])
-    sql += " ORDER BY r.built_in DESC, r.sort_no, r.id"
+    return sql, args
+
+
+def list_roles(sub_code, customer_id, keyword=""):
+    """本子系统可见角色：本客户自建 + 登记启用给本客户的角色，且 sub_code 匹配。"""
+    from_sql, args = _role_list_sql(sub_code, customer_id, keyword)
+    sql = (
+        "SELECT r.*, (SELECT COUNT(*) FROM sys_user_role ur WHERE ur.role_id = r.id) AS user_count "
+        f"{from_sql} ORDER BY r.built_in DESC, r.sort_no, r.id"
+    )
     return [role_row(row) for row in (db.query(sql, args) or [])]
+
+
+def list_roles_paged(sub_code, customer_id, keyword="", page=1, page_size=10):
+    """角色列表（分页）：与主系统 /api/system/roles 契约一致，返回 items + total。
+
+    内置角色排在前面（子系统自建角色随后），翻页时顺序稳定。
+    """
+    from_sql, args = _role_list_sql(sub_code, customer_id, keyword)
+    total = db.query(f"SELECT COUNT(*) AS c {from_sql}", args, one=True)["c"]
+    rows = db.query(
+        "SELECT r.*, (SELECT COUNT(*) FROM sys_user_role ur WHERE ur.role_id = r.id) AS user_count "
+        f"{from_sql} ORDER BY r.built_in DESC, r.sort_no, r.id LIMIT %s OFFSET %s",
+        args + [page_size, (page - 1) * page_size],
+    ) or []
+    return {"items": [role_row(row) for row in rows], "total": int(total or 0)}
 
 
 def _validate_role(sub_code, customer_id, body, current=None):
@@ -262,30 +288,38 @@ def assign_menus(sub_code, customer_id, role_id, menu_ids):
     return {"roleId": role_id, "count": len(valid)}, None
 
 
-def list_users(sub_code, customer_id, keyword=""):
-    """账号列表：主系统分配的管理账号 + 本子系统自建用户，按当前客户隔离。
+def _user_list_sql(sub_code, customer_id, keyword=""):
+    """账号列表查询片段：客户隔离 + 本系统范围；keyword 跨列模糊（账号 / 姓名）。
 
-    isSubsystemAdmin=1 的账号由主系统创建，子系统侧只读（编辑/删除/重置密码接口会拒绝）；
-    sub_code=本系统的账号为子系统自建用户，可完整增删查改。
+    与主系统 /api/system/users 的检索口径一致：账号或姓名任一命中即返回。
     """
     sql = (
-        "SELECT u.id, u.username, u.role AS primary_role, u.customer_id, u.sub_code, "
-        "u.is_subsystem_admin, "
-        "COALESCE(p.display_name, '') AS display_name, COALESCE(p.phone, '') AS phone, "
-        "COALESCE(p.email, '') AS email, COALESCE(p.enabled_flag, 1) AS enabled_flag, "
-        "(SELECT GROUP_CONCAT(r.role_code ORDER BY r.sort_no) FROM sys_user_role ur "
-        " JOIN sys_role r ON r.id = ur.role_id WHERE ur.user_id = u.id) AS role_codes "
         "FROM users u LEFT JOIN sys_user_profile p ON p.user_id = u.id "
         "WHERE u.customer_id = %s AND (u.is_subsystem_admin = 1 "
         "OR COALESCE(NULLIF(u.sub_code, ''), 'main') = %s)"
     )
     args = [customer_id, sub_code]
     if keyword:
-        sql += " AND u.username LIKE %s"
-        args.append(f"%{keyword}%")
-    sql += " ORDER BY u.is_subsystem_admin DESC, u.id LIMIT 500"
-    rows = db.query(sql, args) or []
-    return [{
+        sql += " AND (u.username LIKE %s OR p.display_name LIKE %s)"
+        args.extend([like(keyword), like(keyword)])
+    return sql, args
+
+
+def _user_select_sql():
+    """账号列表输出列：账号基本信息 + 角色编码聚合。"""
+    return (
+        "SELECT u.id, u.username, u.role AS primary_role, u.customer_id, u.sub_code, "
+        "u.is_subsystem_admin, "
+        "COALESCE(p.display_name, '') AS display_name, COALESCE(p.phone, '') AS phone, "
+        "COALESCE(p.email, '') AS email, COALESCE(p.enabled_flag, 1) AS enabled_flag, "
+        "(SELECT GROUP_CONCAT(r.role_code ORDER BY r.sort_no) FROM sys_user_role ur "
+        " JOIN sys_role r ON r.id = ur.role_id WHERE ur.user_id = u.id) AS role_codes "
+    )
+
+
+def _user_row(row):
+    """账号行 → 接口字段。"""
+    return {
         "id": row["id"], "username": row["username"],
         "primaryRole": row["primary_role"] or "user",
         "displayName": row["display_name"], "phone": row["phone"], "email": row["email"],
@@ -293,7 +327,37 @@ def list_users(sub_code, customer_id, keyword=""):
         "isSubsystemAdmin": bool(row.get("is_subsystem_admin")),
         "subCode": row.get("sub_code") or "main",
         "roleCodes": [code for code in (row["role_codes"] or "").split(",") if code],
-    } for row in rows]
+    }
+
+
+def list_users(sub_code, customer_id, keyword=""):
+    """账号列表（全量，物业侧沿用）：主系统分配的管理账号 + 本子系统自建用户，按当前客户隔离。
+
+    isSubsystemAdmin=1 的账号由主系统创建，子系统侧只读（编辑/删除/重置密码接口会拒绝）；
+    sub_code=本系统的账号为子系统自建用户，可完整增删查改。
+    """
+    from_sql, args = _user_list_sql(sub_code, customer_id, keyword)
+    sql = (
+        f"{_user_select_sql()}{from_sql} "
+        "ORDER BY u.is_subsystem_admin DESC, u.id LIMIT 500"
+    )
+    rows = db.query(sql, args) or []
+    return [_user_row(row) for row in rows]
+
+
+def list_users_paged(sub_code, customer_id, keyword="", page=1, page_size=10):
+    """账号列表（分页）：与主系统 /api/system/users 契约一致，返回 items + total。
+
+    管理账号排在前面（子系统自建账号随后），翻页时顺序稳定。
+    """
+    from_sql, args = _user_list_sql(sub_code, customer_id, keyword)
+    total = db.query(f"SELECT COUNT(*) AS c {from_sql}", args, one=True)["c"]
+    rows = db.query(
+        f"{_user_select_sql()}{from_sql} "
+        "ORDER BY u.is_subsystem_admin DESC, u.id LIMIT %s OFFSET %s",
+        args + [page_size, (page - 1) * page_size],
+    ) or []
+    return {"items": [_user_row(row) for row in rows], "total": int(total or 0)}
 
 
 def _user_for_write(sub_code, customer_id, user_id, allow_admin=False):

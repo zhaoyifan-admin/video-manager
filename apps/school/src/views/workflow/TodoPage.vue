@@ -114,7 +114,7 @@ const todoOption = {
 </script>
 
 <template>
-  <section class="w-full h-full overflow-auto">
+  <section class="console-page">
     <div class="rounded-xl" v-loading="loading">
       <tvue-crud
         :option="todoOption"
@@ -123,6 +123,7 @@ const todoOption = {
         @on-load="onLoad"
         @search-change="onSearchChange"
         @search-reset="onSearchReset"
+        @refresh-change="onLoad"
       >
         <template #menu="{ row }">
           <el-button link type="primary" @click="openHandle(row)">{{ t('处理') }}</el-button>
