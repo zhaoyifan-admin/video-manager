@@ -40,6 +40,9 @@ def role_row(row):
         "sortNo": row.get("sort_no") or 0,
         "enabled": bool(row.get("status")),
         "builtIn": bool(row.get("built_in")),
+        # ⚖️ 主系统下发标识：created_scope='main' = 主系统建立/下发（含平台模板
+        # 角色），其授权由主系统控制，子系统只读。
+        "fromMain": (row.get("created_scope") or "main") == "main",
         "remark": row.get("remark") or "",
         "userCount": row.get("user_count") or 0,
     }
@@ -159,6 +162,10 @@ def _role_guard(sub_code, customer_id, role_id, action):
         return None, "角色不存在或无权操作"
     if int(current.get("customer_id") or 0) != int(customer_id):
         return None, f"登记引入的角色不可在子系统{action}，请在主系统调整"
+    # ⚖️ 主系统下发红线：主系统建立/下发的角色（created_scope='main'）由主系统
+    # 控制，子系统只读——避免主系统与子系统双写同一角色产生权限漂移。
+    if (current.get("created_scope") or "main") != sub_code:
+        return None, f"该角色由主系统下发，不可在子系统{action}，请在主系统调整"
     if current.get("built_in"):
         return None, f"内置角色不可{action}，请在主系统调整"
     return current, None
@@ -244,6 +251,29 @@ def _role_readable(sub_code, customer_id, role_id):
     )
 
 
+def _role_writable(sub_code, customer_id, role_id):
+    """子系统可写角色：仅本子系统自建（created_scope=sub_code）且归属本客户。
+
+    ⚖️ 主系统下发红线（2026-12-18）：主系统建立/下发的角色（created_scope='main'，
+    含平台模板角色）授权由主系统控制，子系统只读。否则会出现「主系统改了权限、
+    子系统登录后按钮依旧可见」的双写漂移。
+    """
+    role = db.query(
+        "SELECT id, built_in, customer_id, created_scope FROM sys_role "
+        "WHERE id = %s AND sub_code = %s",
+        (role_id, sub_code), one=True,
+    )
+    if not role:
+        return None, "角色不存在或无权授权"
+    if int(role.get("customer_id") or 0) != int(customer_id):
+        return None, "登记引入的角色不可在子系统授权，请在主系统调整"
+    if (role.get("created_scope") or "main") != sub_code:
+        return None, "该角色由主系统下发，请在主系统调整授权"
+    if role.get("built_in"):
+        return None, "内置角色不可在子系统授权，请在主系统调整"
+    return role, None
+
+
 def role_menus(sub_code, customer_id, role_id):
     """角色授权视图：只列本子系统菜单，granted 标记已勾选。"""
     role = _role_readable(sub_code, customer_id, role_id)
@@ -254,7 +284,11 @@ def role_menus(sub_code, customer_id, role_id):
         "CASE WHEN rm.role_id IS NULL THEN 0 ELSE 1 END AS granted "
         "FROM sys_menu m LEFT JOIN sys_role_menu rm ON rm.menu_id = m.id "
         "AND rm.role_id = %s AND rm.customer_id = %s "
-        "WHERE m.sub_code = %s AND m.status = 1 ORDER BY m.sort_no, m.id",
+        "WHERE m.sub_code = %s AND m.status = 1 "
+        # 过滤孤儿行：parent_id 指向已删除的菜单（历史单页下线后按钮残留）。
+        # 孤儿行若进入授权视图，前端建树时找不到父节点会把它当根节点渲染。
+        "AND (m.parent_id = 0 OR EXISTS (SELECT 1 FROM sys_menu p WHERE p.id = m.parent_id)) "
+        "ORDER BY m.sort_no, m.id",
         (role_id, customer_id, sub_code),
     ) or []
     return [{
@@ -267,18 +301,20 @@ def role_menus(sub_code, customer_id, role_id):
 def assign_menus(sub_code, customer_id, role_id, menu_ids):
     """重建角色-菜单授权：menu_ids 中非本子系统的 id 一律丢弃，杜绝跨系统提权。
 
-    角色可见口径与 role_menus 一致（本客户归属 + 登记启用给本客户）；
-    授权数据按 (role_id, customer_id) 隔离，登记角色只影响本客户的授权副本。
+    ⚖️ 主系统下发红线：主系统下发的角色授权只能由主系统调整，子系统侧直接
+    拒绝（_role_writable）；可见但不写，避免主/子双写同一角色造成权限漂移。
     """
-    role = _role_readable(sub_code, customer_id, role_id)
-    if not role:
-        return None, "角色不存在或无权授权"
+    role, error = _role_writable(sub_code, customer_id, role_id)
+    if error:
+        return None, error
     ids = [int(v) for v in (menu_ids or []) if str(v).isdigit()]
     valid = []
     if ids:
         marks = ",".join(["%s"] * len(ids))
         valid = [row["id"] for row in db.query(
-            f"SELECT id FROM sys_menu WHERE id IN ({marks}) AND sub_code = %s AND status = 1",
+            f"SELECT id FROM sys_menu WHERE id IN ({marks}) AND sub_code = %s AND status = 1 "
+            # 孤儿行（父菜单已删）不参与授权，避免把历史残留按钮重新写回授权表。
+            "AND (parent_id = 0 OR EXISTS (SELECT 1 FROM sys_menu p WHERE p.id = sys_menu.parent_id))",
             ids + [sub_code],
         ) or []]
     conn = db.get_conn()

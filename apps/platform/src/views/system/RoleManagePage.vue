@@ -494,6 +494,7 @@ const menuTreeRef = ref<{
   getCheckedKeys: () => number[]
   getHalfCheckedKeys: () => number[]
   setCheckedKeys: (keys: number[], leafOnly?: boolean) => void
+  setChecked: (key: number, checked: boolean, deep?: boolean) => void
 } | null>(null)
 
 /** 授权菜单按系统分组：主系统 + 该客户订阅启用的子系统。 */
@@ -548,17 +549,76 @@ const leafMenuIds = computed(() => {
 
 /** 勾选快照：每次 check-change 后从树实例读取，按钮态与树天然一致。 */
 const checkedKeyIds = ref<Set<number>>(new Set())
+/** 半选快照（父级部分授权）：单独记录，回显与提交都不丢半选父级。 */
+const halfCheckedKeyIds = ref<Set<number>>(new Set())
+/** 当前角色的后端授权集合（回显真源，与 sys_role_menu 一致）。 */
+const grantedKeyIds = ref<Set<number>>(new Set())
+/** 程序化回写进行中：期间忽略 check-change，避免快照被中间态污染。 */
+let applying = false
+
+/** 节点层级：显式置位时按由深到浅排序，避免子级变化把父级重新派生掉。 */
+const nodeDepthMap = computed(() => {
+  const map = new Map<number, number>()
+  const walk = (nodes: GrantTreeNode[], depth: number): void =>
+    nodes.forEach((node) => {
+      map.set(node.id, depth)
+      walk(node.children, depth + 1)
+    })
+  walk(grantMenuTree.value, 0)
+  return map
+})
+
 const refreshCheckedState = (): void => {
-  checkedKeyIds.value = new Set(menuTreeRef.value?.getCheckedKeys() || [])
+  if (applying) return
+  const tree = menuTreeRef.value
+  if (!tree) return
+  checkedKeyIds.value = new Set(tree.getCheckedKeys().map(Number))
+  halfCheckedKeyIds.value = new Set(tree.getHalfCheckedKeys().map(Number))
 }
 const allChecked = computed(() =>
     allRealMenuIds.value.length > 0
     && allRealMenuIds.value.every((id) => checkedKeyIds.value.has(id)),
 )
 
+/**
+ * 回写授权集合到树，结果与后端授权集合严格对应。
+ *
+ * ⚖️ el-tree 语义（element-plus tree-store.mjs::_setCheckedKeys / node.mjs::setChecked）：
+ *   1) 传入非叶子 id 会级联勾选整棵子树（node.setChecked(true, true)），造成越权回显；
+ *   2) 只传叶子 id 时，父级勾选态由 reInitChecked 从子级派生（父已授权、子未全授权 → 半选）；
+ *   3) 「已授权但子树全未授权」的父级派生态为未勾选，需显式置位（deep=false 不动子级），
+ *      并按层级由深到浅执行，避免后续子级变化把父级重新派生掉。
+ */
+const applyGrantedKeys = (ids: number[]): void => {
+  const tree = menuTreeRef.value
+  if (!tree) return
+  const granted = new Set(ids)
+  applying = true
+  try {
+    tree.setCheckedKeys([...granted].filter((id) => leafMenuIds.value.has(id)), false)
+    const derived = new Set(
+        [...tree.getCheckedKeys(), ...tree.getHalfCheckedKeys()].map(Number),
+    )
+    const explicit = [...granted]
+        .filter((id) => !leafMenuIds.value.has(id) && !derived.has(id))
+        .sort((a, b) => (nodeDepthMap.value.get(b) ?? 0) - (nodeDepthMap.value.get(a) ?? 0))
+    explicit.forEach((id) => tree.setChecked(id, true, false))
+  } finally {
+    applying = false
+  }
+  void nextTick().then(refreshCheckedState)
+}
+
 /** 以指定集合回写树（只设叶子，父级由内置级联自动补齐），随后刷新快照。 */
 const applyCheckedKeys = (leafKeys: number[]): void => {
-  menuTreeRef.value?.setCheckedKeys(leafKeys, false)
+  const tree = menuTreeRef.value
+  if (!tree) return
+  applying = true
+  try {
+    tree.setCheckedKeys(leafKeys, false)
+  } finally {
+    applying = false
+  }
   void nextTick().then(refreshCheckedState)
 }
 
@@ -570,10 +630,7 @@ const selectAllMenus = (): void => {
 /** 弹窗打开或切换 Tab 后按自维护集合回写树；不覆盖用户已产生的勾选。 */
 const syncTreeChecks = async (): Promise<void> => {
   await nextTick()
-  menuTreeRef.value?.setCheckedKeys(
-      [...checkedKeyIds.value].filter((id) => leafMenuIds.value.has(id)), false,
-  )
-  void nextTick().then(refreshCheckedState)
+  applyGrantedKeys([...checkedKeyIds.value, ...halfCheckedKeyIds.value])
 }
 
 const openAuth = async (row: SystemRole): Promise<void> => {
@@ -610,10 +667,16 @@ const openAuth = async (row: SystemRole): Promise<void> => {
   menuGroups.value = groups
   deptOptions.value = flattenDepts(depts.items)
   checkedMenus.value = grantedMenus.items.filter((item) => item.granted).map((item) => item.id)
+  // 后端授权集合即回显真源：先落快照再回写树。弹窗首次打开时树实例尚未就绪，
+  // 由 @opened → syncTreeChecks 用同一份快照补写，保证回显与实际授权一致。
+  grantedKeyIds.value = new Set(checkedMenus.value)
   checkedKeyIds.value = new Set(checkedMenus.value)
+  halfCheckedKeyIds.value = new Set()
   scopeForm.dataScope = row.dataScope
   scopeForm.deptIds = grantedDepts.items.filter((item) => item.granted).map((item) => item.id)
   authVisible.value = true
+  await nextTick()
+  applyGrantedKeys([...grantedKeyIds.value])
 }
 
 const submitAuth = async (): Promise<void> => {

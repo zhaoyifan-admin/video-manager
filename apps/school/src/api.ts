@@ -195,6 +195,8 @@ export interface SchoolRole {
   sortNo: number
   enabled: boolean
   builtIn: boolean
+  /** 主系统下发角色：授权由主系统控制，子系统只读。 */
+  fromMain: boolean
   remark: string
   userCount: number
 }

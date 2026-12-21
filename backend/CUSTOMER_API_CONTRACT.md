@@ -92,7 +92,7 @@
 | 文件 | 接口 | 口径 |
 |---|---|---|
 | `core/modules/system/users.py` | `GET/POST/PUT /api/system/users` | 增 `customerId`（仅超管可改）；写入强制客户存在且启用；`sync_user_roles()` 同事务重建 `sys_user_role` 并同步 `users.role` 快照；角色归属必须等于用户客户归属或为平台模板（客户 1） |
-| `core/modules/system/roles.py` | `GET/POST/PUT/DELETE /api/system/roles*` | 增 `customerId` 与过滤；非超管只见本客户角色（严格 `customer_id` 匹配）；`role_code` 唯一性按 `(customer_id, role_code)`；归属非法直接拒绝（**不再接受 0**）；`GET /roles/options` 缺省取本客户归属。**角色归属与子系统隐私口径（2026-12-09）：全部端点强制 `created_scope='main'` 可见谓词——子系统管理员自建角色（`created_scope`=子系统编码）不下发、直访 403；列表/树按 `sys_role (customer_id, sub_code)` 严格筛选（登记分配不参与归属筛选）；新建走 `_resolve_sub_code`（归属口径封闭：main 仅平台运营方，客户须选已订阅子系统），主系统可代任意已订阅客户建子系统归属角色；归属不可迁移（编辑锁定）。**授权范围按角色归属系统收口（2026-12-09）：`GET/PUT /roles/<id>/menus` 的回显与保存白名单——main 归属角色 = 主系统 + 客户订阅系统（分组授权）；子系统归属角色（如校务管理员）仅其归属系统组，主系统菜单不出现（主系统除外）** |
+| `core/modules/system/roles.py` | `GET/POST/PUT/DELETE /api/system/roles*` | 增 `customerId` 与过滤；非超管只见本客户角色（严格 `customer_id` 匹配）；`role_code` 唯一性按 `(customer_id, role_code)`；归属非法直接拒绝（**不再接受 0**）；`GET /roles/options` 缺省取本客户归属。**角色归属与子系统隐私口径（2026-12-09）：全部端点强制 `created_scope='main'` 可见谓词——子系统管理员自建角色（`created_scope`=子系统编码）不下发、直访 403；列表/树按 `sys_role (customer_id, sub_code)` 严格筛选（登记分配不参与归属筛选）；新建走 `_resolve_sub_code`（归属口径封闭：main 仅平台运营方，客户须选已订阅子系统），主系统可代任意已订阅客户建子系统归属角色；归属不可迁移（编辑锁定）。**授权范围按角色归属系统收口（2026-12-09）：`GET/PUT /roles/<id>/menus` 的回显与保存白名单——main 归属角色 = 主系统 + 客户订阅系统（分组授权）；子系统归属角色（如校务管理员）仅其归属系统组，主系统菜单不出现（主系统除外）****。**客户维度扇出（2026-12-18）：授权写入「角色归属客户 + 登记该角色的客户 + 已绑定账号所属客户」全部维度（`_role_target_customers`），回显取各维度并集——否则主系统调整后，子系统账号仍读到自己的旧切片（按钮依旧可见）** |
 | `core/modules/system/roles.py` | `GET /api/system/roles/scope-tree` | **角色归属树（归属唯一真源 + 子系统隐私口径）**：客户 → 归属系统两级，按 `sys_role (customer_id, sub_code)` 严格分组、仅计 `created_scope='main'`（主系统建立）的角色——子系统自建角色不参与树计数；登记分配（`sys_customer_role`）不参与树计数；**主系统节点仅平台运营方恒保留**（计数 0 也显示，作新建落点；客户节点只挂订阅启用的子系统，即使暂无角色也列出）；节点计数与「该客户 + 该系统」严格筛选的列表 `total` 逐条一致 |
 | `core/modules/system/subsystems.py` | `GET /api/system/subsystems/active` | 委托第三节 `/active` 逻辑 |
 | `video/routes/auth.py`、`property/routes/auth.py` | `GET /api/auth/me` | 增 `customerId` 与 `subPermissions:{[subCode]:string[]}`；`permissions` 保持扁平数组兼容旧前端 |
@@ -123,7 +123,7 @@
 | `core/audit.py` | `record_operate/record_login/record_exception` | 三类审计写入（总开关关闭时一律不写） |
 | `core/audit.py` | `effective_scope(user)` / `scope_clause(...)` / `visible_dept_ids(...)` | 数据范围计算与参数化 SQL 生成（见第五节） |
 | `core/rbac.py` | `load_identity(user)` | 返回 `{roles,permissions}`；客户方 admin 只拿本客户授权菜单，平台方 admin 走全量分支 |
-| `core/subsystem_admin.py` | `assign_menus` 等 | 子系统自助授权（严格只保留本系统菜单，跨系统 ID 一律丢弃） |
+| `core/subsystem_admin.py` | `assign_menus` 等 | 子系统自助授权（严格只保留本系统菜单，跨系统 ID 一律丢弃）；**主系统下发红线（2026-12-18）：主系统建立/下发的角色（`created_scope='main'`）其授权与编辑/删除一律拒绝——权限只由主系统控制，子系统只读（`_role_writable`）** |
 | `video/routes/auth.py` | `video_role_level(user)` | 兼容层：按 `subPermissions.video` 推导 admin/reviewer/manager/user，`users.role` 仅兜底 |
 
 ## 九、前端接入点

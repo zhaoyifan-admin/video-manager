@@ -410,8 +410,19 @@ def update_role(role_id):
             (scope, sort_no, enabled, cust_id, role_id),
         )
     if "menuIds" in data:
-        # 归属系统迁移场景：授权随新归属系统重建（单系统切片）。
-        _replace_role_menus(cust_id, role_id, data["menuIds"], [new_sub])
+        # 归属系统迁移场景：授权随新归属系统重建（单系统切片）；主系统下发口径
+        # 同步写入各生效客户维度，避免客户/子系统账号读到旧切片。
+        targets = _role_target_customers(role_id, row, None)
+        conn = get_conn()
+        try:
+            for customer_id in targets:
+                _replace_role_menus(customer_id, role_id, data["menuIds"], [new_sub], conn=conn)
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
     bump_permission_version()
     return ok({"id": role_id, "subCode": new_sub})
 
@@ -452,16 +463,54 @@ def _subscribed_sub_codes(customer_id):
     return codes
 
 
-def _replace_role_menus(customer_id, role_id, menu_ids, allowed_subs=("main",)):
+def _role_target_customers(role_id, role, explicit=None):
+    """角色授权落库的客户维度集合（主系统下发口径）。
+
+    ⚖️ 2026-12-18 修复：授权按客户维度隔离存储（sys_role_menu.customer_id），
+    运行时鉴权读的是「账号所属客户」的切片。若主系统调整角色授权时只写角色
+    归属切片（平台模板角色归属 customer_id=1），客户/子系统账号读自己的切片
+    → 主系统改完权限，子系统登录后按钮依旧可见。
+
+    因此未显式指定维度时，授权写入以下全部维度：
+      1. 角色归属客户；
+      2. 登记引入该角色的客户（sys_customer_role 启用项）；
+      3. 已绑定该角色账号所属客户。
+    显式传 customerId 时只写该维度（客户权限配置等精确场景）。
+    """
+    if explicit is not None and str(explicit or "").isdigit() and int(explicit) > 0:
+        return [int(explicit)]
+    targets = {int(role.get("customer_id") or 0)}
+    targets.discard(0)
+    registered = db.query(
+        "SELECT DISTINCT customer_id FROM sys_customer_role "
+        "WHERE role_id = %s AND enabled_flag = 1", (role_id,),
+    ) or []
+    targets.update(
+        int(row["customer_id"]) for row in registered if int(row["customer_id"] or 0) > 0
+    )
+    bound = db.query(
+        "SELECT DISTINCT u.customer_id FROM sys_user_role ur "
+        "JOIN users u ON u.id = ur.user_id WHERE ur.role_id = %s", (role_id,),
+    ) or []
+    targets.update(int(row["customer_id"]) for row in bound if int(row["customer_id"] or 0) > 0)
+    return sorted(targets)
+
+
+def _replace_role_menus(customer_id, role_id, menu_ids, allowed_subs=("main",), conn=None):
     """重建角色-菜单授权（指定客户维度）；menu_ids 为空表示清空。
 
     菜单按 allowed_subs 白名单过滤：角色授权分配传「主系统 + 客户订阅系统」
     （分组授权范围），归属迁移传 [new_sub]（单系统迁移）；范围外 menu_id
     一律丢弃，避免通过授权完成跨范围提权。
+
+    conn 传入时复用调用方事务（多客户维度扇出需同事务保证一致）；
+    为 None 时自建连接并自行提交。
     """
     ids = [int(value) for value in menu_ids if str(value).isdigit()]
     subs = list(dict.fromkeys(allowed_subs or ("main",)))
-    conn = get_conn()
+    own_conn = conn is None
+    if own_conn:
+        conn = get_conn()
     try:
         conn.execute(
             "DELETE FROM sys_role_menu WHERE role_id = %s AND customer_id = %s",
@@ -472,7 +521,9 @@ def _replace_role_menus(customer_id, role_id, menu_ids, allowed_subs=("main",)):
             sub_marks = ",".join(["%s"] * len(subs))
             valid = [row["id"] for row in conn.execute(
                 f"SELECT id FROM sys_menu WHERE id IN ({marks}) "
-                f"AND COALESCE(NULLIF(sub_code, ''), 'main') IN ({sub_marks})",
+                f"AND COALESCE(NULLIF(sub_code, ''), 'main') IN ({sub_marks}) "
+                # 孤儿行（父菜单已删）不参与授权。
+                "AND (parent_id = 0 OR EXISTS (SELECT 1 FROM sys_menu p WHERE p.id = sys_menu.parent_id))",
                 ids + subs
             ).fetchall()]
             for menu_id in valid:
@@ -480,12 +531,15 @@ def _replace_role_menus(customer_id, role_id, menu_ids, allowed_subs=("main",)):
                     "INSERT INTO sys_role_menu (customer_id, role_id, menu_id) VALUES (%s, %s, %s)",
                     (customer_id, role_id, menu_id),
                 )
-        conn.commit()
+        if own_conn:
+            conn.commit()
     except Exception:
-        conn.rollback()
+        if own_conn:
+            conn.rollback()
         raise
     finally:
-        conn.close()
+        if own_conn:
+            conn.close()
 
 
 @bp.get("/<int:role_id>/menus")
@@ -502,21 +556,29 @@ def role_menus(role_id):
     if guard is not None:
         return guard
     raw_customer = request.args.get("customerId")
-    customer_id = int(raw_customer) if str(raw_customer or "").isdigit() else int(role["customer_id"] or 0)
+    explicit = int(raw_customer) if str(raw_customer or "").isdigit() else None
+    customer_id = explicit if explicit else int(role["customer_id"] or 0)
+    # 回显口径 = 授权在各生效客户维度的并集：主系统看到的是该角色当前实际
+    # 生效的权限集，保存时按同一口径写回全部维度（读写一致，避免回显偏窄）。
+    targets = _role_target_customers(role_id, role, explicit)
     sub_code = role.get("sub_code") or "main"
     # 回显范围与保存白名单一致，且按角色归属系统收口：main 归属角色 = 主系统 +
     # 订阅系统（分组授权）；子系统归属角色（如校务管理员）仅其归属系统组——
     # 主系统菜单不出现（主系统除外）。
     allowed = _subscribed_sub_codes(customer_id) if sub_code == "main" else [sub_code]
     sub_marks = ",".join(["%s"] * len(allowed))
+    target_marks = ",".join(["%s"] * len(targets)) if targets else "0"
     rows = db.query(
         "SELECT m.id, m.menu_code, m.menu_type, m.title, m.parent_id, m.permission_code, "
         "COALESCE(NULLIF(m.sub_code, ''), 'main') AS sub_code, "
-        "CASE WHEN rm.role_id IS NULL THEN 0 ELSE 1 END AS granted "
-        f"FROM sys_menu m LEFT JOIN sys_role_menu rm "
-        "ON rm.menu_id = m.id AND rm.role_id = %s AND rm.customer_id = %s "
+        "CASE WHEN rm.menu_id IS NULL THEN 0 ELSE 1 END AS granted "
+        f"FROM sys_menu m LEFT JOIN (SELECT DISTINCT menu_id FROM sys_role_menu "
+        f"WHERE role_id = %s AND customer_id IN ({target_marks})) rm ON rm.menu_id = m.id "
         f"WHERE COALESCE(NULLIF(m.sub_code, ''), 'main') IN ({sub_marks}) "
-        "ORDER BY m.sort_no, m.id", (role_id, customer_id) + tuple(allowed),
+        # 过滤孤儿行：parent_id 指向已删除的菜单（历史单页下线后按钮残留），
+        # 孤儿行进入授权树后前端找不到父节点，会被当作根节点渲染。
+        "AND (m.parent_id = 0 OR EXISTS (SELECT 1 FROM sys_menu p WHERE p.id = m.parent_id)) "
+        "ORDER BY m.sort_no, m.id", (role_id,) + tuple(targets) + tuple(allowed),
     )
     return ok({"items": [{
         "id": row["id"], "code": row["menu_code"], "type": row["menu_type"],
@@ -540,14 +602,33 @@ def assign_menus(role_id):
         return guard
     body = request.get_json(silent=True) or {}
     raw_customer = body.get("customerId", request.args.get("customerId"))
-    customer_id = int(raw_customer) if str(raw_customer or "").isdigit() else int(role["customer_id"] or 0)
+    # ⚖️ 主系统下发口径：授权写入全部生效客户维度（归属客户 + 登记客户 +
+    # 已绑定账号所属客户）。只写归属切片会导致「主系统调整后子系统仍看到
+    # 旧按钮」——模板角色归属平台运营方，而子系统账号读的是自己客户的切片。
+    targets = _role_target_customers(role_id, role, raw_customer)
+    if not targets:
+        return fail("角色无可用授权客户维度", 400)
     sub_code = role.get("sub_code") or "main"
-    # 分组授权范围按角色归属系统收口：main 归属角色 = 主系统 + 订阅系统；
-    # 子系统归属角色仅其归属系统——主系统菜单不可经主系统授权给子系统角色。
-    allowed = _subscribed_sub_codes(customer_id) if sub_code == "main" else [sub_code]
-    _replace_role_menus(customer_id, role_id, body.get("menuIds") or [], allowed)
+    conn = get_conn()
+    try:
+        for customer_id in targets:
+            # 分组授权范围按角色归属系统收口：main 归属角色 = 主系统 + 订阅系统；
+            # 子系统归属角色仅其归属系统——主系统菜单不可经主系统授权给子系统角色。
+            allowed = _subscribed_sub_codes(customer_id) if sub_code == "main" else [sub_code]
+            _replace_role_menus(customer_id, role_id, body.get("menuIds") or [], allowed, conn=conn)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
     bump_permission_version()
-    return ok({"roleId": role_id, "customerId": customer_id, "subCode": sub_code})
+    return ok({
+        "roleId": role_id,
+        "customerId": int(role["customer_id"] or 0),
+        "customerIds": targets,
+        "subCode": sub_code,
+    })
 
 
 @bp.get("/<int:role_id>/depts")

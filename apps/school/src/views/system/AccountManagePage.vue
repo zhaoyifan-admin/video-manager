@@ -1,12 +1,6 @@
 <template>
   <div class="console-page">
-    <el-alert
-      v-if="isSubsystemAdmin"
-      type="warning"
-      :closable="false"
-      show-icon
-      class="mb-3"
-    >
+    <el-alert v-if="isSubsystemAdmin" type="warning" :closable="false" show-icon style="margin-bottom: 10px">
       <template #title>
         {{ t('当前为子系统管理员（主系统派驻）') }}
       </template>
@@ -45,22 +39,10 @@
         <span v-if="!row.roleCodes.length" class="text-xs text-[#9ca3af]">—</span>
       </template>
       <template #menu="{ row }">
-        <el-button
-          v-if="!row.isSubsystemAdmin"
-          v-permission="'school:system:account:assign'"
-          link
-          type="primary"
-          @click="openAssign(row)"
-        >
+        <el-button v-if="!row.isSubsystemAdmin" v-permission="'school:system:account:assign'" link type="primary" @click="openAssign(row)">
           {{ t('分配角色') }}
         </el-button>
-        <el-button
-          v-if="!row.isSubsystemAdmin"
-          v-permission="'school:system:account:reset-pwd'"
-          link
-          type="warning"
-          @click="openReset(row)"
-        >
+        <el-button v-if="!row.isSubsystemAdmin" v-permission="'school:system:account:reset-pwd'" link type="warning" @click="openReset(row)">
           {{ t('重置密码') }}
         </el-button>
       </template>
@@ -153,13 +135,15 @@ const buttonPermission = crudPermission({
 
 /** 按钮显隐：既看权限码，也看行状态——主系统派驻的管理账号只读。 */
 const permission = (key: string, row?: SchoolAccount): boolean => {
-  // if ((key === 'editBtn' || key === 'delBtn') && row?.isSubsystemAdmin) return false
+  // ⚖️ 主系统下发红线：主系统派驻账号（isSubsystemAdmin）的角色与权限由主系统
+  // 控制，子系统只读——不可在子系统改角色或删账号。
+  if ((key === 'editBtn' || key === 'delBtn') && row?.isSubsystemAdmin) return false
   return buttonPermission(key)
 }
 
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, index: true, selection: false,
-  searchMenuSpan: 24, menuWidth: 320, dialogWidth: '520px',
+  searchMenuSpan: 24, menuWidth: 320,
   column: [
     {
       label: t('账号'), prop: 'username', search: true, width: 150, editDisplay: false,

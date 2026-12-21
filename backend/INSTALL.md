@@ -56,6 +56,7 @@
 | 22 | 校务种子 | `python3 backend/school/seed.py`（校务菜单/按钮/组件唯一事实源 `school/seed_def.py`；保留 built_in 模板角色并重灌其授权；字典/演示数据另见 `seed_demo.py`） | 无 |
 | 23 | `schema_role_created_scope.sql` | `sys_role.created_scope` 创建来源字段；存量客户×子系统角色回填为子系统自建 | `rollback_role_created_scope.sql` |
 | 24 | `schema_user_preferences.sql` | `sys_user_profile.preferences` 用户级偏好 JSON（工作台组件布局，按账号保存）；NULL=未自定义 | `rollback_user_preferences.sql` |
+| 25 | `schema_orphan_menu_cleanup.sql` | 清理孤儿菜单行（`parent_id` 指向已删除菜单）：归档到 `sys_menu_orphan_archive` / `sys_role_menu_orphan_archive`，同步清 i18n 词条并递增 `permission_version` | `rollback_orphan_menu_cleanup.sql` |
 
 **A+B 双向脚本（3 个）**：以下脚本的结构列已包含在基线 `video/schema.sql` 中，新装库执行时加列部分为 no-op，但仍携带基线没有的 seed 数据，**新装库与存量库都必须跑**：
 
@@ -90,6 +91,7 @@
 | 角色创建来源 / 子系统隐私隔离 | `schema_role_created_scope.sql`（存量客户×子系统角色回填为子系统自建，主系统不可见；幂等可复跑） |
 | 模板管理角色缺失或无授权 | `schema_subsystem_admin_v2.sql` → `schema_school_system_admin.sql`（幂等，可重复执行；v2 内部 §5 先于 §4.1，两条均需跑到） |
 | 菜单图标缺失（三端侧栏无图标） | `schema_menu_icons.sql`（main 3 / property 11 / school 158 条 DIR+MENU 图标补齐；按 (sub_code, menu_code) 定值更新，幂等可复跑；执行后须递增 `sys_config.permission_version`） |
+| 授权树出现「无归属按钮」或回显与授权对不上 | `schema_orphan_menu_cleanup.sql`（归档并清理 `parent_id` 指向已删菜单的孤儿行及其 `sys_role_menu` 引用；幂等可复跑；执行后须递增 `sys_config.permission_version` 并前端 `auth.refreshMe()`） |
 
 ## 五、每次变更后的统一校验
 

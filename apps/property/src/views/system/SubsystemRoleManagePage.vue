@@ -22,6 +22,8 @@ interface RoleItem {
   sortNo: number
   enabled: boolean
   builtIn: boolean
+  /** 主系统下派角色（created_scope='main'），不属于本系统内部。 */
+  fromMain: boolean
   remark: string
   userCount: number
 }
@@ -185,7 +187,9 @@ function buildGrantTree(items: GrantedMenu[]): GrantTreeNode[] {
     if (!node) return
     const parent = nodes.get(item.parentId || 0)
     if (parent && parent.id !== node.id) parent.children.push(node)
-    else roots.push(node)
+    // 父节点不存在的行（孤儿菜单：父菜单已下线删除）不进入授权树，
+    // 否则会作为无归属的根节点渲染成「按钮 · xxx」。
+    else if (!item.parentId) roots.push(node)
   })
   return roots
 }
@@ -202,7 +206,7 @@ const allRealIds = computed(() => {
   return ids
 })
 
-/** 叶子节点 id：回写勾选只设叶子，父级由 el-tree 内置级联推导。 */
+/** 叶子节点 id：授权回写的最小粒度（按钮），父级由 el-tree 内置级联推导。 */
 const leafIds = computed(() => {
   const ids = new Set<number>()
   const walk = (nodes: GrantTreeNode[]): void =>
@@ -211,36 +215,67 @@ const leafIds = computed(() => {
   return ids
 })
 
+/** 节点层级深度：授权回写时按由深到浅置位，避免父级被子级重新派生掉。 */
+const nodeDepthMap = computed(() => {
+  const depths = new Map<number, number>()
+  const walk = (nodes: GrantTreeNode[], depth: number): void =>
+    nodes.forEach((node) => {
+      depths.set(node.id, depth)
+      walk(node.children, depth + 1)
+    })
+  walk(grantTree.value, 0)
+  return depths
+})
+
 /** 全选态：所有真实节点均已勾选。 */
 const allChecked = computed(() =>
   allRealIds.value.length > 0 && allRealIds.value.every((id) => checkedKeyIds.value.has(id)),
 )
 
+/** 半选节点：父级已授权但子级未全授权，保存时必须一并提交。 */
+const halfCheckedKeyIds = ref<Set<number>>(new Set())
+
+/** 当前角色的后端授权集合（回显真源，与 sys_role_menu 一致）。 */
+const grantedKeyIds = ref<Set<number>>(new Set())
+
+/** 程序化回写进行中：期间忽略 check-change，避免快照被中间态污染。 */
+let applying = false
+
 /** 勾选快照：每次 check-change 后从树实例读取，与树状态天然一致。 */
 const refreshCheckedState = (): void => {
+  if (applying) return
   const tree = menuTreeRef.value
   if (!tree) return
   checkedKeyIds.value = new Set(tree.getCheckedKeys().map(Number))
+  halfCheckedKeyIds.value = new Set(tree.getHalfCheckedKeys().map(Number))
 }
 
 /**
- * 回写勾选：先只回写叶子。
+ * 回写授权集合到树，结果与后端授权集合严格对应。
  *
- * ⚖️ el-tree 的 setCheckedKeys 对非叶子节点会执行 setChecked(true, true) 级联，
- * 把整棵子树一并勾上——若直接把「已授权的目录/菜单」传进去，未授权的按钮会被
- * 放大为已授权（越权）。只传叶子即可避免级联，父级状态由内置逻辑推导。
- *
- * 「菜单已授权但其按钮未授权」的历史授权（子节点未全选时父级呈半选），
- * 需单独置位保留，否则保存后该菜单授权会被裁掉。
+ * ⚖️ el-tree 的父级勾选态由子级派生（reInitChecked）：
+ *   1) 先只回写叶子授权 —— 父级随之派生为全选/半选，符合「勾选菜单会同时勾选其下按钮」；
+ *   2) 「已授权但子树全部未授权」的父级（如目录已授权、子菜单未授权）派生态为未勾选，
+ *      需显式置位，否则回显会丢掉这条授权；
+ *   3) 显式置位按层级由深到浅，避免后续子级变化把父级重新派生掉。
  */
-const applyCheckedKeys = (granted: number[]): void => {
+const applyGrantedKeys = (ids: number[]): void => {
   const tree = menuTreeRef.value
   if (!tree) return
-  const grantedSet = new Set(granted)
-  tree.setCheckedKeys([...grantedSet].filter((id) => leafIds.value.has(id)), false)
-  grantedSet.forEach((id) => {
-    if (!leafIds.value.has(id)) tree.setChecked(id, true, false)
-  })
+  const granted = new Set(ids)
+  applying = true
+  try {
+    tree.setCheckedKeys([...granted].filter((id) => leafIds.value.has(id)), false)
+    const derived = new Set(
+      [...tree.getCheckedKeys(), ...tree.getHalfCheckedKeys()].map(Number),
+    )
+    const explicit = [...granted]
+      .filter((id) => !leafIds.value.has(id) && !derived.has(id))
+      .sort((a, b) => (nodeDepthMap.value.get(b) ?? 0) - (nodeDepthMap.value.get(a) ?? 0))
+    explicit.forEach((id) => tree.setChecked(id, true, false))
+  } finally {
+    applying = false
+  }
   void nextTick().then(refreshCheckedState)
 }
 
@@ -248,14 +283,19 @@ const applyCheckedKeys = (granted: number[]): void => {
 const toggleAllMenus = (): void => {
   const tree = menuTreeRef.value
   if (!tree) return
-  tree.setCheckedKeys(allChecked.value ? [] : [...allRealIds.value], false)
+  applying = true
+  try {
+    tree.setCheckedKeys(allChecked.value ? [] : [...allRealIds.value], false)
+  } finally {
+    applying = false
+  }
   void nextTick().then(refreshCheckedState)
 }
 
 /** 弹窗打开或切换 Tab 后按自维护集合回写树；不覆盖用户已产生的勾选。 */
 const syncTreeChecks = async (): Promise<void> => {
   await nextTick()
-  applyCheckedKeys([...checkedKeyIds.value])
+  applyGrantedKeys([...checkedKeyIds.value, ...halfCheckedKeyIds.value])
 }
 
 async function openAssign(row: RoleItem): Promise<void> {
@@ -270,7 +310,14 @@ async function openAssign(row: RoleItem): Promise<void> {
     if (res.data.code !== 0) throw new Error(res.data.msg || t('加载失败'))
     const items = res.data.data?.items || []
     grantTree.value = buildGrantTree(items)
-    checkedKeyIds.value = new Set(items.filter((i) => i.granted).map((i) => i.id))
+    // 后端授权集合即回显真源：先落快照再回写树。弹窗首次打开时树实例尚未就绪，
+    // 由 @opened → syncTreeChecks 用同一份快照补写，保证回显与实际授权一致。
+    const granted = items.filter((i) => i.granted).map((i) => i.id)
+    grantedKeyIds.value = new Set(granted)
+    checkedKeyIds.value = new Set(granted)
+    halfCheckedKeyIds.value = new Set()
+    await nextTick()
+    applyGrantedKeys([...grantedKeyIds.value])
   } catch (e) {
     error.value = (e as Error).message || t('加载失败')
   } finally {
@@ -351,8 +398,9 @@ async function saveAssign(): Promise<void> {
       @refresh-change="onLoad"
     >
       <template #builtIn="{ row }">
-        <el-tag size="small" :type="row.builtIn ? 'info' : 'success'" effect="plain">
-          {{ row.builtIn ? t('是') : t('否') }}
+        <!-- 内置 = 本系统内部角色（预置/自建）；主系统下派（fromMain）不属于本系统内部，显示否。 -->
+        <el-tag size="small" :type="row.fromMain ? 'info' : 'success'" effect="plain">
+          {{ !row.fromMain ? t('是') : t('否') }}
         </el-tag>
       </template>
       <template #menu="{ row }">
