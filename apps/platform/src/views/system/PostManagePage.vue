@@ -12,7 +12,13 @@
       @row-save="onSave"
       @row-update="onUpdate"
       @row-del="onDelete"
-    />
+    >
+      <template #enabled="{ row }">
+        <el-tag :type="row.enabled ? 'success' : 'danger'" size="small">
+          {{ row.enabled ? t('启用') : t('停用') }}
+        </el-tag>
+      </template>
+    </tvue-crud>
   </div>
 </template>
 

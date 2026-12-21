@@ -49,6 +49,11 @@
           {{ t('请先在「国际化管理」中启用一种非中文语言') }}
         </div>
       </template>
+      <template #enabled="{ row }">
+        <el-tag :type="row.enabled ? 'success' : 'danger'" size="small">
+          {{ row.enabled ? t('启用') : t('停用') }}
+        </el-tag>
+      </template>
     </tvue-crud>
 
     <el-dialog v-model="itemVisible" :title="`${t('字典项 · ')}${activeType ? dictName(activeType) : ''}`" width="820px"
@@ -86,6 +91,11 @@
           <div v-else class="text-xs text-[var(--el-text-color-placeholder)]">
             {{ t('请先在「国际化管理」中启用一种非中文语言') }}
           </div>
+        </template>
+        <template #enabled="{ row }">
+          <el-tag :type="row.enabled ? 'success' : 'danger'" size="small">
+            {{ row.enabled ? t('启用') : t('停用') }}
+          </el-tag>
         </template>
       </tvue-crud>
     </el-dialog>

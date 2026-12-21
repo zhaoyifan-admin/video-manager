@@ -2,7 +2,8 @@
   <div class="console-page">
     <!-- 左树 + 右表：树按「客户 → 归属系统」两级组织（⚖️ 主系统红线：仅主系统自有角色与平台模板角色，子系统管理员自建角色不下发），节点计数与列表口径一致 -->
     <div class="flex h-full min-h-0 gap-3">
-      <aside class="flex w-64 shrink-0 flex-col overflow-hidden rounded-lg border border-[var(--el-border-color-lighter)] bg-[var(--nf-bg-card)]">
+      <aside
+          class="flex w-64 shrink-0 flex-col overflow-hidden rounded-lg border border-[var(--el-border-color-lighter)] bg-[var(--nf-bg-card)]">
         <div class="flex items-center justify-between border-b border-[var(--el-border-color-lighter)] px-3 py-2.5">
           <span class="flex items-center gap-1.5 text-sm font-semibold text-[var(--nf-text-primary)]">
             <el-icon class="text-[var(--el-color-primary)]"><OfficeBuilding/></el-icon>
@@ -57,6 +58,16 @@
             <el-button v-permission="'system:role:assign'" link type="primary" @click="openAuth(row as SystemRole)">
               {{ t("分配权限") }}
             </el-button>
+          </template>
+          <template #enabled="{ row }">
+            <el-tag :type="row.enabled ? 'success' : 'danger'" size="small">
+              {{ row.enabled ? t('启用') : t('停用') }}
+            </el-tag>
+          </template>
+          <template #builtIn="{ row }">
+            <el-tag :type="row.builtIn ? 'success' : 'danger'" size="small">
+              {{ row.builtIn ? t('是') : t('否') }}
+            </el-tag>
           </template>
         </tvue-crud>
       </section>
@@ -264,11 +275,13 @@ const option = reactive<Record<string, unknown>>({
       // 表格单元格显示改走本地映射 formatter，替代 dicInit('cascader') 的逐行请求；
       // 候选仍由 dicUrl 供弹窗表单联动使用。
       formatter: (_row: unknown, _col: unknown, value: unknown): string =>
-        systemNameMap.value.get(String(value)) || String(value ?? ''),
+          systemNameMap.value.get(String(value)) || String(value ?? ''),
       dicUrl: '/api/system/customers/{{customerId}}/subsystems',
-      dicFormatter: (res: { data?: { customerId?: number; items?: Array<{ subCode: string; subName: string; enabled: boolean }> } }) => {
+      dicFormatter: (res: {
+        data?: { customerId?: number; items?: Array<{ subCode: string; subName: string; enabled: boolean }> }
+      }) => {
         const items = res?.data?.items || []
-        const list: Array<{code: string; name: string}> = []
+        const list: Array<{ code: string; name: string }> = []
         if (res?.data?.customerId === 1) list.push({code: 'main', name: t('主系统')})
         items.filter((item) => item.enabled)
             .forEach((item) => list.push({code: item.subCode, name: item.subName}))
@@ -338,9 +351,9 @@ const SYSTEM_ICONS: Record<string, unknown> = {
 
 /** 节点图标：客户节点按平台/普通客户区分，系统节点按归属系统映射。 */
 const nodeIcon = (data: ScopeTreeNode): unknown =>
-  data.subCode
-    ? (SYSTEM_ICONS[data.subCode] ?? Folder)
-    : (data.customerId === 1 ? Platform : OfficeBuilding)
+    data.subCode
+        ? (SYSTEM_ICONS[data.subCode] ?? Folder)
+        : (data.customerId === 1 ? Platform : OfficeBuilding)
 /** 树当前选中节点 key：仅用于节点主色强调，与筛选真源 scopeSelection 分离。 */
 const currentScopeKey = ref<string | null>(null)
 const onScopeCurrentChange = (node: ScopeTreeNode | null): void => {
@@ -359,7 +372,7 @@ const applySystemChoices = (systemNames: Map<string, string>): void => {
   const column = (option.column as Array<Record<string, unknown>>)
       .find((col) => col.prop === 'subCode')
   if (!column) return
-  const list: Array<{code: string; name: string}> = []
+  const list: Array<{ code: string; name: string }> = []
   if (auth.user?.customerId === 1) {
     list.push({code: 'main', name: t('主系统')})
     systemNames.forEach((name, code) => {
@@ -560,10 +573,10 @@ let applying = false
 const nodeDepthMap = computed(() => {
   const map = new Map<number, number>()
   const walk = (nodes: GrantTreeNode[], depth: number): void =>
-    nodes.forEach((node) => {
-      map.set(node.id, depth)
-      walk(node.children, depth + 1)
-    })
+      nodes.forEach((node) => {
+        map.set(node.id, depth)
+        walk(node.children, depth + 1)
+      })
   walk(grantMenuTree.value, 0)
   return map
 })
@@ -727,6 +740,7 @@ const submitAuth = async (): Promise<void> => {
 .scope-tree :deep(.el-tree-node) {
   background: transparent;
 }
+
 .scope-tree :deep(.el-tree-node__content) {
   height: 34px;
   margin-bottom: 2px;
@@ -734,21 +748,26 @@ const submitAuth = async (): Promise<void> => {
   background-color: transparent;
   transition: background-color 0.2s ease;
 }
+
 .scope-tree :deep(.el-tree-node__content:hover) {
   background-color: var(--el-fill-color-light);
 }
+
 /* highlight-current 的选中背景：主色浅底跟随主题；文字主色由模板类控制。 */
 .scope-tree :deep(.el-tree-node.is-current > .el-tree-node__content) {
   background-color: var(--el-color-primary-light-9);
 }
+
 /* 展开箭头弱化为占位色，融入卡片背景。 */
 .scope-tree :deep(.el-tree-node__expand-icon) {
   font-size: 12px;
   color: var(--el-text-color-placeholder);
 }
+
 .scope-tree :deep(.el-tree-node__expand-icon:not(.is-leaf)) {
   transition: transform 0.2s ease, color 0.2s ease;
 }
+
 .scope-tree :deep(.el-tree-node__content:hover .el-tree-node__expand-icon:not(.is-leaf)) {
   color: var(--el-text-color-secondary);
 }

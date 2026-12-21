@@ -13,11 +13,21 @@
         @row-update="onUpdate"
         @row-del="onDelete"
     >
-    <template #menu-left="{ size }">
-      <el-button v-if="can('system:config:refresh')" :size="size" :loading="refreshing" @click="doRefreshCache">
-        刷新参数缓存
-      </el-button>
-    </template>
+      <template #menu-left="{ size }">
+        <el-button v-if="can('system:config:refresh')" :size="size" :loading="refreshing" @click="doRefreshCache">
+          刷新参数缓存
+        </el-button>
+      </template>
+      <template #cache="{ row }">
+        <el-tag :type="row.cache ? 'success' : 'danger'" size="small">
+          {{ row.cache ? t('是') : t('否') }}
+        </el-tag>
+      </template>
+      <template #builtIn="{ row }">
+        <el-tag :type="row.builtIn ? 'success' : 'danger'" size="small">
+          {{ row.builtIn ? t('是') : t('否') }}
+        </el-tag>
+      </template>
     </tvue-crud>
   </div>
 </template>
@@ -51,7 +61,7 @@ const valueTypes = [
 ]
 
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, menuWidth: 150, index: true,  searchSpan: 6,
+  card: true, border: false, stripe: true, menuWidth: 150, index: true, searchSpan: 6,
   addBtn: true, editBtn: true, delBtn: true,
   column: [
     {label: t("参数键"), prop: 'key', search: true, width: 190},

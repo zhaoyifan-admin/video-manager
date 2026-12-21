@@ -74,6 +74,11 @@
           @update:model-value="setFormValue('remark', String($event || ''))"
         />
       </template>
+      <template #enabled="{ row }">
+        <el-tag :type="row.enabled ? 'success' : 'danger'" size="small">
+          {{ row.enabled ? t('启用') : t('停用') }}
+        </el-tag>
+      </template>
     </tvue-crud>
   </div>
 </template>
