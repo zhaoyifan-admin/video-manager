@@ -10,7 +10,7 @@ const root = fileURLToPath(new URL('.', import.meta.url))
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, root)
   const devPort = Number(env.VITE_PORT || 9001)
-  const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:8080'
+  const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:8000'
   const apiProxy = {
     // 视频接口完整路径就是 /video/api/*，由后端 DispatcherMiddleware 分发到视频子应用。
     // 不能再 rewrite 掉 /video，否则会打到平台 /api/*（无对应路由，返回 404）。

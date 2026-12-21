@@ -9,7 +9,7 @@
   thumbnails.py ffmpeg 缩略图
   routes/       各领域路由蓝图（tags / types / videos / media / paths）
 
-启动方式：python app.py（默认 http://127.0.0.1:8080）
+启动方式：python app.py（默认 http://127.0.0.1:8000）
 """
 import os
 from datetime import timedelta

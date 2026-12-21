@@ -26,7 +26,7 @@ const failLoud = (label: string) => (proxy: { on(event: string, listener: (...ar
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, root)
   const devPort = Number(env.VITE_PORT || 9000)
-  const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:8080'
+  const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:8000'
 
   // 开发态：平台内的子系统跳转直连各子系统 dev 服务器（turbo dev 并行启动），
   // 页面即源码、热更新直达（ws:true 代理子系统 HMR websocket）。

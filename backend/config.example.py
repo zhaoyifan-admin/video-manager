@@ -11,7 +11,7 @@ DB_CONFIG = {
 
 # Flask 服务地址：0.0.0.0 = 允许内网设备访问；仅本机使用保持 127.0.0.1 更安全
 HOST = "127.0.0.1"
-PORT = 8080
+PORT = 8000
 
 # 会话密钥：登录态 cookie 的签名密钥，请更换为随机字符串
 #   python3 -c "import secrets; print(secrets.token_hex(32))"
