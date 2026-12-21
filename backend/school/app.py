@@ -1,17 +1,15 @@
 """智慧校园子系统 WSGI 入口。
 
-挂载后 URL 分区：
-  /school/            智慧校园前端
+挂载后 URL 分区（后端纯 API：前端产物由外部静态服务器 / vite 托管）：
   /school/api/*       业务接口（统一 code === 0 响应）
   /school/api/auth/*  当前用户 / 菜单（与平台共享签名会话）
 """
 from __future__ import annotations
 
-import os
+from flask import Flask, g, jsonify, request, session
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
-from flask import Flask, g, jsonify, request, send_from_directory, session
 from flask.json.provider import DefaultJSONProvider
 from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
@@ -22,7 +20,6 @@ from config import (
     HOST,
     MAX_UPLOAD_BYTES,
     PORT,
-    PROJECT_ROOT,
     SECRET_KEY,
     SESSION_LIFETIME_DAYS,
 )
@@ -34,7 +31,6 @@ from .auth import current_user
 from .core.responses import fail, ok
 from .domains import register_blueprints
 
-DIST_DIR = os.path.join(PROJECT_ROOT, "apps", "school", "dist")
 
 
 class SchoolJSONProvider(DefaultJSONProvider):
@@ -203,16 +199,7 @@ def create_app() -> Flask:
         tree = load_subtree_menus(user, "school")
         return ok({"items": tree, "homeCode": "school-dashboard"})
 
-    @app.route("/", defaults={"path": ""})
-    @app.route("/<path:path>")
-    def serve_frontend(path: str):
-        if path and os.path.isfile(os.path.join(DIST_DIR, path)):
-            return send_from_directory(DIST_DIR, path)
-        if path.startswith("assets/"):
-            return fail("静态资源不存在", 404)
-        if path.startswith("api/"):
-            return fail("接口不存在", 404)
-        return send_from_directory(DIST_DIR, "index.html")
+    # 纯 API 后端：不再托管前端产物。未注册路由统一由 HTTPException 处理器返回 JSON 404。
 
     @app.errorhandler(Exception)
     def handle_error(error):

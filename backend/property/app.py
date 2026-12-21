@@ -1,14 +1,12 @@
 """物业管理子系统 WSGI 入口。
 
-挂载后 URL 分区：
-  /property/            物业前端
+挂载后 URL 分区（后端纯 API：前端产物由外部静态服务器 / vite 托管）：
   /property/api/auth/*  当前登录用户与权限
   /property/api/dashboard/* 经营看板接口
 """
-import os
 from datetime import timedelta
 
-from flask import Flask, jsonify, send_from_directory
+from flask import Flask, jsonify
 from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
 
@@ -18,7 +16,6 @@ from config import (
     HOST,
     MAX_UPLOAD_BYTES,
     PORT,
-    PROJECT_ROOT,
     SECRET_KEY,
     SESSION_LIFETIME_DAYS,
 )
@@ -28,14 +25,6 @@ from core.customer_context import has_subscription
 from .auth import current_user
 from .responses import fail
 from .routes import register_blueprints
-
-DIST_DIR = os.path.join(PROJECT_ROOT, "apps", "property", "dist")
-
-# SPA 业务路由前缀白名单：前端路由 /assets/*（项目/楼栋/单元/房屋）与 Vite
-# 构建产物目录 assets/ 同名。未命中实体文件、且路径末段不含扩展名（即不是
-# 静态文件名）时按前端路由回退 index.html；真实静态资源缺失仍返回 404 JSON。
-# 新增同前缀业务路由无需改动此处；接口 /api/assets/* 走独立的 api/ 分支。
-SPA_ROUTE_PREFIXES = ("assets/",)
 
 
 def _validate_secret():
@@ -75,20 +64,7 @@ def create_app():
             return fail("当前客户未订阅物业管理系统", 403)
         return None
 
-    @app.route("/", defaults={"path": ""})
-    @app.route("/<path:path>")
-    def serve_frontend(path):
-        if path and os.path.isfile(os.path.join(DIST_DIR, path)):
-            return send_from_directory(DIST_DIR, path)
-        is_spa_route = (
-            any(path.startswith(prefix) for prefix in SPA_ROUTE_PREFIXES)
-            and "." not in path.rsplit("/", 1)[-1]
-        )
-        if path.startswith("assets/") and not is_spa_route:
-            return fail("静态资源不存在", 404)
-        if path.startswith("api/"):
-            return fail("接口不存在", 404)
-        return send_from_directory(DIST_DIR, "index.html")
+    # 纯 API 后端：不再托管前端产物。未注册路由统一由 HTTPException 处理器返回 JSON 404。
 
     @app.errorhandler(Exception)
     def handle_error(error):

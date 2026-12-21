@@ -3,11 +3,10 @@
 目录约定：backend/ 为主系统后端，各子系统后端作为其子目录（如 backend/video/）；
 apps/ 为 pnpm monorepo 前端应用，各子系统前端作为其子应用（如 apps/video/）。
 
-URL 分区：
-  /                 平台前端（登录 / 管理控制台）
+URL 分区（后端纯 API：前端产物由外部静态服务器 / vite 托管，跨源部署经 CORS 放行）：
   /api/auth/*       平台登录态（与子系统共享 users 表与会话）
   /api/system/*     平台基座接口（菜单 / 权限）
-  /video/           视频子系统前端
+  /video/           视频子系统后端
   /video/api/*      视频子系统接口
 
 实现：主 Flask 应用负责平台；子系统作为独立 Flask 应用通过
@@ -21,7 +20,7 @@ import re
 import sys
 from datetime import timedelta
 
-from flask import Flask, jsonify, send_from_directory
+from flask import Flask, jsonify
 from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.dispatcher import DispatcherMiddleware
@@ -29,7 +28,6 @@ from werkzeug.middleware.dispatcher import DispatcherMiddleware
 BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(BACKEND_DIR)
 VIDEO_BACKEND_DIR = os.path.join(BACKEND_DIR, "video")
-PLATFORM_DIST = os.path.join(PROJECT_ROOT, "apps", "platform", "dist")
 
 # 平台内核在 backend/core；子系统内部仍使用 import db / import config 的写法。
 sys.path.insert(0, BACKEND_DIR)
@@ -136,16 +134,8 @@ def create_platform_app():
                     pass
         return response
 
-    @app.route("/", defaults={"path": ""})
-    @app.route("/<path:path>")
-    def platform_spa(path):
-        if path and os.path.isfile(os.path.join(PLATFORM_DIST, path)):
-            return send_from_directory(PLATFORM_DIST, path)
-        if path.startswith("assets/"):
-            return jsonify({"code": 1, "msg": "静态资源不存在"}), 404
-        if path.startswith("api/"):
-            return jsonify({"code": 1, "msg": "接口不存在"}), 404
-        return send_from_directory(PLATFORM_DIST, "index.html")
+    # 纯 API 后端：不再托管前端产物。未注册路由（含根路径与 /api/*）
+    # 统一由下方 HTTPException 处理器返回 JSON 404。
 
     @app.errorhandler(Exception)
     def handle_error(e):
@@ -199,30 +189,6 @@ def load_video_app():
     return load_subsystem_app("video")
 
 
-def load_static_subsystem_app(code):
-    """纯前端子系统：托管 apps/<code>/dist，与平台共享签名会话。"""
-    dist_dir = os.path.join(PROJECT_ROOT, "apps", code, "dist")
-    sub_app = Flask(f"static_subsystem_{code}", static_folder=None)
-    sub_app.secret_key = config.SECRET_KEY
-    sub_app.permanent_session_lifetime = timedelta(days=config.SESSION_LIFETIME_DAYS)
-    sub_app.config["SESSION_COOKIE_HTTPONLY"] = True
-    sub_app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-    sub_app.teardown_appcontext(db.close_request_conn)
-
-    @sub_app.route("/", defaults={"path": ""})
-    @sub_app.route("/<path:path>")
-    def spa(path):
-        if path and os.path.isfile(os.path.join(dist_dir, path)):
-            return send_from_directory(dist_dir, path)
-        if path.startswith("assets/"):
-            return jsonify({"code": 1, "msg": "静态资源不存在"}), 404
-        if path.startswith("api/"):
-            return jsonify({"code": 1, "msg": "接口不存在"}), 404
-        return send_from_directory(dist_dir, "index.html")
-
-    return sub_app
-
-
 def subsystem_mounts():
     """按 sys_subsystem 登记自动挂载内部子系统；外链与平台 /main 不在此处理。"""
     mounts = {}
@@ -244,10 +210,9 @@ def subsystem_mounts():
         if prefix in mounts or prefix in ("/api", "/main"):
             continue
         try:
+            # 纯 API 后端：只挂载带后端代码的子系统；纯前端产物交由外部静态服务器。
             if os.path.isfile(os.path.join(BACKEND_DIR, code, "app.py")):
                 mounts[prefix] = load_subsystem_app(code)
-            elif os.path.isfile(os.path.join(PROJECT_ROOT, "apps", code, "dist", "index.html")):
-                mounts[prefix] = load_static_subsystem_app(code)
         except Exception as exc:  # noqa: BLE001 - 单个子系统故障不影响其余系统
             app.logger.warning("子系统 %s 挂载失败：%s", code, exc)
     return mounts

@@ -11,22 +11,18 @@
 
 启动方式：python app.py（默认 http://127.0.0.1:8000）
 """
-import os
 from datetime import timedelta
 
-from flask import Flask, jsonify, send_from_directory
+from flask import Flask, jsonify
 from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
 
 from config import (
-    BASE_DIR, PROJECT_ROOT, CORS_ORIGINS, DEBUG, HOST, MAX_UPLOAD_BYTES, PORT,
+    CORS_ORIGINS, DEBUG, HOST, MAX_UPLOAD_BYTES, PORT,
     SECRET_KEY, SESSION_LIFETIME_DAYS,
 )
 import db
 from routes import register_blueprints
-
-# 前端托管目录（生产部署）：主系统前端在 apps/platform/，子系统前端在 apps/<name>/
-DIST_DIR = os.path.join(PROJECT_ROOT, "apps", "video", "dist")
 
 
 def create_app():
@@ -51,22 +47,8 @@ def create_app():
     # 注册所有业务路由（/api 下）
     register_blueprints(app)
 
-    # ---------- 前端托管（生产部署） ----------
-    # 所有业务路由都在 /api 下（优先级更高），这里只兜住前端页面与静态资源
-    @app.route("/", defaults={"path": ""})
-    @app.route("/<path:path>")
-    def serve_frontend(path):
-        if path and os.path.isfile(os.path.join(DIST_DIR, path)):
-            return send_from_directory(DIST_DIR, path)
-        # 静态资源缺失时直接 404，不能拿 index.html 冒充 JS/CSS：
-        # 否则浏览器按 text/html 收到脚本却报 200，白屏问题很难定位
-        if path.startswith("assets/"):
-            return jsonify({"code": 1, "msg": "静态资源不存在"}), 404
-        # 未注册的 API 不能回退 HTML：管理接口已移至主系统，误调时应明确报 404
-        if path.startswith("api/"):
-            return jsonify({"code": 1, "msg": "接口不存在"}), 404
-        # 前端路由（/play/:id、/detail/:id）回退到 index.html，由 vue-router 接管
-        return send_from_directory(DIST_DIR, "index.html")
+    # 纯 API 后端：不再托管前端产物。未注册路由（含根路径与 /api/*）
+    # 统一由下方 HTTPException 处理器返回 JSON 404。
 
     # ---------- 全局错误处理 ----------
     @app.errorhandler(Exception)
