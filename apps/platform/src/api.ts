@@ -703,6 +703,30 @@ export const deleteConfig = (id: number): Promise<void> =>
 export const refreshConfigCache = (): Promise<{ refreshed: boolean }> =>
   request<{ refreshed: boolean }>({ url: '/system/configs/refresh', method: 'POST' })
 
+export interface OptionFileItem {
+  id: number
+  optionKey: string
+  subCode: string
+  contentHash: string
+  sizeBytes: number
+  updatedBy: number
+  updatedByName?: string
+  updatedAt: string
+}
+
+export interface OptionFileDetail extends OptionFileItem {
+  content: Record<string, unknown>
+}
+
+export const listOptionFiles = (params: Record<string, unknown>): Promise<PageResult<OptionFileItem>> =>
+  request<PageResult<OptionFileItem>>({ url: `/system/option-files/list${query(params)}`, method: 'GET' })
+
+export const getOptionFileDetail = (optionKey: string): Promise<OptionFileDetail> =>
+  request<OptionFileDetail>({ url: `/system/option-files/detail${query({ key: optionKey })}`, method: 'GET' })
+
+export const deleteOptionFile = (optionKey: string): Promise<{ key: string }> =>
+  request<{ key: string }>({ url: `/system/option-files${query({ key: optionKey })}`, method: 'DELETE' })
+
 export const listNotices = (params: Record<string, unknown>): Promise<PageResult<NoticeItem>> =>
   request<PageResult<NoticeItem>>({ url: `/system/notices${query(params)}`, method: 'GET' })
 

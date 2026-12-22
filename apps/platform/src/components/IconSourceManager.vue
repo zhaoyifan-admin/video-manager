@@ -9,25 +9,27 @@
     <p class="mb-3 text-xs leading-5 text-[var(--el-text-color-secondary)]">
       {{ t('接入阿里 iconfont 等第三方图标库：填入其项目 CSS（font-class）或 Symbol JS 链接，保存后图标选择器的「阿里图标」页签将展示该源内的真实图标，各端菜单渲染同步生效。') }}
     </p>
-    <template v-for="(item, idx) in sources" :key="idx">
-      <div class="mb-2 flex items-center gap-2">
-        <el-input
-          v-model="item.name"
-          class="flex-1"
-          :placeholder="t('源名称，如：阿里图标')"
-        />
-        <el-input
-          v-model="item.url"
-          class="flex-2"
-          :placeholder="t('https://at.alicdn.com/t/xxx.css 或 xxx.js')"
-        />
-        <button type="button" class="el-button el-button--danger is-plain" @click="removeSource(idx)">
-          <el-icon>
-            <Delete/>
-          </el-icon>
-        </button>
-      </div>
-    </template>
+    <div
+      v-for="(entry, pos) in sources"
+      :key="pos"
+      class="mb-2 flex items-center gap-2"
+    >
+      <el-input
+        v-model="entry.name"
+        class="flex-1"
+        :placeholder="t('源名称，如：阿里图标')"
+      />
+      <el-input
+        v-model="entry.url"
+        class="flex-2"
+        :placeholder="urlPlaceholder"
+      />
+      <button type="button" class="el-button el-button--danger is-plain" @click="removeSource(pos)">
+        <el-icon>
+          <Delete/>
+        </el-icon>
+      </button>
+    </div>
     <el-button class="w-full" plain @click="addSource">
       <el-icon>
         <Plus/>
@@ -42,7 +44,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Delete, Plus } from '@element-plus/icons-vue'
 import { t } from '@/locales'
@@ -54,6 +56,9 @@ const emit = defineEmits<{ (e: 'update:visible', value: boolean): void }>()
 
 const sources = reactive<IconSource[]>([{ name: '', url: '' }])
 const saving = ref(false)
+// 含「//」的 URL 文案必须放在 script 侧：模板表达式中的「//」会被 vue-tsc
+// 生成的虚拟代码当作行注释，截断后续兄弟元素的 v-for 作用域（类型检查报 TS2304）。
+const urlPlaceholder = computed(() => t('https://at.alicdn.com/t/xxx.css 或 xxx.js'))
 
 const addSource = (): void => {
   sources.push({ name: '', url: '' })

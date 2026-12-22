@@ -16,7 +16,7 @@ catalog:
   vue-i18n: ^11.4.24
   element-plus: ^2.14.8
   '@element-plus/icons-vue': ^2.3.2
-  '@zhaoyifannan/tvue': 3.9.11-beta.5
+  '@zhaoyifannan/tvue': 3.9.11-beta.7
   axios: ^1.21.1
   crypto-js: ^4.2.0
   '@fortawesome/fontawesome-free': ^7.3.1

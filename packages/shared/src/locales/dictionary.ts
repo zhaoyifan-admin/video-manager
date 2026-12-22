@@ -1206,6 +1206,22 @@ export const enMessages: Record<string, string> = {
   "任课班级": "Taught Classes",
   "内置角色的数据范围由主系统维护，此处仅可查看。": "Data scope of built-in roles is maintained by the main system; read-only here.",
   "数据范围保存失败": "Failed to save data scope",
+  // ===== 配置文件管理（optionFileBtn 配置） =====
+  "配置标识": "Config Key",
+  "所属系统": "Subsystem",
+  "大小": "Size",
+  "内容指纹": "Content Hash",
+  "内容指纹（SHA-256）": "Content Hash (SHA-256)",
+  "最近更新人": "Last Updated By",
+  "最近更新时间": "Last Updated At",
+  "平台": "Platform",
+  "物业子系统": "Property",
+  "智慧校园": "Smart Campus",
+  "配置详情 · ": "Config Detail · ",
+  "删除后，对应 crud 页面下次加载将回到默认列配置。确认删除？":
+    "After deletion, the crud page falls back to its default column config on next load. Confirm?",
+  "删除配置文件": "Delete Config File",
+  "配置文件已删除": "Config file deleted",
 }
 
 /** 中文为源语言：key 即中文原文，无需再维护一份中文翻译。 */

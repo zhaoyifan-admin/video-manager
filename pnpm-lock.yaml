@@ -34,8 +34,8 @@ catalogs:
       specifier: ^8.2.1
       version: 8.2.1
     '@zhaoyifannan/tvue':
-      specifier: 3.9.11-beta.5
-      version: 3.9.11-beta.5
+      specifier: 3.9.11-beta.7
+      version: 3.9.11-beta.7
     axios:
       specifier: ^1.21.1
       version: 1.21.1
@@ -73,6 +73,10 @@ catalogs:
 importers:
 
   .:
+    dependencies:
+      '@zhaoyifannan/tvue':
+        specifier: 'catalog:'
+        version: 3.9.11-beta.7(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))
     devDependencies:
       '@types/node':
         specifier: ^22.15.0
@@ -109,7 +113,7 @@ importers:
         version: 8.2.1
       '@zhaoyifannan/tvue':
         specifier: 'catalog:'
-        version: 3.9.11-beta.5(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))
+        version: 3.9.11-beta.7(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))
       axios:
         specifier: 'catalog:'
         version: 1.21.1
@@ -167,7 +171,7 @@ importers:
         version: link:../../packages/shared
       '@zhaoyifannan/tvue':
         specifier: 'catalog:'
-        version: 3.9.11-beta.5(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))
+        version: 3.9.11-beta.7(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))
       axios:
         specifier: 'catalog:'
         version: 1.21.1
@@ -225,7 +229,7 @@ importers:
         version: link:../../packages/shared
       '@zhaoyifannan/tvue':
         specifier: 'catalog:'
-        version: 3.9.11-beta.5(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))
+        version: 3.9.11-beta.7(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))
       axios:
         specifier: 'catalog:'
         version: 1.21.1
@@ -767,8 +771,8 @@ packages:
     peerDependencies:
       vue: ^3.5.0
 
-  '@zhaoyifannan/tvue@3.9.11-beta.5':
-    resolution: {integrity: sha512-aojrknYzB3mENhY2hhv0mv8IdZUFRvjDInfQ/BVpAGrTsCwjIBk98a8ZCof8+izPtSQK8jeH/0rTBvL9fH5vvQ==}
+  '@zhaoyifannan/tvue@3.9.11-beta.7':
+    resolution: {integrity: sha512-0eVGQDX4BMrCW24XgCTKKmjCeXGRedUlYZoYqEmgJN16ip6vOQOyoLlZ1cDa76jI6jZyA+iYBe2CfcKHqB+tWg==}
     peerDependencies:
       '@element-plus/icons-vue': '>=2.0.0'
       element-plus: '>=2.2.0'
@@ -1731,7 +1735,7 @@ snapshots:
     dependencies:
       vue: 3.5.46(typescript@5.9.3)
 
-  '@zhaoyifannan/tvue@3.9.11-beta.5(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))':
+  '@zhaoyifannan/tvue@3.9.11-beta.7(@element-plus/icons-vue@2.3.2(vue@3.5.46(typescript@5.9.3)))(element-plus@2.14.8(vue@3.5.46(typescript@5.9.3)))(vue@3.5.46(typescript@5.9.3))':
     dependencies:
       '@element-plus/icons-vue': 2.3.2(vue@3.5.46(typescript@5.9.3))
       async-validator: 4.2.5

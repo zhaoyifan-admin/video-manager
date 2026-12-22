@@ -57,6 +57,8 @@
 | 23 | `schema_role_created_scope.sql` | `sys_role.created_scope` 创建来源字段；存量客户×子系统角色回填为子系统自建 | `rollback_role_created_scope.sql` |
 | 24 | `schema_user_preferences.sql` | `sys_user_profile.preferences` 用户级偏好 JSON（工作台组件布局，按账号保存）；NULL=未自定义 | `rollback_user_preferences.sql` |
 | 25 | `schema_orphan_menu_cleanup.sql` | 清理孤儿菜单行（`parent_id` 指向已删除菜单）：归档到 `sys_menu_orphan_archive` / `sys_role_menu_orphan_archive`，同步清 i18n 词条并递增 `permission_version` | `rollback_orphan_menu_cleanup.sql` |
+| 26 | `schema_option_file.sql` | tvue crud 页面 option 配置文件存储 `sys_option_file`（optionFileBtn/optionFileUrl 后端；标识唯一 + 内容 SHA-256 去重） | `rollback_option_file.sql` |
+| 27 | `schema_option_file_menu.sql` | 「配置文件管理」页面菜单（挂系统管理，`system-option-file`）+ 删除按钮 + 组件注册 `OptionFilePage` + admin 角色授权 | `rollback_option_file_menu.sql` |
 
 **A+B 双向脚本（3 个）**：以下脚本的结构列已包含在基线 `video/schema.sql` 中，新装库执行时加列部分为 no-op，但仍携带基线没有的 seed 数据，**新装库与存量库都必须跑**：
 
