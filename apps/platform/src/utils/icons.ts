@@ -8,8 +8,12 @@ import { reactive } from 'vue'
  * 2. `#icon-xxx`：SVG symbol（<use href="#icon-xxx">）
  * 3. 字体图标 class：如 `fa-solid fa-house`、`iconfont icon-home`
  *
- * 这里把 Element Plus / FontAwesome / 阿里 iconfont 聚合成同一个 iconList，
- * 并提供存量旧值的兼容转换与统一的渲染类型判断。
+ * 设计原则：
+ * - Element Plus / FontAwesome 页签为完整内置库，随包可用；
+ * - 「阿里图标」页签只收录「已加载样式表 / Symbol 中真实存在的图标名」——
+ *   从 CSS 文本或页面 <symbol> 解析得出，杜绝按猜名挑图标导致的空白字形；
+ * - 第三方图标源（sys_config icon_sources）删除后，页签随之隐藏、
+ *   注入的样式/脚本同步摘除。
  */
 
 export type IconListItem = {
@@ -26,19 +30,40 @@ export type IconListTab = {
 }
 
 /**
- * 阿里 iconfont 项目样式表地址。
- * 填入自己的 at.alicdn.com/t/xxx.css 后，下面的 iconfont symbol 才会显示真实字形。
- * 留空也不影响 Element Plus / FontAwesome 的使用。
+ * 阿里 iconfont 基线样式表（内置项目字体）：保证存量菜单 iconfont 图标可渲染。
+ * 它也参与「阿里图标」页签解析——页签里的名字保证在已加载字体中真实存在。
  */
 export const ICONFONT_CSS_URLS: string[] = [
-  // 'https://at.alicdn.com/t/font_xxxxxxxx.css',
+  // 'https://at.alicdn.com/t/c/font_5262030_1b2xb7tpcco.css',
 ]
 
 const iconfontStyleKeys = new Set<string>()
 
-/** 在入口调用，把用户配置的 iconfont 样式表注入页面，避免重复插入 */
+/**
+ * 兜底 .iconfont 基类：部分第三方源 CSS 只输出 .icon-xxx:before 规则，
+ * 不带 font-family 基类声明，导致 class="iconfont icon-xxx" 不出字形。
+ * 源 CSS 自带基类时按级联顺序（后加载者胜出）覆盖本规则，互不影响。
+ */
+const ensureIconfontBaseStyle = (): void => {
+  if (typeof document === 'undefined') return
+  if (document.getElementById('iconfont-base-style')) return
+  const style = document.createElement('style')
+  style.id = 'iconfont-base-style'
+  style.textContent = [
+    '.iconfont{',
+    'font-family:"iconfont" !important;',
+    'font-style:normal;font-weight:normal;line-height:1;',
+    'display:inline-block;speak:never;',
+    '-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;',
+    '}',
+  ].join('')
+  document.head.appendChild(style)
+}
+
+/** 在入口调用，把基线与用户配置的 iconfont 样式表注入页面，避免重复插入 */
 export const loadIconfontStyles = (urls: string[] = ICONFONT_CSS_URLS): void => {
   if (typeof document === 'undefined') return
+  ensureIconfontBaseStyle()
   urls.filter(Boolean).forEach(raw => {
     const href = raw.startsWith('//') ? `${window.location.protocol}${raw}` : raw
     if (iconfontStyleKeys.has(href)) return
@@ -64,7 +89,7 @@ export const toTvueIconName = (name: string): string =>
 /** Element Plus 全部图标名（去掉 default 导出） */
 const elementIconNames = Object.keys(ElementPlusIconsVue).filter(k => k !== 'default')
 
-/** 常用图标的中文名，仅用于列表展示 */
+/** Element Plus 常用图标的中文名，仅用于列表展示 */
 const elementIconLabels: Record<string, string> = {
   HomeFilled: '首页', Setting: '设置', Tools: '工具', User: '用户', UserFilled: '用户',
   Lock: '锁', Key: '密钥', Avatar: '头像', Menu: '菜单', Grid: '网格',
@@ -76,6 +101,7 @@ const elementIconLabels: Record<string, string> = {
   PieChart: '饼图', TrendCharts: '趋势', Calendar: '日历', Clock: '时钟',
   Search: '搜索', Plus: '新增', Delete: '删除', Edit: '编辑', Refresh: '刷新',
   Star: '星标', Collection: '收藏', Monitor: '监控', Box: '盒子', Wallet: '钱包',
+  SwitchButton: '退出', OfficeBuilding: '楼宇', School: '校园', House: '房屋',
 }
 
 /** FontAwesome Free 常用 solid 图标（7.x class 名） */
@@ -140,47 +166,6 @@ const fontAwesomeLabels: Record<string, string> = {
   weixin: '微信', qq: 'QQ',
 }
 
-/**
- * 阿里 iconfont 常用 symbol 名。
- * 实际字形取决于 ICONFONT_CSS_URLS 指向的项目字体， symbol 名可在 iconfont.cn 项目中复制。
- */
-const iconfontSymbolNames = [
-  'home', 'user', 'users', 'setting', 'system', 'menu', 'search', 'video',
-  'play', 'folder', 'file', 'picture', 'edit', 'delete', 'plus', 'minus',
-  'close', 'check', 'warning', 'info', 'bell', 'calendar', 'clock', 'chart',
-  'tag', 'lock', 'key', 'shield', 'cloud', 'download', 'upload', 'link',
-  'message', 'phone', 'mail', 'location', 'star', 'heart', 'eye', 'refresh',
-  'help', 'customer-service', 'shopping-cart', 'money', 'wallet', 'card',
-  'trash', 'password', 'audit', 'dashboard', 'database', 'tools', 'list',
-  'grid', 'more', 'back', 'forward', 'fullscreen', 'compass', 'flag',
-  'trophy', 'gift', 'music', 'camera', 'mic', 'print', 'save', 'copy',
-  'filter', 'sort', 'zoom-in', 'zoom-out', 'logout', 'login', 'user-add',
-  'user-del', 'department', 'role', 'permission', 'notice', 'dict', 'config',
-  'log', 'backup',
-]
-
-const iconfontLabels: Record<string, string> = {
-  home: '首页', user: '用户', users: '用户组', setting: '设置', system: '系统',
-  menu: '菜单', search: '搜索', video: '视频', play: '播放', folder: '文件夹',
-  file: '文件', picture: '图片', edit: '编辑', delete: '删除', plus: '新增',
-  minus: '减少', close: '关闭', check: '成功', warning: '警告', info: '信息',
-  bell: '通知', calendar: '日历', clock: '时钟', chart: '图表', tag: '标签',
-  lock: '锁', key: '密钥', shield: '权限', cloud: '云', download: '下载',
-  upload: '上传', link: '链接', message: '消息', phone: '电话', mail: '邮件',
-  location: '定位', star: '星标', heart: '收藏', eye: '查看', refresh: '刷新',
-  help: '帮助', 'customer-service': '客服', 'shopping-cart': '购物车',
-  money: '金额', wallet: '钱包', card: '银行卡', trash: '回收站',
-  password: '密码', audit: '审核', dashboard: '仪表盘', database: '数据库',
-  tools: '工具', list: '列表', grid: '网格', more: '更多', back: '返回',
-  forward: '前进', fullscreen: '全屏', compass: '导航', flag: '标记',
-  trophy: '奖杯', gift: '礼物', music: '音乐', camera: '相机', mic: '麦克风',
-  print: '打印', save: '保存', copy: '复制', filter: '筛选', sort: '排序',
-  'zoom-in': '放大', 'zoom-out': '缩小', logout: '退出', login: '登录',
-  'user-add': '新增用户', 'user-del': '删除用户', department: '部门',
-  role: '角色', permission: '权限', notice: '通知', dict: '字典',
-  config: '参数', log: '日志', backup: '备份',
-}
-
 const makeItems = (
   names: string[],
   labels: Record<string, string> = {},
@@ -194,30 +179,46 @@ const makeItems = (
 const elementItems = makeItems(elementIconNames, elementIconLabels, toTvueIconName)
 const fontAwesomeItems = makeItems(fontAwesomeSolidNames, fontAwesomeLabels, name => `fa-solid fa-${name}`)
 const fontAwesomeBrandItems = makeItems(fontAwesomeBrandNames, fontAwesomeLabels, name => `fa-brands fa-${name}`)
-const iconfontItems = makeItems(iconfontSymbolNames, iconfontLabels, name => `iconfont icon-${name}`)
 
-/** 「阿里图标」页签列表：初始为静态兜底表，接入图标源后整体替换为源内真实图标 */
-export const iconfontTabList = reactive<IconListItem[]>([...iconfontItems])
+/**
+ * 「常用」页签：精选管理系统高频图标，只保留确定存在的内置字形（EP + FA）。
+ * 不混入按猜名生成的 iconfont 条目——猜中的名字在字体项目里未必存在，
+ * 选中后渲染为空白，正是「默认图标杂乱/缺字」的根源。
+ */
+const commonItems: IconListItem[] = [
+  ...makeItems(
+    ['HomeFilled', 'Setting', 'User', 'Menu', 'Grid', 'Document', 'Tickets',
+      'Bell', 'VideoCamera', 'PriceTag', 'Odometer', 'Search', 'DataAnalysis',
+      'Lock', 'SwitchButton', 'OfficeBuilding'],
+    elementIconLabels, toTvueIconName,
+  ),
+  ...makeItems(
+    ['house', 'users', 'user-gear', 'shield-halved', 'sitemap', 'database',
+      'chart-pie', 'magnifying-glass', 'folder-open', 'bell'],
+    fontAwesomeLabels, name => `fa-solid fa-${name}`,
+  ),
+]
 
-/** 供 tvue-input-icon 使用的分组图标列表（「阿里图标」页签为响应式数组，随图标源动态填充） */
-export const iconList: IconListTab[] = [
-  {
-    label: '常用',
-    prop: 'common',
-    list: [
-      ...makeItems(['HomeFilled', 'Setting', 'User', 'Menu', 'Grid', 'Document', 'Tickets',
-        'Bell', 'VideoCamera', 'PriceTag', 'Odometer', 'Search'], elementIconLabels, toTvueIconName),
-      ...makeItems(['house', 'gear', 'user', 'users', 'sitemap', 'video', 'tags',
-        'bell', 'gauge-high', 'magnifying-glass'], fontAwesomeLabels, name => `fa-solid fa-${name}`),
-      ...makeItems(['home', 'user', 'setting', 'system', 'menu', 'video', 'audit',
-        'dashboard', 'database', 'notice'], iconfontLabels, name => `iconfont icon-${name}`),
-    ],
-  },
+/** 「阿里图标」页签列表：初始为空，应用图标源后填充「已加载字体中真实存在」的名字 */
+const iconfontTabList = reactive<IconListItem[]>([])
+
+/** 「阿里图标」页签对象：仅在配置了第三方图标源时注入 iconList，删除全部源后页签整体隐藏 */
+const iconfontTab: IconListTab = { label: '阿里图标', prop: 'iconfont', list: iconfontTabList }
+
+/** 供 tvue-input-icon 使用的分组图标列表（「阿里图标」页签随图标源配置动态增删） */
+export const iconList = reactive<IconListTab[]>([
+  { label: '常用', prop: 'common', list: commonItems },
   { label: 'Element Plus', prop: 'element', list: elementItems },
   { label: 'FontAwesome', prop: 'fontawesome', list: fontAwesomeItems },
   { label: 'FA 品牌', prop: 'fontawesome-brands', list: fontAwesomeBrandItems },
-  { label: '阿里图标', prop: 'iconfont', list: iconfontTabList },
-]
+])
+
+/** 按图标源配置状态增删「阿里图标」页签：无任何源时页签不出现 */
+const syncIconfontTab = (visible: boolean): void => {
+  const idx = iconList.findIndex(tab => tab.prop === 'iconfont')
+  if (visible && idx === -1) iconList.push(iconfontTab)
+  if (!visible && idx !== -1) iconList.splice(idx, 1)
+}
 
 /**
  * 存量菜单图标值多为 FontAwesome 风格短名（gear / user / video ...），
@@ -290,57 +291,118 @@ export interface IconSource {
 const absoluteUrl = (raw: string): string =>
   raw.startsWith('//') ? `${window.location.protocol}${raw}` : raw
 
-/** 注入 iconfont Symbol 脚本（<script> 执行后 <symbol id="icon-xxx"> 注册到页面） */
-const loadIconSymbolScript = (raw: string): void => {
-  if (typeof document === 'undefined') return
+const isSymbolJs = (url: string): boolean => url.split('?')[0].endsWith('.js')
+
+/** 注入 iconfont Symbol 脚本（执行后 <symbol id="icon-xxx"> 注册到页面），加载完成后 resolve */
+const loadIconSymbolScript = (raw: string): Promise<void> => new Promise(resolve => {
+  if (typeof document === 'undefined') {
+    resolve()
+    return
+  }
   const src = absoluteUrl(raw)
   const exists = Array.from(document.querySelectorAll<HTMLScriptElement>('script[data-iconfont-src]'))
     .some(script => script.dataset.iconfontSrc === src)
-  if (exists) return
+  if (exists) {
+    resolve()
+    return
+  }
   const script = document.createElement('script')
   script.src = src
   script.dataset.iconfontSrc = src
+  script.onload = () => resolve()
+  script.onerror = () => resolve()
   document.head.appendChild(script)
+})
+
+/** 从页面已注册的 <symbol> 扫描图标名：fetch 受 CORS 限制时的兜底通道 */
+const domSymbolNames = (): string[] => {
+  if (typeof document === 'undefined') return []
+  return Array.from(document.querySelectorAll('symbol[id]'))
+    .map(node => node.id)
+    .filter(id => id.startsWith('icon-'))
+    .map(id => id.slice('icon-'.length))
 }
 
-/** 从源文件文本解析图标名：font-class CSS（.icon-xxx:before）与 Symbol JS（id="icon-xxx"）两种形态 */
+/** 从源文件文本解析图标名：font-class CSS（.icon-xxx:before/after）与 Symbol JS（id="icon-xxx"）两种形态 */
 const parseSourceIconNames = (text: string, url: string): { kind: 'css' | 'symbol'; names: string[] } => {
-  const isJs = url.split('?')[0].endsWith('.js') || text.includes('<symbol')
-  const re = isJs ? /id="icon-([a-zA-Z0-9_-]+)"/g : /\.icon-([a-zA-Z0-9_-]+):before/g
+  const symbol = isSymbolJs(url) || text.includes('<symbol')
+  const re = symbol
+    ? /id="icon-([a-zA-Z0-9_-]+)"/g
+    : /\.icon-([a-zA-Z0-9_-]+):(?:before|after)/g
   const names: string[] = []
   let match: RegExpExecArray | null
   while ((match = re.exec(text)) !== null) {
     if (!names.includes(match[1])) names.push(match[1])
   }
-  return { kind: isJs ? 'symbol' : 'css', names }
+  return { kind: symbol ? 'symbol' : 'css', names }
+}
+
+/** 记录当前已生效的图标源 URL：删除源时据此摘除对应注入的样式/脚本 */
+let appliedSourceUrls: string[] = []
+
+/** 摘除指定 URL 注入的 iconfont 样式表与 Symbol 脚本 */
+const unloadIconSources = (urls: string[]): void => {
+  if (typeof document === 'undefined') return
+  const stale = new Set(urls.map(absoluteUrl))
+  document.querySelectorAll('link[data-iconfont-href]').forEach(node => {
+    if (stale.has((node as HTMLLinkElement).dataset.iconfontHref || '')) node.remove()
+  })
+  document.querySelectorAll('script[data-iconfont-src]').forEach(node => {
+    if (stale.has((node as HTMLScriptElement).dataset.iconfontSrc || '')) node.remove()
+  })
+  stale.forEach(url => iconfontStyleKeys.delete(url))
+}
+
+/** 拉取单个源的图标名：CSS/Symbol JS 文本解析；Symbol JS 解析失败时回退页面 <symbol> 扫描 */
+const collectSourceNames = async (url: string): Promise<{ kind: 'css' | 'symbol'; names: string[] }> => {
+  let parsed: { kind: 'css' | 'symbol'; names: string[] } = {
+    kind: isSymbolJs(url) ? 'symbol' : 'css',
+    names: [],
+  }
+  try {
+    const resp = await fetch(absoluteUrl(url), { mode: 'cors' })
+    if (resp.ok) parsed = parseSourceIconNames(await resp.text(), url)
+  } catch {
+    // CDN 不通 / CORS 受限时走 DOM 兜底，不阻塞启动
+  }
+  if (parsed.kind === 'symbol' && !parsed.names.length) {
+    parsed = { kind: 'symbol', names: domSymbolNames() }
+  }
+  return parsed
 }
 
 /**
  * 应用图标源配置：注入样式/脚本使菜单图标真实字形可见，
- * 并解析源内全部图标名填充「阿里图标」选择页签（解析失败保留静态兜底表）。
+ * 并用「基线样式表 + 全部图标源」中解析出的真实图标名填充「阿里图标」页签。
+ * - 页签只收录确定存在的字形，杜绝猜名选中后渲染空白；
+ * - 无任何源时页签整体隐藏；解析失败保留当前列表不阻塞启动。
  */
 export const setIconSources = async (sources: IconSource[]): Promise<void> => {
-  if (!Array.isArray(sources) || !sources.length) return
-  const urls = sources.map(item => String(item?.url || '').trim()).filter(Boolean)
-  loadIconfontStyles(urls.filter(url => !url.split('?')[0].endsWith('.js')))
-  urls.filter(url => url.split('?')[0].endsWith('.js')).forEach(loadIconSymbolScript)
+  const list = Array.isArray(sources) ? sources : []
+  const urls = list.map(item => String(item?.url || '').trim()).filter(Boolean)
+  // 摘除已删除源注入的样式/脚本（保留源由下方去重逻辑续用）
+  unloadIconSources(appliedSourceUrls.filter(url => !urls.includes(url)))
+  appliedSourceUrls = [...urls]
 
+  const cssUrls = urls.filter(url => !isSymbolJs(url))
+  const jsUrls = urls.filter(isSymbolJs)
+  loadIconfontStyles(cssUrls)
+  if (jsUrls.length) await Promise.all(jsUrls.map(loadIconSymbolScript))
+
+  // 页签 = 基线字体 + 全部已配置源中真实存在的图标名（按 value 去重）
   const collected: IconListItem[] = []
-  await Promise.all(urls.map(async url => {
-    try {
-      const resp = await fetch(absoluteUrl(url), { mode: 'cors' })
-      if (!resp.ok) return
-      const { kind, names } = parseSourceIconNames(await resp.text(), url)
-      names.forEach(name => {
-        const value = kind === 'symbol' ? `#icon-${name}` : `iconfont icon-${name}`
-        if (!collected.some(item => item.value === value)) {
-          collected.push({ label: name, value, size: 20 })
-        }
-      })
-    } catch {
-      // CDN 不通 / CORS 受限时保留静态兜底表，不阻塞启动
-    }
+  await Promise.all([...ICONFONT_CSS_URLS, ...urls].map(async url => {
+    const { kind, names } = await collectSourceNames(url)
+    names.forEach(name => {
+      const value = kind === 'symbol' ? `#icon-${name}` : `iconfont icon-${name}`
+      if (!collected.some(item => item.value === value)) {
+        collected.push({ label: name, value, size: 20 })
+      }
+    })
   }))
+  // 页签显隐由解析结果决定：基线或任一源解析出图标即显示，全部解析为空才隐藏。
+  // 只配了 ICONFONT_CSS_URLS 基线、未配置任何图标源时页签同样可用。
+  syncIconfontTab(collected.length > 0)
   if (collected.length) {
     iconfontTabList.splice(0, iconfontTabList.length, ...collected)
   }

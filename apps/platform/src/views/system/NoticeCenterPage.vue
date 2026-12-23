@@ -45,7 +45,9 @@ const page = reactive({ currentPage: 1, pageSize: 10, total: 0 })
 
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 80, index: true, searchSpan: 6,
-  addBtn: false, editBtn: false, delBtn: false, overHidden: true,
+  addBtn: false, editBtn: false, delBtn: false, overHidden: true,optionFileBtn: true,
+  // 子系统用各自前缀：school → /school/api、property → /property/api、platform/video → /api
+  optionFileUrl: '/api/system/option-files?key=system-main-notices',
   column: [
     { label: t("标题"), prop: 'title', search: true },
     { label: t("类型"), prop: 'noticeType' },

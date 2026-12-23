@@ -78,6 +78,8 @@ const subOptions = [
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 170, index: true, searchSpan: 6,
   addBtn: false, editBtn: false, delBtn: true, refreshBtn: true, optionFileBtn: true,
+  optionFileUrl: '/school/api/system/option-files?key=school-student-list',
+  optionFileUploadUrl: '/school/api/system/option-files?key=school-student-list',
   column: [
     {label: t('配置标识'), prop: 'optionKey', search: true},
     {

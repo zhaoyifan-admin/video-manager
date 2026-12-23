@@ -144,7 +144,7 @@
 
 <script setup lang="ts">
 import { localizedMenu, t } from '@/locales'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Expand, Fold } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
@@ -335,7 +335,7 @@ watch(() => theme.layoutMode, () => {
   if (theme.isMixLayout) syncPrimaryFromRoute()
 })
 
-watch(() => route.path, () => { void notices.refresh() })
+watch(() => route.path, () => { void notices.refresh() }, { immediate: true })
 watch(() => route.path, () => {
   if (!theme.transitionProgress) return
   window.clearTimeout(progressTimer)
@@ -352,10 +352,6 @@ watch(
   { immediate: true },
 )
 watch(() => theme.tabPersist, enabled => { if (!enabled) tabs.clearPersisted() })
-
-onMounted(() => {
-  void notices.refresh()
-})
 </script>
 
 <style scoped>

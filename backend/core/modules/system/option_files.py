@@ -113,10 +113,14 @@ def upload_option_file():
     key, err = _validate_key(request.args.get("key"))
     if err:
         return fail(err, 400)
-    raw = request.get_data(cache=False) or b""
+    # 只读一次流且必须缓存：cache=False 会消费流，后续解析将读到空数据
+    raw = request.get_data(cache=True) or b""
     if len(raw) > MAX_CONTENT_BYTES:
         return fail("配置文件过大（上限 512KB）", 413)
-    payload = request.get_json(force=True, silent=True)
+    try:
+        payload = json.loads(raw)
+    except (TypeError, ValueError):
+        payload = None
     if not isinstance(payload, dict):
         return fail("配置文件内容必须是一个 JSON 对象（{ ... }）", 400)
     user = current_user() or {}

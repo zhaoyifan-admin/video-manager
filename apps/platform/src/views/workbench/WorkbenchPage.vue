@@ -454,23 +454,26 @@ import { ArrowDown, ArrowRight, ArrowUp, DataAnalysis, MoreFilled, Plus, Rank, R
 import type { MenuNode } from '@video-manager/shared'
 import AppIcon from '../../components/AppIcon.vue'
 import {
-  getMyPreferences, getSiteOverview, getStorageIntegrity, getUnreadNoticeCount,
+  getMyPreferences, getSiteOverview, getStorageIntegrity,
   listActiveSubsystems, listAuditVideos, listMyNotices, saveMyPreferences,
   type MyNoticeItem, type SiteOverview, type SubsystemItem, type WorkbenchWidgetState,
 } from '../../api'
 import { useAuthStore } from '../../stores/auth'
 import { useLocaleStore } from '../../stores/locale'
+import { useNoticeStore } from '../../stores/notices'
 import { can } from '../../utils/permission'
 import { openSubsystemInNewTab } from '@/utils/subsystem'
 
 const router = useRouter()
 const auth = useAuthStore()
 const locale = useLocaleStore()
+// 未读数统一走全局 notice store：顶栏角标/通知中心/工作台三处共用一次拉取
+const noticeStore = useNoticeStore()
 const user = computed(() => auth.user)
 const loading = ref(true)
 const overview = ref<SiteOverview | null>(null)
 const notices = ref<MyNoticeItem[]>([])
-const unread = ref(0)
+const unread = computed(() => noticeStore.unread)
 const pendingAudit = ref<number | null>(null)
 const missingFiles = ref<number | null>(null)
 const chart = ref<'views' | 'tags' | 'storage'>('views')
@@ -778,7 +781,7 @@ const loadOverviewData = async (): Promise<void> => {
 const loadNotices = async (): Promise<void> => {
   if (!can('system:notice:read')) return
   await Promise.allSettled([
-    getUnreadNoticeCount().then((r) => { unread.value = r.count }),
+    noticeStore.refresh(),
     listMyNotices({ page: 1, pageSize: 5 }).then((r) => { notices.value = r.items }),
   ])
 }

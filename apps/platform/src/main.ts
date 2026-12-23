@@ -45,5 +45,5 @@ for (const [name, component] of Object.entries(ElementPlusIconsVue)) {
 app.directive('permission', permissionDirective)
 // 静态兜底 iconfont 样式 + 已保存的第三方图标源（sys_config icon_sources）：注入样式/脚本并解析可选图标
 loadIconfontStyles()
-fetchIconSources().then(setIconSources).catch(() => {})
+fetchIconSources().then(setIconSources).catch(() => setIconSources([]))
 app.mount('#app')
