@@ -205,6 +205,39 @@ def option_file_detail():
     return ok({**row, "content": content if isinstance(content, dict) else {}})
 
 
+@bp.put("")
+@require_login
+@require_perm("system:option:edit")
+def update_option_file():
+    """管理端编辑配置：body 为配置 JSON 原文；内容相同去重跳过，归属系统保持不变。"""
+    key, err = _validate_key(request.args.get("key"))
+    if err:
+        return fail(err, 400)
+    # 只读一次流且必须缓存：cache=False 会消费流，后续解析将读到空数据
+    raw = request.get_data(cache=True) or b""
+    if len(raw) > MAX_CONTENT_BYTES:
+        return fail("配置文件过大（上限 512KB）", 413)
+    try:
+        payload = json.loads(raw)
+    except (TypeError, ValueError):
+        payload = None
+    if not isinstance(payload, dict):
+        return fail("配置文件内容必须是一个 JSON 对象（{ ... }）", 400)
+    existing = db.query(
+        "SELECT id, sub_code FROM sys_option_file WHERE option_key = %s", (key,), one=True,
+    )
+    if not existing:
+        return fail("配置不存在", 404)
+    user = current_user() or {}
+    # 编辑不改变归属系统：沿用库内 sub_code，避免管理端误改跨系统配置的归属
+    deduped, content_hash = store_option(
+        key, payload,
+        user_id=int(user.get("id") or 0),
+        sub_code=str(existing.get("sub_code") or "main"),
+    )
+    return ok({"key": key, "deduped": deduped, "contentHash": content_hash})
+
+
 @bp.delete("")
 @require_login
 @require_perm("system:option:delete")

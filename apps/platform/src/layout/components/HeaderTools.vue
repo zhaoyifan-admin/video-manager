@@ -204,6 +204,7 @@ const doLogout = async (): Promise<void> => {
   userMenuOpen.value = false
   await logout().catch(() => {})
   auth.resetAuth()
+  notices.stopStream()
   notices.reset()
   tabs.reset()
   router.push({ name: 'login' })

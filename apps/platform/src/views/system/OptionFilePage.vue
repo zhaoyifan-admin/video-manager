@@ -15,6 +15,9 @@
         <el-button link type="primary" :size="size" @click="openView(row)">
           {{ t('查看') }}
         </el-button>
+        <el-button v-if="can('system:option:edit')" link type="primary" :size="size" @click="openEdit(row)">
+          {{ t('编辑') }}
+        </el-button>
         <el-button link type="primary" :size="size" @click="download(row)">
           {{ t('下载') }}
         </el-button>
@@ -46,17 +49,26 @@
         <el-button type="primary" @click="download(viewRow!)">{{ t('下载') }}</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="editOpen" :title="`${t('配置编辑 · ')}${editKey}`" width="760px">
+      <el-alert type="info" :closable="false" class="mb-3" :title="t('内容必须是一个 JSON 对象（{ ... }）；保存后对应 crud 页面重新进入即生效')" />
+      <el-input v-model="editContent" type="textarea" :rows="18" class="font-mono" spellcheck="false" />
+      <template #footer>
+        <el-button @click="editOpen = false">{{ t('取消') }}</el-button>
+        <el-button type="primary" :loading="saving" @click="saveEdit">{{ t('保存') }}</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import {t} from '@/locales'
-import {crudPermission} from '@/utils/permission'
+import {can, crudPermission} from '@/utils/permission'
 import {queryValue, useCrudSearch} from '@/utils/crud'
 import {computed, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {
-  deleteOptionFile, getOptionFileDetail, listOptionFiles,
+  deleteOptionFile, getOptionFileDetail, listOptionFiles, updateOptionFile,
   type OptionFileDetail, type OptionFileItem,
 } from '@/api'
 
@@ -76,7 +88,7 @@ const subOptions = [
 ]
 
 const option = reactive<Record<string, unknown>>({
-  card: true, border: false, stripe: true, menuWidth: 170, index: true, searchSpan: 6,
+  card: true, border: false, stripe: true, menuWidth: 210, index: true, searchSpan: 6,
   addBtn: false, editBtn: false, delBtn: true, refreshBtn: true, optionFileBtn: true,
   optionFileUrl: '/school/api/system/option-files?key=school-student-list',
   optionFileUploadUrl: '/school/api/system/option-files?key=school-student-list',
@@ -159,6 +171,49 @@ const saveBlob = (detail: OptionFileDetail): void => {
   anchor.download = `${detail.optionKey}.json`
   anchor.click()
   URL.revokeObjectURL(url)
+}
+
+// ===== 编辑 =====
+const editOpen = ref(false)
+const editKey = ref('')
+const editContent = ref('')
+const saving = ref(false)
+
+const openEdit = async (row: OptionFileItem): Promise<void> => {
+  try {
+    // 先取详情再入编辑态，保证文本框内容与库内一致
+    const detail = await getOptionFileDetail(row.optionKey)
+    editKey.value = detail.optionKey
+    editContent.value = JSON.stringify(detail.content, null, 2)
+    editOpen.value = true
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  }
+}
+
+const saveEdit = async (): Promise<void> => {
+  let payload: Record<string, unknown>
+  try {
+    payload = JSON.parse(editContent.value)
+  } catch {
+    ElMessage.error(t('内容不是合法 JSON，请检查后再保存'))
+    return
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    ElMessage.error(t('内容必须是一个 JSON 对象（{ ... }）'))
+    return
+  }
+  saving.value = true
+  try {
+    const result = await updateOptionFile(editKey.value, payload)
+    ElMessage.success(result.deduped ? t('内容未变化，已跳过写入') : t('配置文件已保存'))
+    editOpen.value = false
+    await onLoad(page, search)
+  } catch (error) {
+    ElMessage.error((error as Error).message)
+  } finally {
+    saving.value = false
+  }
 }
 
 // ===== 删除 =====

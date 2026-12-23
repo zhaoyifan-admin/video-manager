@@ -144,7 +144,7 @@
 
 <script setup lang="ts">
 import { localizedMenu, t } from '@/locales'
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Expand, Fold } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
@@ -335,7 +335,8 @@ watch(() => theme.layoutMode, () => {
   if (theme.isMixLayout) syncPrimaryFromRoute()
 })
 
-watch(() => route.path, () => { void notices.refresh() }, { immediate: true })
+// 未读数：SSE 推送为主（登录建立共享长连接），路由切换拉取仅在流未连上时兜底
+watch(() => route.path, () => { if (!notices.streamActive) void notices.refresh() }, { immediate: true })
 watch(() => route.path, () => {
   if (!theme.transitionProgress) return
   window.clearTimeout(progressTimer)
@@ -352,6 +353,10 @@ watch(
   { immediate: true },
 )
 watch(() => theme.tabPersist, enabled => { if (!enabled) tabs.clearPersisted() })
+
+onMounted(() => {
+  notices.startStream()
+})
 </script>
 
 <style scoped>

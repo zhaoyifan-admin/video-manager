@@ -727,6 +727,9 @@ export const getOptionFileDetail = (optionKey: string): Promise<OptionFileDetail
 export const deleteOptionFile = (optionKey: string): Promise<{ key: string }> =>
   request<{ key: string }>({ url: `/system/option-files${query({ key: optionKey })}`, method: 'DELETE' })
 
+export const updateOptionFile = (optionKey: string, data: Record<string, unknown>): Promise<{ key: string; deduped: boolean; contentHash: string }> =>
+  request<{ key: string; deduped: boolean; contentHash: string }>({ url: `/system/option-files${query({ key: optionKey })}`, method: 'PUT', data })
+
 export const listNotices = (params: Record<string, unknown>): Promise<PageResult<NoticeItem>> =>
   request<PageResult<NoticeItem>>({ url: `/system/notices${query(params)}`, method: 'GET' })
 

@@ -8,12 +8,15 @@
 （平台超管也不例外，不跨客户管理，sub_code 不限制），用户端按本客户 + 本系统。
 状态机在后端强校验：草稿不可撤回、已撤回不可编辑/再发布、重复发布清空已读回执。
 """
+import json
+import queue
 from datetime import datetime
 
-from flask import Blueprint, g, request
+from flask import Blueprint, Response, g, request
 
 import db
 from auth import require_login
+from core import notify
 from responses import fail, ok
 from core.customer_context import (
     customer_id_of,
@@ -50,11 +53,22 @@ def _datetime(value):
 
 
 def _lazy_publish():
-    """到点的定时公告在任意读取入口自动转正式发布，条件更新天然幂等。"""
+    """到点的定时公告在任意读取入口自动转正式发布，条件更新天然幂等。
+
+    转发布的同时向在线用户推送 new 事件（先查后改：幂等由 WHERE 条件保证，
+    重复触发时第二次查不到到期行即无推送）。"""
+    due = db.query(
+        "SELECT id, title, notice_type, customer_id, sub_code FROM sys_notice "
+        "WHERE status = 'SCHEDULED' AND publish_at IS NOT NULL AND publish_at <= NOW()"
+    )
+    if not due:
+        return
     db.execute(
         "UPDATE sys_notice SET status = 'PUBLISHED' "
         "WHERE status = 'SCHEDULED' AND publish_at IS NOT NULL AND publish_at <= NOW()"
     )
+    for row in due:
+        notify.publish_notice(row)
 
 
 def _scope():
@@ -216,7 +230,14 @@ def create_notice():
         (title, content, notice_type, publish_at, withdraw_at,
          g.user["id"], status, customer_id, sub_code),
     )
-    return ok({"id": result["lastrowid"]})
+    notice_id = result["lastrowid"]
+    if status == "PUBLISHED":
+        row = db.query(
+            "SELECT id, title, notice_type, customer_id, sub_code FROM sys_notice WHERE id = %s",
+            (notice_id,), one=True,
+        )
+        notify.publish_notice(row)
+    return ok({"id": notice_id})
 
 
 @bp.put("/notices/<int:notice_id>")
@@ -288,6 +309,11 @@ def publish_notice(notice_id):
         "WHERE id = %s",
         (now, notice_id),
     )
+    row = db.query(
+        "SELECT id, title, notice_type, customer_id, sub_code FROM sys_notice WHERE id = %s",
+        (notice_id,), one=True,
+    )
+    notify.publish_notice(row)
     return ok({"id": notice_id, "status": "PUBLISHED"})
 
 
@@ -370,3 +396,41 @@ def mark_read(notice_id):
         (notice_id, g.user["id"]),
     )
     return ok({"id": notice_id, "read": True})
+
+
+@bp.get("/notices/stream")
+@require_login
+def notice_stream():
+    """SSE 实时推送：连接建立即推未读快照，此后公告发布/定时到点实时推 new 事件。
+
+    认证走签名 cookie 会话（同源 EventSource 自动携带）；20s 心跳注释行防代理
+    断连；断线由浏览器 EventSource 自动重连，重连后的快照补齐离线积压未读。
+    注意：本端点为长连接，须在 threaded=True 的服务模式下运行（app.py 已配置）。
+    """
+    _lazy_publish()
+    cid, sub = _user_scope()
+    q = notify.subscribe(g.user["id"], cid, sub)
+    scope_sql, scope_args = _user_visible_clause(cid, sub)
+    row = db.query(
+        "SELECT COUNT(*) c FROM sys_notice n "
+        "LEFT JOIN sys_notice_receipt r ON r.notice_id = n.id AND r.user_id = %s "
+        f"WHERE {VISIBLE_SQL}{scope_sql} AND r.read_at IS NULL",
+        [g.user["id"]] + scope_args, one=True,
+    )
+    snapshot = f"event: snapshot\ndata: {json.dumps({'count': row['c']}, ensure_ascii=False)}\n\n"
+
+    def generate():
+        try:
+            yield snapshot
+            while True:
+                try:
+                    yield q.get(timeout=20)
+                except queue.Empty:
+                    yield ": ping\n\n"
+        finally:
+            notify.unsubscribe(q)
+
+    resp = Response(generate(), mimetype="text/event-stream")
+    resp.headers["Cache-Control"] = "no-cache"
+    resp.headers["X-Accel-Buffering"] = "no"
+    return resp

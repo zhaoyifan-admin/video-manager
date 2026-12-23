@@ -1222,6 +1222,13 @@ export const enMessages: Record<string, string> = {
     "After deletion, the crud page falls back to its default column config on next load. Confirm?",
   "删除配置文件": "Delete Config File",
   "配置文件已删除": "Config file deleted",
+  "配置编辑 · ": "Config Edit · ",
+  "编辑配置文件": "Edit Config File",
+  "内容必须是一个 JSON 对象（{ ... }）；保存后对应 crud 页面重新进入即生效":
+    "Content must be a JSON object ({ ... }); changes take effect when the crud page reloads",
+  "内容不是合法 JSON，请检查后再保存": "Invalid JSON, please check before saving",
+  "内容未变化，已跳过写入": "Content unchanged, write skipped",
+  "配置文件已保存": "Config file saved",
 }
 
 /** 中文为源语言：key 即中文原文，无需再维护一份中文翻译。 */

@@ -5,13 +5,13 @@
 -- =====================================================================
 USE video_manager;
 
--- 1) 授权行（先删子，防孤儿）
+-- 1) 授权行（先删子，防孤儿；编辑按钮由 rollback_option_file_edit.sql 单独处理，此处兜底）
 DELETE rm FROM sys_role_menu rm
   JOIN sys_menu m ON m.id = rm.menu_id
- WHERE m.menu_code IN ('system-option-file', 'system-option-file-btn-delete');
+ WHERE m.menu_code IN ('system-option-file', 'system-option-file-btn-delete', 'system-option-file-btn-edit');
 
 -- 2) 按钮 + 菜单
-DELETE FROM sys_menu WHERE menu_code IN ('system-option-file', 'system-option-file-btn-delete');
+DELETE FROM sys_menu WHERE menu_code IN ('system-option-file', 'system-option-file-btn-delete', 'system-option-file-btn-edit');
 
 -- 3) 组件注册
 DELETE FROM sys_menu_component WHERE component_key = 'OptionFilePage';

@@ -226,4 +226,6 @@ if __name__ == "__main__":
     run_simple(
         config.HOST, config.PORT, application,
         use_debugger=config.DEBUG, use_reloader=False,
+        # SSE 长连接每连接独占一个处理线程，必须开线程模式，否则挂起全部请求
+        threaded=True,
     )

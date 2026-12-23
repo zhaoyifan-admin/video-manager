@@ -780,10 +780,8 @@ const loadOverviewData = async (): Promise<void> => {
 
 const loadNotices = async (): Promise<void> => {
   if (!can('system:notice:read')) return
-  await Promise.allSettled([
-    noticeStore.refresh(),
-    listMyNotices({ page: 1, pageSize: 5 }).then((r) => { notices.value = r.items }),
-  ])
+// 未读数由布局层 route watch 统一拉取，此处只刷新通知列表，避免同屏双请求
+  await listMyNotices({ page: 1, pageSize: 5 }).then((r) => { notices.value = r.items })
 }
 
 const REFRESH_LOADERS: Partial<Record<WidgetKey, () => Promise<unknown>>> = {
