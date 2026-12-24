@@ -1,57 +1,35 @@
-import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios'
 import {
   SCHOOL_API_BASE,
-  type ApiResult,
+  createApiClient,
+  type ApiRequestConfig,
   type CurrentUser,
   type MenuNode,
 } from '@video-manager/shared'
 
 export { SCHOOL_API_BASE }
 
-/** 智慧校园业务接口（挂载在 /school/api 下）。 */
-const http = axios.create({
-  baseURL: SCHOOL_API_BASE,
-  timeout: 20000,
-  withCredentials: true,
-})
-
-/** 平台统一认证与字典接口（挂载在 /api 下，与校园子系统共享会话）。 */
-const platformHttp = axios.create({
-  baseURL: '/api',
-  timeout: 20000,
-  withCredentials: true,
-})
-
+// kicked=true 表示同账号新登录互踢，前端弹「已在其他设备登录」提示
 let unauthorizedHandler: ((kicked?: boolean) => void) | null = null
 
 export const setUnauthorizedHandler = (handler: ((kicked?: boolean) => void) | null): void => {
   unauthorizedHandler = handler
 }
 
-const attachUnauthorized = (client: typeof http): void => {
-  client.interceptors.response.use(
-    (response: AxiosResponse) => response,
-    (error) => {
-      if (error?.response?.status === 401) {
-        // kicked=true 表示同账号新登录互踢，前端弹「已在其他设备登录」提示
-        unauthorizedHandler?.(Boolean(error?.response?.data?.kicked))
-      }
-      return Promise.reject(error)
-    },
-  )
+const clientOptions = {
+  timeout: 20000,
+  messages: { requestFailed: '请求失败' },
+  onUnauthorized: (kicked?: boolean) => unauthorizedHandler?.(kicked),
 }
-attachUnauthorized(http)
-attachUnauthorized(platformHttp)
+
+/** 智慧校园业务接口（挂载在 /school/api 下）。 */
+const http = createApiClient({ ...clientOptions, baseURL: SCHOOL_API_BASE })
+
+/** 平台统一认证与字典接口（挂载在 /api 下，与校园子系统共享会话）。 */
+const platformHttp = createApiClient({ ...clientOptions, baseURL: '/api' })
 
 /** 统一响应契约（铁律 B1）：code === 0 成功，code === 1 业务失败。 */
-const unwrap = <T>(response: AxiosResponse<ApiResult<T>>): T => {
-  const { code, msg, data } = response.data
-  if (code !== 0) throw new Error(msg || '请求失败')
-  return data
-}
-
-const call = async <T>(client: typeof http, config: AxiosRequestConfig): Promise<T> =>
-  unwrap<T>(await client.request<ApiResult<T>>(config))
+const call = <T>(client: ReturnType<typeof createApiClient>, config: ApiRequestConfig): Promise<T> =>
+  client.request<T>(config) as unknown as Promise<T>
 
 const get = <T>(url: string, params?: Record<string, unknown>): Promise<T> =>
   call<T>(http, { url, method: 'GET', params })
@@ -63,7 +41,7 @@ const send = <T>(
 ): Promise<T> => call<T>(http, { url, method, data })
 
 /** 统一请求入口（与主系统 api.ts 同口径）：{ url, method, params, data }。 */
-export const request = <T>(config: AxiosRequestConfig): Promise<T> => call<T>(http, config)
+export const request = <T>(config: ApiRequestConfig): Promise<T> => call<T>(http, config)
 
 // ---------------------------------------------------------------------------
 // 类型
@@ -652,8 +630,8 @@ export interface CaptchaResponse {
   }
 }
 
-const rawCall = async <T>(client: typeof platformHttp, config: AxiosRequestConfig): Promise<T> =>
-  (await client.request<T>(config)).data
+const rawCall = <T>(client: typeof platformHttp, config: ApiRequestConfig): Promise<T> =>
+  call<T>(client, { ...config, _raw: true })
 
 export const getAuthConfig = (subsystem = 'school'): Promise<AuthConfig> =>
   call<AuthConfig>(platformHttp, { url: '/auth/config', method: 'GET', params: { subsystem } })

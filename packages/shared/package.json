@@ -11,6 +11,9 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
+  "dependencies": {
+    "axios": "catalog:"
+  },
   "devDependencies": {
     "typescript": "catalog:"
   }

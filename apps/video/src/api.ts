@@ -1,6 +1,5 @@
 import { t } from '@/locales'
-import axios, { type AxiosError, type AxiosRequestConfig } from 'axios'
-import { VIDEO_API_BASE } from '@video-manager/shared'
+import { createApiClient, type ApiRequestConfig, VIDEO_API_BASE } from '@video-manager/shared'
 import type {
   AuditLogItem, AuthConfig, CollectionItem, DirEntry, DriveItem, EngagementInfo, MediaInfo,
   NotificationItem, PageResult, PlaylistItem, ProgressInfo, TaxonomyRow, TypeItem, UserAccount,
@@ -9,38 +8,24 @@ import type {
 
 export { VIDEO_API_BASE }
 
-const http = axios.create({
-  baseURL: VIDEO_API_BASE,
-  timeout: 10000,
-})
-
-// 后端契约：{code, msg, data}，code === 0 表示成功。
 // 401（未登录/登录过期/被新登录互踢）时触发全局回调（main.ts 注册，跳转登录页）；
 // 带 _skipAuthRedirect 标记的认证接口自身处理 401，不触发跳转
-type VideoRequestConfig = AxiosRequestConfig & { _skipAuthRedirect?: boolean }
-
 let onUnauthorized: ((kicked?: boolean) => void) | null = null
 export const setUnauthorizedHandler = (fn: ((kicked?: boolean) => void) | null): void => {
   onUnauthorized = fn
 }
 
-http.interceptors.response.use(
-  (resp) => {
-    const body = resp.data as { code?: number; msg?: string; data?: unknown } | null
-    if (body && body.code === 0) return body.data as never
-    return Promise.reject(new Error(body?.msg || t('请求失败')))
+const http = createApiClient({
+  baseURL: VIDEO_API_BASE,
+  timeout: 10000,
+  messages: {
+    requestFailed: () => t('请求失败'),
+    networkError: () => t('网络错误，请确认后端服务已启动'),
   },
-  (err: AxiosError<{ msg?: string; kicked?: boolean }>) => {
-    const config = err.config as VideoRequestConfig | undefined
-    if (err.response?.status === 401 && !config?._skipAuthRedirect) {
-      // kicked=true 表示同账号新登录互踢，跳主系统登录页时携带提示标记
-      onUnauthorized?.(Boolean(err.response.data?.kicked))
-    }
-    return Promise.reject(new Error(err.response?.data?.msg || t('网络错误，请确认后端服务已启动')))
-  },
-)
+  onUnauthorized: (kicked) => onUnauthorized?.(kicked),
+})
 
-const request = <T>(config: VideoRequestConfig): Promise<T> =>
+const request = <T>(config: ApiRequestConfig): Promise<T> =>
   http.request<T>(config) as unknown as Promise<T>
 
 // ---------- 认证 ----------

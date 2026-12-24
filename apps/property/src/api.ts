@@ -1,5 +1,9 @@
-import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios'
-import { PROPERTY_API_BASE, type ApiResult, type CurrentUser } from '@video-manager/shared'
+import {
+  PROPERTY_API_BASE,
+  createApiClient,
+  type ApiRequestConfig,
+  type CurrentUser,
+} from '@video-manager/shared'
 import type {
   BillItem, BuildingItem, CommunityItem, DictOptionSet, FeeItemItem, FormOptions,
   OptionItem, OverdueReport, OwnerItem, PageResult, PaymentItem, RoomItem, UnitItem,
@@ -7,48 +11,26 @@ import type {
 
 export { PROPERTY_API_BASE }
 
-const http = axios.create({
-  baseURL: PROPERTY_API_BASE,
-  timeout: 15000,
-  withCredentials: true,
-})
-
-/** 平台字典/部门选项与物业同源，直接走主系统接口。 */
-const platformHttp = axios.create({
-  baseURL: '/api',
-  timeout: 15000,
-  withCredentials: true,
-})
-
+// kicked=true 表示同账号新登录互踢，前端弹「已在其他设备登录」提示
 let unauthorizedHandler: ((kicked?: boolean) => void) | null = null
 
 export const setUnauthorizedHandler = (handler: ((kicked?: boolean) => void) | null): void => {
   unauthorizedHandler = handler
 }
 
-const attachUnauthorized = (client: typeof http): void => {
-  client.interceptors.response.use(
-    (response: AxiosResponse) => response,
-    (error) => {
-      if (error?.response?.status === 401) {
-        // kicked=true 表示同账号新登录互踢，前端弹「已在其他设备登录」提示
-        unauthorizedHandler?.(Boolean(error?.response?.data?.kicked))
-      }
-      return Promise.reject(error)
-    },
-  )
-}
-attachUnauthorized(http)
-attachUnauthorized(platformHttp)
-
-const unwrap = <T>(response: AxiosResponse<ApiResult<T>>): T => {
-  const { code, msg, data } = response.data
-  if (code !== 0) throw new Error(msg || '请求失败')
-  return data
+const clientOptions = {
+  timeout: 15000,
+  messages: { requestFailed: '请求失败' },
+  onUnauthorized: (kicked?: boolean) => unauthorizedHandler?.(kicked),
 }
 
-const call = async <T>(client: typeof http, config: AxiosRequestConfig): Promise<T> =>
-  unwrap<T>(await client.request<ApiResult<T>>(config))
+const http = createApiClient({ ...clientOptions, baseURL: PROPERTY_API_BASE })
+
+/** 平台字典/部门选项与物业同源，直接走主系统接口。 */
+const platformHttp = createApiClient({ ...clientOptions, baseURL: '/api' })
+
+const call = <T>(client: ReturnType<typeof createApiClient>, config: ApiRequestConfig): Promise<T> =>
+  client.request<T>(config) as unknown as Promise<T>
 
 const get = <T>(url: string, params?: Record<string, unknown>): Promise<T> =>
   call<T>(http, { url, method: 'GET', params })
@@ -201,8 +183,8 @@ export interface CaptchaResponse {
   }
 }
 
-const rawCall = async <T>(client: typeof platformHttp, config: AxiosRequestConfig): Promise<T> =>
-  (await client.request<T>(config)).data
+const rawCall = <T>(client: typeof platformHttp, config: ApiRequestConfig): Promise<T> =>
+  call<T>(client, { ...config, _raw: true })
 
 /** 物业系统题型配置在子系统管理页维护，登录页按 property 标识读取。 */
 export const getAuthConfig = (subsystem = 'property'): Promise<AuthConfig> =>

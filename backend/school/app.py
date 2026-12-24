@@ -26,6 +26,7 @@ from config import (
 
 from core import audit
 from core.customer_context import has_subscription
+from core.tab_session import install_tab_session
 
 from .auth import current_user
 from .core.responses import fail, ok
@@ -119,6 +120,7 @@ def create_app() -> Flask:
     app.permanent_session_lifetime = timedelta(days=SESSION_LIFETIME_DAYS)
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    install_tab_session(app)  # 按标签页隔离会话 cookie
 
     from .db import close_request_conn
     app.teardown_appcontext(close_request_conn)

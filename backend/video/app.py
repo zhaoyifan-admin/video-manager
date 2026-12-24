@@ -17,6 +17,8 @@ from flask import Flask, jsonify
 from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
 
+from core.tab_session import install_tab_session
+
 from config import (
     CORS_ORIGINS, DEBUG, HOST, MAX_UPLOAD_BYTES, PORT,
     SECRET_KEY, SESSION_LIFETIME_DAYS,
@@ -42,6 +44,7 @@ def create_app():
     app.permanent_session_lifetime = timedelta(days=SESSION_LIFETIME_DAYS)
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"  # 缓解跨站携带会话 cookie
+    install_tab_session(app)  # 按标签页隔离会话 cookie
     # 若部署在 HTTPS 下，可再加：app.config["SESSION_COOKIE_SECURE"] = True
 
     # 注册所有业务路由（/api 下）

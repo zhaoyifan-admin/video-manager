@@ -22,6 +22,7 @@ from config import (
 import db
 
 from core.customer_context import has_subscription
+from core.tab_session import install_tab_session
 from .auth import current_user
 from .responses import fail
 from .routes import register_blueprints
@@ -45,6 +46,7 @@ def create_app():
     app.permanent_session_lifetime = timedelta(days=SESSION_LIFETIME_DAYS)
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    install_tab_session(app)  # 按标签页隔离会话 cookie
     app.teardown_appcontext(db.close_request_conn)
 
     register_blueprints(app)

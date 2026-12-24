@@ -39,9 +39,19 @@ import {t} from '@/locales'
 import {queryValue, useCrudSearch} from '@/utils/crud'
 import {reactive, ref, watchEffect} from 'vue'
 import {ElMessage} from 'element-plus'
-import {listMyNotices, type MyNoticeItem} from '@/api'
+import {listMyNotices, request, type MyNoticeItem} from '@/api'
 import {useNoticeStore} from '@/stores/notices'
 import {crudPermission} from '@/utils/permission'
+
+const OPTION_FILE_URL = '/api/system/option-files?key=system-main-notices'
+const absoluteUrl = (path: string): string => new URL(path, location.origin).href
+
+// 复用平台 http 实例：自动携带标签会话头与凭据；GET 走 _raw 透传无信封配置对象。
+const fetchOptionConfig = (url: string): Promise<Record<string, unknown>> =>
+  request({url: absoluteUrl(url), _raw: true})
+
+const uploadOptionConfig = (config: Record<string, unknown>): Promise<unknown> =>
+  request({url: absoluteUrl(OPTION_FILE_URL), method: 'POST', data: config})
 
 const notices = useNoticeStore()
 const data = ref<MyNoticeItem[]>([])
@@ -56,8 +66,10 @@ const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 80, index: true, searchSpan: 6,
   addBtn: false, editBtn: false, delBtn: false, overHidden: true,
   // 子系统用各自前缀：school → /school/api、property → /property/api、platform/video → /api
-  optionFileUrl: '/api/system/option-files?key=system-main-notices',
-  optionFileUploadUrl: '/api/system/option-files?key=system-main-notices',
+  optionFileUrl: OPTION_FILE_URL,
+  optionFileUploadUrl: OPTION_FILE_URL,
+  optionFileFetch: fetchOptionConfig,
+  optionFileUpload: uploadOptionConfig,
   column: [
     {label: t("标题"), prop: 'title', search: true},
     {label: t("类型"), prop: 'noticeType'},

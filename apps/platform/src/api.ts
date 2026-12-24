@@ -1,41 +1,25 @@
 import { t } from '@/locales'
-import axios, { type AxiosError, type AxiosRequestConfig } from 'axios'
-import type { ApiResult, CurrentUser, MenuNode } from '@video-manager/shared'
-
-// 平台接口统一挂在根 /api；视频子系统接口在 /video/api，不属于本前端。
-const http = axios.create({
-  baseURL: '/api',
-  timeout: 10000,
-})
+import { createApiClient, type ApiRequestConfig, type CurrentUser, type MenuNode } from '@video-manager/shared'
 
 let onUnauthorized: ((kicked?: boolean) => void) | null = null
 export const setUnauthorizedHandler = (fn: ((kicked?: boolean) => void) | null): void => {
   onUnauthorized = fn
 }
 
-// 契约：{ code, msg, data }，code === 0 表示成功。
+// 平台接口统一挂在根 /api；视频子系统接口在 /video/api，不属于本前端。
 // 标记 _raw 的请求（如滑块验证码 aj-captcha 协议 {repCode,repData}）直接返回原始 body。
-http.interceptors.response.use(
-  (resp) => {
-    const body = resp.data as ApiResult<unknown>
-    if ((resp.config as RequestConfig)?._raw) return resp.data as never
-    if (body && body.code === 0) return body.data as never
-    return Promise.reject(new Error(body?.msg || t('请求失败')))
+const http = createApiClient({
+  baseURL: '/api',
+  timeout: 10000,
+  messages: {
+    requestFailed: () => t('请求失败'),
+    networkError: () => t('网络错误，请确认后端服务已启动'),
   },
-  (err: AxiosError<ApiResult<unknown>>) => {
-    const config = err.config as RequestConfig | undefined
-    if (err.response?.status === 401 && !config?._skipAuthRedirect) {
-      // kicked=true 表示同账号新登录互踢，前端弹「已在其他设备登录」提示
-      onUnauthorized?.(Boolean(err.response.data?.kicked))
-    }
-    return Promise.reject(new Error(err.response?.data?.msg || t('网络错误，请确认后端服务已启动')))
-  },
-)
+  onUnauthorized: (kicked) => onUnauthorized?.(kicked),
+})
 
-type RequestConfig = AxiosRequestConfig & { _raw?: boolean; _skipAuthRedirect?: boolean }
-
-const request = <T>(config: RequestConfig): Promise<T> =>
-  http.request<T>(config as AxiosRequestConfig) as unknown as Promise<T>
+export const request = <T>(config: ApiRequestConfig): Promise<T> =>
+  http.request<T>(config) as unknown as Promise<T>
 
 export interface AuthConfig {
   registrationEnabled: boolean

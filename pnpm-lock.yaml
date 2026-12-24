@@ -333,6 +333,10 @@ importers:
         version: 3.3.14(typescript@5.9.3)
 
   packages/shared:
+    dependencies:
+      axios:
+        specifier: 'catalog:'
+        version: 1.21.1
     devDependencies:
       typescript:
         specifier: 'catalog:'

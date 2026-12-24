@@ -36,6 +36,7 @@ sys.path.insert(1, VIDEO_BACKEND_DIR)
 import config  # noqa: E402
 import db  # noqa: E402
 from core import audit  # noqa: E402
+from core.tab_session import install_tab_session  # noqa: E402
 from core import i18n_store  # noqa: E402
 from core.modules.system import bp as system_bp  # noqa: E402
 from core.modules.system.captcha import bp as captcha_bp  # noqa: E402
@@ -99,6 +100,7 @@ def create_platform_app():
     app.permanent_session_lifetime = timedelta(days=config.SESSION_LIFETIME_DAYS)
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+    install_tab_session(app)  # 按标签页隔离会话 cookie，多账号多标签刷新互不影响
     app.teardown_appcontext(db.close_request_conn)
 
     # 国际化词条按语言独立分表：启动时迁移旧混合表，并为已登记语言补齐表。

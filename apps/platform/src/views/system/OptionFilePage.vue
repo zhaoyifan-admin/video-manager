@@ -68,9 +68,19 @@ import {queryValue, useCrudSearch} from '@/utils/crud'
 import {computed, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {
-  deleteOptionFile, getOptionFileDetail, listOptionFiles, updateOptionFile,
+  deleteOptionFile, getOptionFileDetail, listOptionFiles, request, updateOptionFile,
   type OptionFileDetail, type OptionFileItem,
 } from '@/api'
+
+const OPTION_FILE_URL = '/school/api/system/option-files?key=school-student-list'
+const absoluteUrl = (path: string): string => new URL(path, location.origin).href
+
+// 复用平台 http 实例：自动携带标签会话头与凭据；GET 走 _raw 透传无信封配置对象。
+const fetchOptionConfig = (url: string): Promise<Record<string, unknown>> =>
+  request({url: absoluteUrl(url), _raw: true})
+
+const uploadOptionConfig = (config: Record<string, unknown>): Promise<unknown> =>
+  request({url: absoluteUrl(OPTION_FILE_URL), method: 'POST', data: config})
 
 const permission = crudPermission({
   delBtn: 'system:option:delete',
@@ -90,8 +100,10 @@ const subOptions = [
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 210, index: true, searchSpan: 6,
   addBtn: false, editBtn: false, delBtn: true, refreshBtn: true, optionFileBtn: true,
-  optionFileUrl: '/school/api/system/option-files?key=school-student-list',
-  optionFileUploadUrl: '/school/api/system/option-files?key=school-student-list',
+  optionFileUrl: OPTION_FILE_URL,
+  optionFileUploadUrl: OPTION_FILE_URL,
+  optionFileFetch: fetchOptionConfig,
+  optionFileUpload: uploadOptionConfig,
   column: [
     {label: t('配置标识'), prop: 'optionKey', search: true},
     {
