@@ -11,14 +11,14 @@
         @search-reset="onSearchReset"
         @row-del="onDelete"
     >
-      <template #menu="{ row, size }">
-        <el-button link type="primary" :size="size" @click="openView(row)">
+      <template #menu-before="{ row, size }">
+        <el-button v-if="can('system:option:view')" link type="primary" :size="size" @click="openView(row)">
           {{ t('查看') }}
         </el-button>
         <el-button v-if="can('system:option:edit')" link type="primary" :size="size" @click="openEdit(row)">
           {{ t('编辑') }}
         </el-button>
-        <el-button link type="primary" :size="size" @click="download(row)">
+        <el-button v-if="can('system:option:download')" link type="primary" :size="size" @click="download(row)">
           {{ t('下载') }}
         </el-button>
       </template>
@@ -47,7 +47,7 @@
         <el-descriptions-item :label="t('最近更新人')">{{ viewRow?.updatedByName || viewRow?.updatedBy || '-' }}</el-descriptions-item>
         <el-descriptions-item :label="t('最近更新时间')">{{ viewRow?.updatedAt || '-' }}</el-descriptions-item>
         <el-descriptions-item :label="t('内容指纹（SHA-256）')" :span="2">
-          <span class="font-mono text-xs">{{ viewRow?.contentHash || '-' }}</span>
+          <span class="font-mono text-xs block" style="width: 220px">{{ viewRow?.contentHash || '-' }}</span>
         </el-descriptions-item>
       </el-descriptions>
       <pre class="max-h-[420px] overflow-auto rounded bg-nf-bg-soft p-3 font-mono text-xs leading-5 whitespace-pre-wrap">{{ prettyContent }}</pre>
