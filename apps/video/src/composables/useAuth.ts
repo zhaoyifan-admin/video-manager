@@ -1,6 +1,6 @@
 import { toRef, type Ref } from 'vue'
-import { useAuthStore } from '../stores/auth'
-import type { UserAccount } from '../types'
+import { useAuthStore } from '@/stores/auth'
+import type { UserAccount } from '@/types'
 
 // 兼容层：组件仍以 useAuth() 解构 ref 的方式使用；真实全局状态由 Pinia store 接管。
 // Pinia store 必须在函数调用时获取（模块顶层时尚未 install pinia）。

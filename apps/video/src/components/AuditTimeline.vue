@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { t } from '@/locales'
 import { ref, watch } from 'vue'
-import { getAuditLogs } from '../api'
+import { getAuditLogs } from '@/api'
 
 const props = defineProps({
   videoId: { type: Number, required: true },

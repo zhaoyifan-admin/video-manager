@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { t } from '@/locales'
-import { ICONS } from '../composables/icons'
+import { ICONS } from '@/composables/icons'
 import FaIcon from '../ui/FaIcon.vue'
 import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -9,9 +9,9 @@ import PathPickerModal from './PathPickerModal.vue'
 import {
   listTags, listTypes, listCollections, createType,
   createVideo, updateVideo, uploadVideoFile,
-} from '../api'
-import { useAuth } from '../composables/useAuth'
-import { showToast } from '../ui/toast'
+} from '@/api'
+import { useAuth } from '@/composables/useAuth'
+import { showToast } from '@/ui/toast'
 
 const emit = defineEmits(['saved'])
 const router = useRouter()

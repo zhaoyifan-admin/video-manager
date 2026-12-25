@@ -49,7 +49,7 @@
 
 <script setup lang="ts">
 import { t } from '@/locales'
-import { crudPermission } from '../../utils/permission'
+import { crudPermission } from '@/utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
 import { reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type UploadRawFile } from 'element-plus'
@@ -62,8 +62,8 @@ import {
   updateLanguage,
   type LanguageItem,
   type LanguagePayload,
-} from '../../api'
-import { useLocaleStore } from '../../stores/locale'
+} from '@/api'
+import { useLocaleStore } from '@/stores/locale'
 
 type FormRow = Record<string, unknown>
 

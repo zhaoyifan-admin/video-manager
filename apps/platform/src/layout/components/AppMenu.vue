@@ -18,7 +18,6 @@
 </template>
 
 <script setup lang="ts">
-import { t } from '@/locales'
 import type { MenuNode } from '@video-manager/shared'
 import MenuItems from './MenuItems.vue'
 

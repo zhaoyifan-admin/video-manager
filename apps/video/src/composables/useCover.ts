@@ -1,6 +1,6 @@
 import { reactive, ref, type Directive } from 'vue'
 import { VIDEO_API_BASE } from '../api'
-import type { VideoItem } from '../types'
+import type { VideoItem } from '@/types'
 
 // ================= 封面截帧 / 时长缓存（Hero 与卡片共用） =================
 // 后端 ffmpeg 缩略图优先，前端 Canvas 截帧兜底

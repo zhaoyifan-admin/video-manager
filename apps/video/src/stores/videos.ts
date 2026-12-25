@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
-import { listVideos } from '../api'
-import { showToast } from '../ui/toast'
-import type { PageItem, QueryState, VideoItem } from '../types'
+import { listVideos } from '@/api'
+import { showToast } from '@/ui/toast'
+import type { PageItem, QueryState, VideoItem } from '@/types'
 
 // 频道页筛选复位：切频道或点「重置筛选」时清空，避免上一频道的条件残留
 const CHANNEL_DEFAULTS: Partial<QueryState> = {

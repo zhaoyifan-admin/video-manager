@@ -13,9 +13,9 @@ import {
   type OptionItem,
   type ResourceField,
   type ResourceMeta,
-} from '../api'
-import { useCrudSearch } from '../utils/crud'
-import { hasPermission } from '../utils/permission'
+} from '@/api'
+import { useCrudSearch } from '@/utils/crud'
+import { hasPermission } from '@/utils/permission'
 
 /** tvue-crud 的列描述（组件内部为宽松类型，此处只声明本项目用到的键）。 */
 export interface CrudColumn {

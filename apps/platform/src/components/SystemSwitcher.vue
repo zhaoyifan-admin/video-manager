@@ -97,7 +97,7 @@ import { t } from '@/locales'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { openSubsystemInNewTab } from '@/utils/subsystem'
 import AppIcon from './AppIcon.vue'
-import { listActiveSubsystems, type SubsystemItem } from '../api'
+import { listActiveSubsystems, type SubsystemItem } from '@/api'
 
 const GROUP_ORDER = ['接入系统', '规划中'] as const
 

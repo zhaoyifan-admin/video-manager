@@ -12,7 +12,7 @@ import {
   type LocaleCode,
   type LocaleOption,
 } from '@video-manager/shared'
-import { i18n } from '../locales'
+import { i18n } from '@/locales'
 
 interface RemoteLanguage {
   code: string

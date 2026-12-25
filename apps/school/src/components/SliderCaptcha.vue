@@ -87,8 +87,8 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowRight, Check, Refresh } from '@element-plus/icons-vue'
-import { captchaCheck, captchaGet } from '../api'
-import { aesEncrypt } from '../utils/aes'
+import { captchaCheck, captchaGet } from '@/api'
+import { aesEncrypt } from '@/utils/aes'
 
 const { t } = useI18n()
 

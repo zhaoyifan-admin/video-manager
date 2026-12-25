@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { t } from '@/locales'
-import { ICONS } from '../composables/icons'
+import { ICONS } from '@/composables/icons'
 import type { PropType } from 'vue'
 import FaIcon from '../ui/FaIcon.vue'
-import { useCover } from '../composables/useCover'
-import type { VideoItem } from '../types'
+import { useCover } from '@/composables/useCover'
+import type { VideoItem } from '@/types'
 
 defineProps({
   video: { type: Object as PropType<VideoItem>, required: true },

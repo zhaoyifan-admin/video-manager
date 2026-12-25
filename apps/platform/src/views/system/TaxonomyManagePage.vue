@@ -81,14 +81,14 @@
 
 <script setup lang="ts">
 import { t } from '@/locales'
-import { crudPermission } from '../../utils/permission'
+import { crudPermission } from '@/utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
 import { reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   listTaxonomy, createTaxonomy, updateTaxonomy, deleteTaxonomy,
   reviewTaxonomy, resubmitTaxonomy, listTaxonomyLogs, type TaxonomyRow, type AuditLogItem,
-} from '../../api'
+} from '@/api'
 
 const resource = ref('tag')
 const data = ref<TaxonomyRow[]>([])

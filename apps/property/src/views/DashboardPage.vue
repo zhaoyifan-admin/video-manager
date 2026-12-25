@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { fetchDashboardOverview } from '../api'
-import type { DashboardOverview } from '../types'
+import { fetchDashboardOverview } from '@/api'
+import type { DashboardOverview } from '@/types'
 
 const { t } = useI18n()
 const overview = ref<DashboardOverview | null>(null)

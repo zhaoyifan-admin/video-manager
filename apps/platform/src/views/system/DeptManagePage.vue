@@ -85,7 +85,7 @@
 
 <script setup lang="ts">
 import { t } from '@/locales'
-import {can, crudPermission} from '../../utils/permission'
+import {can, crudPermission} from '@/utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'

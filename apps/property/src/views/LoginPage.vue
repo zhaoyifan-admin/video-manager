@@ -7,10 +7,10 @@ import PropertyLogo from '../components/PropertyLogo.vue'
 import VbenIcon from '../components/VbenIcon.vue'
 import SliderCaptcha from '../components/SliderCaptcha.vue'
 import PointCaptcha from '../components/PointCaptcha.vue'
-import { getAuthConfig, platformLogin } from '../api'
-import { useAuthStore } from '../stores/auth'
-import { useLocaleStore } from '../stores/locale'
-import { useThemeStore } from '../stores/theme'
+import { getAuthConfig, platformLogin } from '@/api'
+import { useAuthStore } from '@/stores/auth'
+import { useLocaleStore } from '@/stores/locale'
+import { useThemeStore } from '@/stores/theme'
 
 const { t } = useI18n()
 const route = useRoute()

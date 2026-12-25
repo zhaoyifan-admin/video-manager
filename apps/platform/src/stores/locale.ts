@@ -16,8 +16,8 @@ import {
   type LocaleCode,
   type LocaleOption,
 } from '@video-manager/shared'
-import { listLanguages, type LanguageItem } from '../api'
-import { i18n } from '../locales'
+import { listLanguages, type LanguageItem } from '@/api'
+import { i18n } from '@/locales'
 
 /** 读取原始偏好：页面初始化时语言表尚未加载，不能直接按内置白名单过滤。 */
 const storedLocale = (): string => {

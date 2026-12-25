@@ -6,12 +6,12 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   collectPayment, createBilling, deleteBilling, generateBills, listBilling,
   listBillingOptions, updateBilling,
-} from '../api'
-import { queryValue, useCrudSearch } from '../utils/crud'
-import { can, crudPermission } from '../utils/permission'
-import { getPropertyDictOptions } from '../api'
-import type { BillingResource } from '../api'
-import type { DictOptionSet, OptionItem } from '../types'
+} from '@/api'
+import { queryValue, useCrudSearch } from '@/utils/crud'
+import { can, crudPermission } from '@/utils/permission'
+import { getPropertyDictOptions } from '@/api'
+import type { BillingResource } from '@/api'
+import type { DictOptionSet, OptionItem } from '@/types'
 
 const route = useRoute()
 const { t } = useI18n()

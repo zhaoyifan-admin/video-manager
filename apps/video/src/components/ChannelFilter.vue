@@ -2,9 +2,9 @@
 import { t } from '@/locales'
 import { computed, ref, type PropType } from 'vue'
 import FaIcon from '../ui/FaIcon.vue'
-import { ICONS } from '../composables/icons'
-import { ROW_LABEL, CHANNEL_ICON, type ChannelPreset } from '../composables/channelPresets'
-import type { CollectionItem, QueryState, TaxonomyRow, TypeItem } from '../types'
+import { ICONS } from '@/composables/icons'
+import { ROW_LABEL, CHANNEL_ICON, type ChannelPreset } from '@/composables/channelPresets'
+import type { CollectionItem, QueryState, TaxonomyRow, TypeItem } from '@/types'
 
 // 频道筛选面板：频道头图 + 多维筛选行 + 排序 Tab
 // 样式铁律：本组件全部使用 Tailwind 工具类，不写任何 scoped CSS。

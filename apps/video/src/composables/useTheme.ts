@@ -1,5 +1,5 @@
 import { computed, toRef, type ComputedRef, type Ref } from 'vue'
-import { useThemeStore, type ThemeMode } from '../stores/theme'
+import { useThemeStore, type ThemeMode } from '@/stores/theme'
 
 // 兼容层：组件仍以 useTheme() 解构 ref / computed 的方式使用；真实全局状态由 Pinia store 接管。
 

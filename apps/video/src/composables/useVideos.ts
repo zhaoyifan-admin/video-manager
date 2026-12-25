@@ -1,6 +1,6 @@
 import { computed, toRef, type ComputedRef, type Ref } from 'vue'
-import { useVideosStore } from '../stores/videos'
-import type { PageItem, QueryState, VideoItem } from '../types'
+import { useVideosStore } from '@/stores/videos'
+import type { PageItem, QueryState, VideoItem } from '@/types'
 
 // 兼容层：组件仍以 useVideos() 解构 query / ref / 方法的方式使用；真实全局状态由 Pinia store 接管。
 

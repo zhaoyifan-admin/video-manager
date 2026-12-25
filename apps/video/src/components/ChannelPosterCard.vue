@@ -2,10 +2,10 @@
 import { t } from '@/locales'
 import { computed } from 'vue'
 import FaIcon from '../ui/FaIcon.vue'
-import { ICONS } from '../composables/icons'
+import { ICONS } from '@/composables/icons'
 import type { PropType } from 'vue'
-import { useCover } from '../composables/useCover'
-import type { VideoItem } from '../types'
+import { useCover } from '@/composables/useCover'
+import type { VideoItem } from '@/types'
 
 // 频道页海报卡片：竖版 2:3 封面 + 右上角徽章 + 标题/简介 + 悬停操作条
 // 样式铁律：全部 Tailwind 工具类，无 scoped CSS。

@@ -1,5 +1,5 @@
 import type { CurrentUser } from '@video-manager/shared'
-import { useAuthStore } from '../stores/auth'
+import { useAuthStore } from '@/stores/auth'
 
 export const hasPermission = (value: string | string[]): boolean => {
   const user: CurrentUser | null = useAuthStore().user

@@ -2,9 +2,9 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
-import { fetchOverdueReport, listBillingOptions } from '../api'
-import { queryValue, useCrudSearch } from '../utils/crud'
-import type { BillItem, OptionItem, OverdueReport } from '../types'
+import { fetchOverdueReport, listBillingOptions } from '@/api'
+import { queryValue, useCrudSearch } from '@/utils/crud'
+import type { BillItem, OptionItem, OverdueReport } from '@/types'
 
 const { t } = useI18n()
 const report = ref<OverdueReport | null>(null)

@@ -3,12 +3,12 @@ import { t } from '@/locales'
 import { ref, computed, watch, onMounted, onBeforeUnmount, type PropType } from 'vue'
 import { useRouter } from 'vue-router'
 import FaIcon from '../ui/FaIcon.vue'
-import { ICONS } from '../composables/icons'
-import { useTheme } from '../composables/useTheme'
-import { useLocaleStore } from '../stores/locale'
+import { ICONS } from '@/composables/icons'
+import { useTheme } from '@/composables/useTheme'
+import { useLocaleStore } from '@/stores/locale'
 import brandLogo from '../assets/logo.png'
-import { avatarUrl } from '../api'
-import type { TypeItem } from '../types'
+import { avatarUrl } from '@/api'
+import type { TypeItem } from '@/types'
 
 const router = useRouter()
 const { isLight, toggleTheme } = useTheme()

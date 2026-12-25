@@ -99,13 +99,13 @@
 
 <script setup lang="ts">
 import { t } from '@/locales'
-import { crudPermission } from '../../utils/permission'
+import { crudPermission } from '@/utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AppIcon from '../../components/AppIcon.vue'
-import { useLocaleStore } from '../../stores/locale'
-import { iconList, normalizeIcon, resolveIcon } from '../../utils/icons'
+import { useLocaleStore } from '@/stores/locale'
+import { iconList, normalizeIcon, resolveIcon } from '@/utils/icons'
 import {
   createSubsystem,
   deleteSubsystem,
@@ -114,7 +114,7 @@ import {
   updateMainCaptchaType,
   updateSubsystem,
   type SubsystemItem,
-} from '../../api'
+} from '@/api'
 
 const locale = useLocaleStore()
 

@@ -1,6 +1,6 @@
 import { getActivePinia } from 'pinia'
 import type { CurrentUser } from '@video-manager/shared'
-import { useAuthStore } from '../stores/auth'
+import { useAuthStore } from '@/stores/auth'
 
 /**
  * 统一权限判定：v-permission、tvue-crud 原生按钮与页面内 can() 共用同一份逻辑。

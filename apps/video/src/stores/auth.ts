@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
-import { getMe } from '../api'
-import type { UserAccount } from '../types'
+import { getMe } from '@/api'
+import type { UserAccount } from '@/types'
 
 // 仅首次调用时请求 /auth/me；后续路由守卫复用该 Promise。
 let readyPromise: Promise<UserAccount | null> | null = null

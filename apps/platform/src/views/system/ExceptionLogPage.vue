@@ -40,9 +40,9 @@ import { t } from '@/locales'
 import { useCrudSearch } from '@/utils/crud'
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { clearExceptionLogs, listExceptionLogs, type ExceptionLogItem } from '../../api'
-import { useAuditStore } from '../../stores/audit'
-import { useAuditToggle } from '../../composables/useAuditToggle'
+import { clearExceptionLogs, listExceptionLogs, type ExceptionLogItem } from '@/api'
+import { useAuditStore } from '@/stores/audit'
+import { useAuditToggle } from '@/composables/useAuditToggle'
 
 const audit = useAuditStore()
 const { switching, onBeforeToggle, onChange } = useAuditToggle(audit)

@@ -160,7 +160,7 @@
 import { t } from '@/locales'
 import { ICONS } from './composables/icons'
 import FaIcon from './ui/FaIcon.vue'
-import { computed, onMounted, ref, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from './ui/toast'
 import {

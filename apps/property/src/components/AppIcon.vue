@@ -21,9 +21,8 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { resolveIcon } from '../utils/icons'
+import { resolveIcon } from '@/utils/icons'
 import VbenIcon from './VbenIcon.vue'
-import { t } from '@/locales'
 
 const props = withDefaults(defineProps<{
   name?: string | number | null

@@ -28,7 +28,7 @@
 import { localizedMenu } from '@/locales'
 import type { MenuNode } from '@video-manager/shared'
 import AppIcon from '../../components/AppIcon.vue'
-import { useLocaleStore } from '../../stores/locale'
+import { useLocaleStore } from '@/stores/locale'
 
 withDefaults(defineProps<{
   items: MenuNode[]

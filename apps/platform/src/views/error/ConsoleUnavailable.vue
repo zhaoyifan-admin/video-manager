@@ -26,9 +26,9 @@
 import { t } from '@/locales'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { listActiveSubsystems, logout, type SubsystemItem } from '../../api'
-import { useAuthStore } from '../../stores/auth'
-import { resetDynamicRoutes } from '../../router/dynamic'
+import { listActiveSubsystems, logout, type SubsystemItem } from '@/api'
+import { useAuthStore } from '@/stores/auth'
+import { resetDynamicRoutes } from '@/router/dynamic'
 import { openSubsystemInNewTab } from '@/utils/subsystem'
 
 const router = useRouter()

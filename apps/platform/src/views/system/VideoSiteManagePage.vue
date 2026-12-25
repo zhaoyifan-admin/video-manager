@@ -157,7 +157,7 @@ import { ElMessage } from 'element-plus'
 import {
   getSiteOverview, getStorageIntegrity, relocateVideoPaths, listAdminLogs,
   type SiteOverview, type AdminLogItem,
-} from '../../api'
+} from '@/api'
 
 const tab = ref('overview')
 const loading = ref(false)

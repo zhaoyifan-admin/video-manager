@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { usePropertyCrud, type CrudResource } from '../composables/usePropertyCrud'
+import { usePropertyCrud, type CrudResource } from '@/composables/usePropertyCrud'
 
 const route = useRoute()
 const { t } = useI18n()

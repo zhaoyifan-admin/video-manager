@@ -14,7 +14,7 @@ import {
   type LocaleCode,
   type LocaleOption,
 } from '@video-manager/shared'
-import { i18n } from '../locales'
+import { i18n } from '@/locales'
 
 // 与主系统同一套语言语义：同步 vue-i18n / Element Plus / tvue / <html lang>。
 // 物业无语言管理页，选项取 shared 内置中英文；语言注册表仍由主系统维护。

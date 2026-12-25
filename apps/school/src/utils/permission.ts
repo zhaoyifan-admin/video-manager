@@ -1,6 +1,6 @@
 import { getActivePinia } from 'pinia'
 import type { CurrentUser } from '@video-manager/shared'
-import { useAuthStore } from '../stores/auth'
+import { useAuthStore } from '@/stores/auth'
 
 /**
  * 权限判定（与主系统 utils/permission.ts 同口径）：

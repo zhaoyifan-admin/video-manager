@@ -144,14 +144,14 @@
 import { t } from '@/locales'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { logout } from '../../api'
+import { logout } from '@/api'
 import VbenIcon from '../../components/VbenIcon.vue'
 import SystemSwitcher from '../../components/SystemSwitcher.vue'
-import { useAuthStore } from '../../stores/auth'
-import { useLocaleStore } from '../../stores/locale'
-import { useNoticeStore } from '../../stores/notices'
-import { useTabsStore } from '../../stores/tabs'
-import { useThemeStore } from '../../stores/theme'
+import { useAuthStore } from '@/stores/auth'
+import { useLocaleStore } from '@/stores/locale'
+import { useNoticeStore } from '@/stores/notices'
+import { useTabsStore } from '@/stores/tabs'
+import { useThemeStore } from '@/stores/theme'
 
 const emit = defineEmits<{ openSettings: [] }>()
 const router = useRouter()

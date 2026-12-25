@@ -75,7 +75,7 @@
 
 <script setup lang="ts">
 import { t } from '@/locales'
-import { crudPermission } from '../../utils/permission'
+import { crudPermission } from '@/utils/permission'
 import { queryValue, useCrudSearch } from '@/utils/crud'
 import { asCustomerChoices } from '@/utils/customer'
 import {reactive, ref} from 'vue'

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { t } from '@/locales'
-import { ICONS } from '../composables/icons'
+import { ICONS } from '@/composables/icons'
 import FaIcon from '../ui/FaIcon.vue'
 import { computed, ref, watch } from 'vue'
 import NfModal from '../ui/NfModal.vue'
-import { useAuth } from '../composables/useAuth'
-import { changePassword, uploadAvatar, avatarUrl, listPlaylists, createPlaylist, updatePlaylist, deletePlaylist } from '../api'
-import { showToast } from '../ui/toast'
-import { confirmAction } from '../ui/confirm'
+import { useAuth } from '@/composables/useAuth'
+import { changePassword, uploadAvatar, avatarUrl, listPlaylists, createPlaylist, updatePlaylist, deletePlaylist } from '@/api'
+import { showToast } from '@/ui/toast'
+import { confirmAction } from '@/ui/confirm'
 
 const props = defineProps({ modelValue: { type: Boolean, default: false } })
 const emit = defineEmits(['update:modelValue', 'logout', 'view-playlist'])

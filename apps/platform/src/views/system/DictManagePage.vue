@@ -112,8 +112,8 @@ import {
   createDictItem, createDictType, deleteDictItem, deleteDictType, listDictItems,
   listDictTypes, refreshDictCache, updateDictItem, updateDictType,
   type DictItem, type DictType,
-} from '../../api'
-import {useLocaleStore} from '../../stores/locale'
+} from '@/api'
+import {useLocaleStore} from '@/stores/locale'
 
 const locale = useLocaleStore()
 const typePermission = crudPermission({

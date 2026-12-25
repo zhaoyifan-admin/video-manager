@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { t } from '@/locales'
-import { ICONS } from '../composables/icons'
+import { ICONS } from '@/composables/icons'
 import FaIcon from '../ui/FaIcon.vue'
 import { computed, onMounted, onUnmounted, ref, watch, type PropType } from 'vue'
-import { useCover } from '../composables/useCover'
-import type { VideoItem } from '../types'
+import { useCover } from '@/composables/useCover'
+import type { VideoItem } from '@/types'
 
 const props = defineProps({
   // 后端已按热度（播放次数 + 收藏人数×5）排序好的轮播候选，最多展示 9 条

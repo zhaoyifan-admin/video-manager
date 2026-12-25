@@ -387,8 +387,8 @@ import {
   builtinThemes, presetColors, radiusOptions, tabbarStyleOptions, transitionOptions,
   useThemeStore,
   type LayoutMode, type Preferences, type ThemeMode,
-} from '../../stores/theme'
-import { useLocaleStore } from '../../stores/locale'
+} from '@/stores/theme'
+import { useLocaleStore } from '@/stores/locale'
 
 defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()

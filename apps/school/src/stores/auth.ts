@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type { CurrentUser, MenuNode } from '@video-manager/shared'
-import { fetchCurrentUser, fetchSchoolMenus } from '../api'
-import { toSchoolRoutePath } from '../utils/navigation'
+import { fetchCurrentUser, fetchSchoolMenus } from '@/api'
+import { toSchoolRoutePath } from '@/utils/navigation'
 
 // 校园菜单接口返回的节点字段与 shared MenuNode 对齐，这里补齐缺省字段。
 // path 统一转成应用内路径（剥离 /school 前缀），使菜单高亮、findByPath、面包屑

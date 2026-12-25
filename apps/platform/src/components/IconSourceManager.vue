@@ -6,7 +6,7 @@
     append-to-body
     @update:model-value="emit('update:visible', $event)"
   >
-    <p class="mb-3 text-xs leading-5 text-[var(--el-text-color-secondary)]">
+    <p class="mb-3 text-xs leading-5 text-(--el-text-color-secondary)">
       {{ t('接入阿里 iconfont 等第三方图标库：填入其项目 CSS（font-class）或 Symbol JS 链接，保存后图标选择器的「阿里图标」页签将展示该源内的真实图标，各端菜单渲染同步生效。') }}
     </p>
     <div

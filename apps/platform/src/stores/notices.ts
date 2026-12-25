@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { ElNotification } from 'element-plus'
-import { getUnreadNoticeCount, markNoticeRead } from '../api'
-import { startNoticeStream, stopNoticeStream, type NoticeStreamEvent } from '../utils/noticeStream'
+import { getUnreadNoticeCount, markNoticeRead } from '@/api'
+import { startNoticeStream, stopNoticeStream, type NoticeStreamEvent } from '@/utils/noticeStream'
 
 // P2 通知中心的全局未读数：顶栏角标与通知中心共用，避免两处各拉一次。
 // 实时推送：SSE 快照/新事件驱动角标更新，连接由 SharedWorker 持有、多页签共用。

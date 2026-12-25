@@ -63,7 +63,7 @@ import { ElMessage } from 'element-plus'
 import {
   listAuditVideos, reviewAuditVideo, listVideoTimeline,
   type AuditVideoItem, type AuditLogItem,
-} from '../../api'
+} from '@/api'
 
 const data = ref<AuditVideoItem[]>([])
 const search = reactive<Record<string, unknown>>({})

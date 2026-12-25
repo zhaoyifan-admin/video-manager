@@ -5,10 +5,10 @@ import {
   createAsset, createOwner, deleteAsset, deleteOwner, getFormOptions,
   getPropertyDictOptions, listAssetOptions, listAssets, listOwners,
   updateAsset, updateOwner,
-} from '../api'
-import { queryValue, useCrudSearch } from '../utils/crud'
-import { crudPermission } from '../utils/permission'
-import type { DictOptionSet, FormOptions, OptionItem } from '../types'
+} from '@/api'
+import { queryValue, useCrudSearch } from '@/utils/crud'
+import { crudPermission } from '@/utils/permission'
+import type { DictOptionSet, FormOptions, OptionItem } from '@/types'
 
 export type CrudResource = 'communities' | 'buildings' | 'units' | 'rooms' | 'owners'
 

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { getMe, getSystemMenus } from '../api'
+import { getMe, getSystemMenus } from '@/api'
 import type { CurrentUser, MenuNode } from '@video-manager/shared'
 
 // 仅首次调用时请求 /auth/me；后续路由守卫复用该 Promise。

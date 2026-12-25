@@ -112,8 +112,8 @@
 import { t } from '@/locales'
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { Close, MoreFilled } from '@element-plus/icons-vue'
-import { useTabsStore } from '../../stores/tabs'
-import { useThemeStore } from '../../stores/theme'
+import { useTabsStore } from '@/stores/tabs'
+import { useThemeStore } from '@/stores/theme'
 import AppIcon from '../../components/AppIcon.vue'
 import VbenIcon from '../../components/VbenIcon.vue'
 

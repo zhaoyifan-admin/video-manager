@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { t } from '@/locales'
-import { ICONS } from '../composables/icons'
+import { ICONS } from '@/composables/icons'
 import FaIcon from '../ui/FaIcon.vue'
 import { computed } from 'vue'
 

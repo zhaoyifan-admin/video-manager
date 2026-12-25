@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { getAuditEnabled, setAuditEnabled } from '../api'
+import { getAuditEnabled, setAuditEnabled } from '@/api'
 
 // 审计总开关：三个日志页共享同一状态，任一页切换后其余页进入时同步。
 export const useAuditStore = defineStore('audit', () => {

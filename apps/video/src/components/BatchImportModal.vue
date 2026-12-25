@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { t } from '@/locales'
-import { ICONS } from '../composables/icons'
+import { ICONS } from '@/composables/icons'
 import FaIcon from '../ui/FaIcon.vue'
 import { computed, ref } from 'vue'
 import NfModal from '../ui/NfModal.vue'
-import { batchImportVideos } from '../api'
-import { useAuth } from '../composables/useAuth'
-import { showToast } from '../ui/toast'
+import { batchImportVideos } from '@/api'
+import { useAuth } from '@/composables/useAuth'
+import { showToast } from '@/ui/toast'
 
 const emit = defineEmits(['imported'])
 

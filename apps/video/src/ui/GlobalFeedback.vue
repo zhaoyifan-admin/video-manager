@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { t } from '@/locales'
 import FaIcon from './FaIcon.vue'
-import { ICONS } from '../composables/icons'
+import { ICONS } from '@/composables/icons'
 import { toasts, dismissToast } from './toast'
 import { confirmState, settleConfirm } from './confirm'
 import NfModal from './NfModal.vue'

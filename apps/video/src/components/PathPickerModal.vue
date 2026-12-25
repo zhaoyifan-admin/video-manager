@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { t } from '@/locales'
-import { ICONS } from '../composables/icons'
+import { ICONS } from '@/composables/icons'
 import FaIcon from '../ui/FaIcon.vue'
 import { ref, watch } from 'vue'
 import NfModal from '../ui/NfModal.vue'
-import { listDrives, listDir, makeDir } from '../api'
-import { showToast } from '../ui/toast'
+import { listDrives, listDir, makeDir } from '@/api'
+import { showToast } from '@/ui/toast'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

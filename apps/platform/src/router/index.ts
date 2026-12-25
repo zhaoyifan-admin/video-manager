@@ -2,9 +2,9 @@ import { ElMessageBox } from 'element-plus'
 import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
 import { staticRoutes, globalFallbackRoute, getDefaultConsolePath } from './static'
 import { hasPermission, syncConsoleRoutes, resetDynamicRoutes } from './dynamic'
-import { useAuthStore } from '../stores/auth'
-import { useTabsStore } from '../stores/tabs'
-import { setUnauthorizedHandler } from '../api'
+import { useAuthStore } from '@/stores/auth'
+import { useTabsStore } from '@/stores/tabs'
+import { setUnauthorizedHandler } from '@/api'
 import { t } from '@/locales'
 
 let kickAlertActive = false
