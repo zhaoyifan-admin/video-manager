@@ -1229,6 +1229,11 @@ export const enMessages: Record<string, string> = {
   "内容不是合法 JSON，请检查后再保存": "Invalid JSON, please check before saving",
   "内容未变化，已跳过写入": "Content unchanged, write skipped",
   "配置文件已保存": "Config file saved",
+  "页面配置标识": "Page Option Key",
+  "仅页面类型可填，留空按「系统-组件标识」推导": "MENU only; leave empty to derive from <system>-<component key>",
+  "1~64 字符，字母或数字开头，仅可含字母、数字与 . _ - :": "1-64 chars, starting with a letter or digit; only letters, digits and . _ - : allowed",
+  "关联组件": "Linked Component",
+  "未关联组件": "Unlinked",
 }
 
 /** 中文为源语言：key 即中文原文，无需再维护一份中文翻译。 */

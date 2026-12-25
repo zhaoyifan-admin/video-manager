@@ -224,6 +224,7 @@ export interface ComponentItem {
   componentKey: string
   componentPath: string
   pathType: 'DIR' | 'MENU'
+  optionKey?: string
   label: string
   sortNo: number
   enabled: boolean
@@ -696,6 +697,8 @@ export interface OptionFileItem {
   updatedBy: number
   updatedByName?: string
   updatedAt: string
+  componentKey?: string | null
+  componentLabel?: string | null
 }
 
 export interface OptionFileDetail extends OptionFileItem {

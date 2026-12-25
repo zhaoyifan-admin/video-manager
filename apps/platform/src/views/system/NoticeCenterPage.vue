@@ -37,13 +37,14 @@
 <script setup lang="ts">
 import {t} from '@/locales'
 import {queryValue, useCrudSearch} from '@/utils/crud'
-import {reactive, ref, watchEffect} from 'vue'
+import {computed, reactive, ref, watch, watchEffect} from 'vue'
 import {ElMessage} from 'element-plus'
 import {listMyNotices, request, type MyNoticeItem} from '@/api'
 import {useNoticeStore} from '@/stores/notices'
 import {crudPermission} from '@/utils/permission'
+import {usePageOptionFileUrl} from '@/utils/optionFileUrl'
 
-const OPTION_FILE_URL = '/api/system/option-files?key=system-main-notices'
+const optionFileUrl = usePageOptionFileUrl()
 const absoluteUrl = (path: string): string => new URL(path, location.origin).href
 
 // 复用平台 http 实例：自动携带标签会话头与凭据；GET 走 _raw 透传无信封配置对象。
@@ -51,7 +52,7 @@ const fetchOptionConfig = (url: string): Promise<Record<string, unknown>> =>
   request({url: absoluteUrl(url), _raw: true})
 
 const uploadOptionConfig = (config: Record<string, unknown>): Promise<unknown> =>
-  request({url: absoluteUrl(OPTION_FILE_URL), method: 'POST', data: config})
+  request({url: absoluteUrl(optionFileUrl.value), method: 'POST', data: config})
 
 const notices = useNoticeStore()
 const data = ref<MyNoticeItem[]>([])
@@ -66,8 +67,6 @@ const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 80, index: true, searchSpan: 6,
   addBtn: false, editBtn: false, delBtn: false, overHidden: true,
   // 子系统用各自前缀：school → /school/api、property → /property/api、platform/video → /api
-  optionFileUrl: OPTION_FILE_URL,
-  optionFileUploadUrl: OPTION_FILE_URL,
   optionFileFetch: fetchOptionConfig,
   optionFileUpload: uploadOptionConfig,
   column: [
@@ -78,6 +77,12 @@ const option = reactive<Record<string, unknown>>({
     {label: t("发布人"), prop: 'publisherName'},
   ],
 })
+
+// 配置标识来自当前路由 meta（组件标识管理统一声明）；路由切换时同步 tvue option
+watch(optionFileUrl, (url) => {
+  option.optionFileUrl = url
+  option.optionFileUploadUrl = url
+}, { immediate: true })
 
 const fetchRows = async (paged: {
   currentPage: number;

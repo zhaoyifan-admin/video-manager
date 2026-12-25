@@ -165,12 +165,35 @@ def _query_component_paths():
     }
 
 
-def _build_tree(rows, component_paths=None):
+def _query_component_option_keys():
+    """组件标识 -> 页面配置标识（按系统隔离），供动态路由下发 optionKey。
+
+    未声明 option_key 的 MENU 由 _build_tree 按 <subCode>-<lookupKey> 推导，
+    与 option_files._resolve_key 约定一致；缓存纳入 permission_version，
+    组件管理页改动标识后立即生效。
+    """
+    rows = _safe_query(
+        "SELECT sub_code, component_key, option_key FROM sys_menu_component "
+        "WHERE status = 1 AND option_key IS NOT NULL"
+    )
+    return {
+        (_normalize_sub(row.get("sub_code")), row["component_key"]): row["option_key"]
+        for row in (rows or [])
+    }
+
+
+def _component_option_keys():
+    version = _permission_version()
+    return cache.remember(f"menus:option-keys:{version}", MENU_TTL, _query_component_option_keys)
+
+
+def _build_tree(rows, component_paths=None, option_keys=None):
     try:
         title_i18n = i18n_store.load_map("menu", [row["id"] for row in rows], "title")
     except Exception:  # 词条表未建立时退化为源文案，不阻塞菜单
         title_i18n = {}
     component_paths = component_paths or {}
+    option_keys = option_keys or {}
     items = []
     for row in rows:
         # 历史菜单 component_key 留空时用 menu_code 查登记表，移除前端硬编码别名。
@@ -188,6 +211,13 @@ def _build_tree(rows, component_paths=None):
             "componentKey": row["component_key"],
             "componentPath": component_paths.get(
                 (_normalize_sub(row.get("sub_code")), lookup_key), ""
+            ),
+            # 页面配置标识：组件管理登记优先，未声明的 MENU 按 <subCode>-<lookupKey> 推导，
+            # 与 option_files._resolve_key 的约定口径一致；DIR/BUTTON 不下发。
+            "optionKey": (
+                option_keys.get((_normalize_sub(row.get("sub_code")), lookup_key))
+                or (f"{_normalize_sub(row.get('sub_code'))}-{lookup_key}"
+                    if row["menu_type"] == "MENU" and lookup_key else "")
             ),
             "icon": row["icon_key"],
             "permission": row["permission_code"],
@@ -291,7 +321,7 @@ def load_subtree_menus(user, sub_code):
                 )
         hidden = _disabled_subsystem_menu_codes()
         visible_rows = [row for row in (rows or []) if row["menu_code"] not in hidden]
-        return _build_tree(visible_rows, _component_paths())
+        return _build_tree(visible_rows, _component_paths(), _component_option_keys())
 
     return cache.remember(key, MENU_TTL, loader)
 
@@ -345,6 +375,6 @@ def load_menus(user):
             row for row in (rows or [])
             if row["menu_code"] not in hidden and _is_main_menu(row)
         ]
-        return _build_tree(visible_rows, _component_paths())
+        return _build_tree(visible_rows, _component_paths(), _component_option_keys())
 
     return cache.remember(key, MENU_TTL, loader)

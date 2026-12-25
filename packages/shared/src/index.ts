@@ -48,6 +48,8 @@ export interface MenuNode {
   componentKey?: string
   /** 组件标识登记的前端 views 相对路径，动态路由按此解析 */
   componentPath?: string
+  /** 页面配置标识（optionFileBtn/optionFileUrl 的 key），由组件标识管理统一声明 */
+  optionKey?: string
   /** 组件附加参数（后端下发），如通用 CRUD 页的 resource */
   componentProps?: Record<string, unknown>
   /** 仅生成路由、不在侧栏显示 */

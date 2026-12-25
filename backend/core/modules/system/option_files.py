@@ -22,7 +22,7 @@ import db
 from auth import current_user, require_login
 from responses import fail, ok
 from core.customer_context import sub_code_from_request
-from core.modules.system.support import page_args
+from core.modules.system.support import normalize_sub_code, page_args
 from core.security import require_perm
 
 bp = Blueprint("system_option_files", __name__)
@@ -41,6 +41,29 @@ def _validate_key(raw):
         return None, ("无效的配置标识：1~64 字符，字母或数字开头，"
                       "仅可含字母、数字与 . _ - :")
     return key, None
+
+
+def _resolve_key(req):
+    """解析组件契约端点的配置标识。
+
+    优先级：显式 ``?key=`` > 组件登记 ``sys_menu_component.option_key`` >
+    约定推导 ``<subCode>-<componentKey>``。解析在单次请求内完成，无额外往返。
+    """
+    explicit = str(req.args.get("key") or "").strip()
+    if explicit:
+        return _validate_key(explicit)
+    component = str(req.args.get("component") or "").strip()
+    if not component:
+        return None, "缺少配置标识 key 或组件标识 component"
+    sub = normalize_sub_code(req.args.get("subCode") or sub_code_from_request(req))
+    row = db.query(
+        "SELECT option_key FROM sys_menu_component "
+        "WHERE sub_code = %s AND component_key = %s AND path_type = 'MENU'",
+        (sub, component), one=True,
+    )
+    if row and row.get("option_key"):
+        return _validate_key(row["option_key"])
+    return _validate_key(f"{sub}-{component}")
 
 
 def _canonical_hash(payload):
@@ -98,7 +121,7 @@ def store_option(key, payload, user_id=0, sub_code="main"):
 @require_login
 def fetch_option_file():
     """拉取页面配置：响应为配置 JSON 对象本体（组件契约，无信封）。"""
-    key, err = _validate_key(request.args.get("key"))
+    key, err = _resolve_key(request)
     if err:
         return fail(err, 400)
     resp = jsonify(load_option(key))
@@ -110,7 +133,7 @@ def fetch_option_file():
 @require_login
 def upload_option_file():
     """上传页面配置：body 为配置 JSON 原文；按标识覆盖，内容相同去重跳过。"""
-    key, err = _validate_key(request.args.get("key"))
+    key, err = _resolve_key(request)
     if err:
         return fail(err, 400)
     # 只读一次流且必须缓存：cache=False 会消费流，后续解析将读到空数据
@@ -127,7 +150,7 @@ def upload_option_file():
     deduped, content_hash = store_option(
         key, payload,
         user_id=int(user.get("id") or 0),
-        sub_code=sub_code_from_request(request),
+        sub_code=normalize_sub_code(request.args.get("subCode") or sub_code_from_request(request)),
     )
     return ok({"key": key, "deduped": deduped, "contentHash": content_hash})
 
@@ -140,7 +163,8 @@ def upload_option_file():
 LIST_COLUMNS = (
     "f.id, f.option_key AS optionKey, f.sub_code AS subCode, "
     "f.content_hash AS contentHash, CHAR_LENGTH(f.content) AS sizeBytes, "
-    "f.updated_by, u.username AS updatedByName, f.updated_at AS updatedAt"
+    "f.updated_by, u.username AS updatedByName, f.updated_at AS updatedAt, "
+    "c.component_key AS componentKey, c.label AS componentLabel"
 )
 
 
@@ -171,7 +195,8 @@ def list_option_files():
     )["c"]
     rows = db.query(
         f"SELECT {LIST_COLUMNS} FROM sys_option_file f "
-        "LEFT JOIN users u ON u.id = f.updated_by"
+        "LEFT JOIN users u ON u.id = f.updated_by "
+        "LEFT JOIN sys_menu_component c ON c.option_key = f.option_key AND c.path_type = 'MENU' "
         f"{cond} ORDER BY f.updated_at DESC LIMIT %s OFFSET %s",
         args + [size, (page - 1) * size],
     )
@@ -191,8 +216,10 @@ def option_file_detail():
         "SELECT f.id, f.option_key AS optionKey, f.sub_code AS subCode, "
         "f.content_hash AS contentHash, CHAR_LENGTH(f.content) AS sizeBytes, "
         "f.updated_by, u.username AS updatedByName, f.updated_at AS updatedAt, "
+        "c.component_key AS componentKey, c.label AS componentLabel, "
         "f.content "
         "FROM sys_option_file f LEFT JOIN users u ON u.id = f.updated_by "
+        "LEFT JOIN sys_menu_component c ON c.option_key = f.option_key AND c.path_type = 'MENU' "
         "WHERE f.option_key = %s",
         (key,), one=True,
     )

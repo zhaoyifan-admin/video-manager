@@ -60,6 +60,7 @@
 | 26 | `schema_option_file.sql` | tvue crud 页面 option 配置文件存储 `sys_option_file`（optionFileBtn/optionFileUrl 后端；标识唯一 + 内容 SHA-256 去重） | `rollback_option_file.sql` |
 | 27 | `schema_option_file_menu.sql` | 「配置文件管理」页面菜单（挂系统管理，`system-option-file`）+ 删除按钮 + 组件注册 `OptionFilePage` + admin 角色授权 | `rollback_option_file_menu.sql` |
 | 28 | `schema_option_file_edit.sql` | 「配置文件管理」编辑按钮（`system:option:edit`，PUT `/api/system/option-files`）+ admin 角色授权 + 权限版本递增 | `rollback_option_file_edit.sql` |
+| 29 | `schema_component_option_key.sql` | `sys_menu_component.option_key`（页面配置标识统一管理）+ 唯一索引 + 存量硬编码 key 回填 | `rollback_component_option_key.sql` |
 
 **A+B 双向脚本（3 个）**：以下脚本的结构列已包含在基线 `video/schema.sql` 中，新装库执行时加列部分为 no-op，但仍携带基线没有的 seed 数据，**新装库与存量库都必须跑**：
 

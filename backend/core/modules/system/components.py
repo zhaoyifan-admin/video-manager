@@ -17,6 +17,7 @@ import db
 from auth import require_login
 from responses import fail, ok
 from core.security import require_perm
+from .option_files import KEY_RE
 from .support import (
     bump_permission_version, get_conn, like, normalize_sub_code, page_args, system_options,
 )
@@ -47,6 +48,7 @@ def _item(row):
         "componentKey": row["component_key"],
         "componentPath": row.get("component_path") or "",
         "pathType": row.get("path_type") or "MENU",
+        "optionKey": row.get("option_key") or "",
         "label": row["label"] or row["component_key"],
         "sortNo": row["sort_no"],
         "enabled": bool(row["status"]),
@@ -80,8 +82,8 @@ def list_components():
         where.append("component_path LIKE %s")
         args.append(path_kw)
     if kw:
-        where.append("(component_key LIKE %s OR label LIKE %s OR component_path LIKE %s)")
-        args.extend([kw, kw, kw])
+        where.append("(component_key LIKE %s OR label LIKE %s OR component_path LIKE %s OR option_key LIKE %s)")
+        args.extend([kw, kw, kw, kw])
     clause = " AND ".join(where)
 
     total = db.query(
@@ -189,6 +191,16 @@ def _payload(data, existing=None):
     path_type = str(data.get("pathType") or old.get("path_type") or "MENU").strip().upper()
     if path_type not in PATH_TYPES:
         return None, "路径类型须为目录或页面"
+    option_key = (
+        str(data.get("optionKey") or "").strip()
+        if "optionKey" in data
+        else str(old.get("option_key") or "").strip()
+    )
+    if path_type == "DIR" and option_key:
+        return None, "目录类型不能设置页面配置标识"
+    if option_key and not KEY_RE.fullmatch(option_key):
+        return None, ("页面配置标识：1~64 字符，字母或数字开头，"
+                      "仅可含字母、数字与 . _ - :")
     path = str(data.get("componentPath") or old.get("component_path") or "").strip()
     path = path.replace("\\", "/").lstrip("/")
     if path.startswith("src/views/"):
@@ -212,6 +224,7 @@ def _payload(data, existing=None):
         "component_key": key,
         "component_path": path,
         "path_type": path_type,
+        "option_key": option_key or None,
         "label": label[:100],
         "sort_no": sort_no,
         "status": 1 if data.get("enabled", old.get("status", 1)) else 0,
@@ -268,6 +281,12 @@ def update_component(component_id):
         (payload["sub_code"], payload["component_key"], component_id), one=True,
     ):
         return fail("该系统中已存在相同组件标识")
+    old_key = str(existing.get("option_key") or "").strip()
+    new_key = str(payload.get("option_key") or "").strip()
+    # 配置标识变更时同步正文归属：目标 key 已有配置则拒绝，避免覆盖既有配置
+    if old_key != new_key and old_key and new_key:
+        if db.query("SELECT id FROM sys_option_file WHERE option_key = %s", (new_key,), one=True):
+            return fail("目标页面配置标识已存在配置文件，请先处理冲突", 400)
     conn = get_conn()
     try:
         sets = ", ".join(f"{key} = %s" for key in payload)
@@ -275,6 +294,11 @@ def update_component(component_id):
             f"UPDATE sys_menu_component SET {sets} WHERE id = %s",
             tuple(payload.values()) + (component_id,),
         )
+        if old_key != new_key and old_key and new_key:
+            conn.execute(
+                "UPDATE sys_option_file SET option_key = %s WHERE option_key = %s",
+                (new_key, old_key),
+            )
         conn.commit()
     except Exception:
         conn.rollback()

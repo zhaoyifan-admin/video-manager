@@ -40,6 +40,7 @@ interface DynamicEntry {
     permission?: string
     cache: boolean
     icon?: string
+    optionKey?: string
   }
 }
 
@@ -79,6 +80,7 @@ const collectMenuRoutes = (
           permission: node.permission,
           cache: Boolean(node.cache),
           icon: node.icon,
+          optionKey: node.optionKey,
         },
       })
     }
@@ -116,6 +118,7 @@ export const syncConsoleRoutes = async (router: Router, user: CurrentUser | null
     id: user?.id,
     routes: visibleRoutes.map((item) => item.name),
     components: visibleRoutes.map((item) => item.node.componentPath || ''),
+    optionKeys: visibleRoutes.map((item) => item.meta.optionKey || ''),
     permissions: user?.permissions || [],
   })
   if (signature === routesSignature) return false

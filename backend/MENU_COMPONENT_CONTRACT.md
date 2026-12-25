@@ -5,17 +5,18 @@
 
 ## 一、数据模型
 
-`sys_menu_component(id, sub_code, component_key, component_path, label, sort_no, status, created_at)`
+`sys_menu_component(id, sub_code, component_key, component_path, path_type, option_key, label, sort_no, status, created_at)`
 
 | 字段 | 口径 |
 |---|---|
 | `sub_code` | 与 `sys_menu.sub_code` 一致；**`main` = 主系统**，其余为 `sys_subsystem.sub_code`（`video`/`property`/`school`）。主系统不在 `sys_subsystem` 登记，归属下拉首项由前端内置 `{code:'main',name:'主系统'}`。单一真源 `core/subsystem_code.py`，空参数归一 `main`，**无历史别名兼容分支** |
 | `component_key` | 组件标识（菜单表单下拉值），≤64 字符，字母/数字/下划线/短横线；唯一键 `(sub_code, component_key)` |
 | `component_path` | 标识 → 前端 `views` 下相对路径，≤255 字符；按 `path_type` 区分 `MENU`（`.vue` 页面，如 `system/UserManagePage.vue`）/ `DIR`（目录，如 `system/`，自动补尾 `/`） |
+| `option_key` | 页面 option 配置标识（仅 `MENU` 可填，≤64 字符，格式同 `option_files.KEY_RE`），唯一索引 `uk_component_option_key`（允许多个 NULL）；为 NULL 时按 `<subCode>-<componentKey>` 约定推导。供 tvue `optionFileUrl` 统一解析，页面不再硬编码 key |
 | `label` | 下拉显示名 |
 | `sort_no` / `status` | 排序 / `status=1` 才进入下拉候选 |
 
-迁移：`schema_menu_component.sql`（建表与种子）→ `schema_component_path.sql`（`component_path`）→ `schema_component_path_type.sql`（`path_type`）；回滚一一对应（`rollback_menu_component.sql` / `rollback_component_path.sql` / `rollback_component_path_type.sql`）。
+迁移：`schema_menu_component.sql`（建表与种子）→ `schema_component_path.sql`（`component_path`）→ `schema_component_path_type.sql`（`path_type`）→ `schema_component_option_key.sql`（`option_key`）；回滚一一对应（`rollback_menu_component.sql` / `rollback_component_path.sql` / `rollback_component_path_type.sql` / `rollback_component_option_key.sql`）。
 
 > `path_type` 不在建表语句里，由 `schema_component_path_type.sql` 幂等加列——新建库必须跑完两步才算装齐。
 
@@ -35,9 +36,11 @@
 | GET | `/api/system/components?subCode=&keyword=&componentPath=&page=1&pageSize=20` | `system:component:list` | 分页列表；`subCode=all` 查全部；返回 `subsystems` 供表单下拉 |
 | GET | `/api/system/components/options?subCode=&pathType=` | 登录即可 | 该系统启用的 `{value,label,path,pathType}[]`；`pathType=DIR`/`MENU` 时只返回对应类型，供菜单表单按菜单类型过滤 |
 | GET | `/api/system/components/view-paths?subCode=&pathType=` | `system:component:list` | 扫描该系统前端 `views` 下真实目录 / `.vue` 文件，返回 `{value,label}[]`；排除 `error/` 与占位页；`video` 的管理页在主系统，映射到平台 `views` |
-| POST | `/api/system/components` | `system:component:create` | body：`{subCode,componentKey,componentPath,label,sortNo,enabled}`；`pathType` 由后端按路径格式判定并校验 |
-| PUT | `/api/system/components/<id>` | `system:component:update` | 同上 |
-| DELETE | `/api/system/components/<id>` | `system:component:delete` | 删除后已引用它的菜单仍保留原值，再次编辑保存会被校验拒绝 |
+| POST | `/api/system/components` | `system:component:create` | body：`{subCode,componentKey,componentPath,pathType,optionKey,label,sortNo,enabled}`；`optionKey` 仅 MENU 可填，校验复用 `option_files.KEY_RE`，登记时**不预建** `sys_option_file` 行 |
+| PUT | `/api/system/components/<id>` | `system:component:update` | 同上；`optionKey` 变更时同事务同步 `sys_option_file.option_key`（目标 key 已存在配置则 400 拒绝；清空声明则保留正文，配置管理页标注「未关联组件」） |
+| DELETE | `/api/system/components/<id>` | `system:component:delete` | 删除后已引用它的菜单仍保留原值，再次编辑保存会被校验拒绝；只删声明，不删 `sys_option_file` 正文 |
+
+**配置标识解析口径**（`core/modules/system/option_files.py`）：`GET/POST /api/system/option-files` 支持 `?key=<显式>` 与 `?component=<componentKey>&subCode=<sub>` 两种入参，优先级为显式 key > 组件登记 `option_key` > 约定 `<subCode>-<componentKey>`；`subCode` 缺省取请求前缀对应的系统。页面推荐只传 `component`（及必要的 `subCode`），不再硬编码 key。
 
 组件增删改递增 `permission_version`，前端菜单与路由缓存立即失效。
 
@@ -49,6 +52,7 @@
 - `GET /api/system/menus` 每个节点下发 `componentPath`：按 `(subCode, componentKey)` 查登记表；`componentKey` 留空时用 `menu_code` 兜底查——**不需要前端硬编码别名**。
 - 菜单新增/编辑的 `componentKey` 校验由「全局硬编码白名单」改为「按该菜单 `subCode` 查 `sys_menu_component`」，跨系统引用直接 400。
 - 菜单 payload 增 `subCode`；不传时沿用旧值/默认主系统。
+- `GET /api/system/menus`（当前用户可见菜单树，供动态路由）每个节点下发 `optionKey`：优先取组件登记 `sys_menu_component.option_key`，未声明的 MENU 按 `<subCode>-<lookupKey>` 推导；`lookupKey` 为 `component_key`，历史空串时用 `menu_code` 兜底。缓存 key 纳入 `permission_version`，组件标识改配置标识后立即生效。前端据此把 `optionKey` 写入 `route.meta.optionKey`，页面用 `usePageOptionFileUrl()` 动态拼出 `?key=<页面配置标识>`。
 
 ## 五、菜单结构与可见性（与组件注册表强相关）
 
@@ -63,7 +67,7 @@
 ## 六、前端接入点
 
 - `apps/platform/src/api.ts`：`ComponentItem`/`ComponentOption`/`SubsystemChoice` 类型，`listComponents`/`getComponentOptions`/`createComponent`/`updateComponent`/`deleteComponent`；`MenuItem.subCode`/`componentPath`。
-- `views/system/ComponentManagePage.vue`：菜单 `system-component`（`/main/system/component`，权限 `system:component:list`）。「所属系统」「路径类型」用 tvue 内置 `cascader: ['componentPath']`，「组件路径」配 `dicUrl: '/api/system/components/view-paths?subCode={{subCode}}&pathType={{pathType}}'` + `dicFormatter`；尚未创建的路径允许手填（`filterable` + `allowCreate`），后端按类型强校验。
+- `views/system/ComponentManagePage.vue`：菜单 `system-component`（`/main/system/component`，权限 `system:component:list`）。「所属系统」「路径类型」用 tvue 内置 `cascader: ['componentPath']`，「组件路径」候选由 `control` 按本地缓存回填；尚未创建的路径允许手填（`filterable` + `allowCreate`），后端按类型强校验。「页面配置标识」列仅 MENU 可填，留空则按 `<subCode>-<componentKey>` 推导。
 - `views/system/MenuManagePage.vue`：「菜单类型」列配 `cascader: ['componentKey']`，组件标识列配 `dicUrl: '/api/system/components/options?subCode={{subCode}}&pathType={{type}}'`：目录菜单只列目录标识、页面菜单只列页面标识，切换类型由 tvue 自动清空旧标识；归属系统由当前 tab 强制注入。
 - `router/dynamic.ts`：**无手写 import、无 `componentMap`**；构建期自动发现全部 `.vue`，运行期按菜单节点的 `componentPath` 解析；路由签名纳入 `componentPath`，改登记后下次同步即生效。
 

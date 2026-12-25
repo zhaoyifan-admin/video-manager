@@ -22,6 +22,12 @@
           {{ t('下载') }}
         </el-button>
       </template>
+      <template #componentLabel="{ row }">
+        <el-tag v-if="row.componentLabel" size="small" effect="plain" type="success">
+          {{ row.componentLabel }}
+        </el-tag>
+        <span v-else class="text-xs text-nf-text-secondary">{{ t('未关联组件') }}</span>
+      </template>
       <template #sizeBytes="{ row }">{{ formatSize(row.sizeBytes) }}</template>
       <template #contentHash="{ row }">
         <span class="font-mono text-xs text-nf-text-secondary">{{ String(row.contentHash).slice(0, 12) }}</span>
@@ -35,6 +41,7 @@
 
     <el-dialog v-model="viewOpen" :title="`${t('配置详情 · ')}${viewRow?.optionKey || ''}`" width="760px">
       <el-descriptions :column="2" border size="small" class="mb-3">
+        <el-descriptions-item :label="t('关联组件')">{{ viewRow?.componentLabel || t('未关联组件') }}</el-descriptions-item>
         <el-descriptions-item :label="t('所属系统')">{{ subLabel(viewRow?.subCode) }}</el-descriptions-item>
         <el-descriptions-item :label="t('大小')">{{ formatSize(viewRow?.sizeBytes || 0) }}</el-descriptions-item>
         <el-descriptions-item :label="t('最近更新人')">{{ viewRow?.updatedByName || viewRow?.updatedBy || '-' }}</el-descriptions-item>
@@ -64,15 +71,16 @@
 <script setup lang="ts">
 import {t} from '@/locales'
 import {can, crudPermission} from '@/utils/permission'
+import {usePageOptionFileUrl} from '@/utils/optionFileUrl'
 import {queryValue, useCrudSearch} from '@/utils/crud'
-import {computed, reactive, ref} from 'vue'
+import {computed, reactive, ref, watch} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {
   deleteOptionFile, getOptionFileDetail, listOptionFiles, request, updateOptionFile,
   type OptionFileDetail, type OptionFileItem,
 } from '@/api'
 
-const OPTION_FILE_URL = '/school/api/system/option-files?key=school-student-list'
+const optionFileUrl = usePageOptionFileUrl()
 const absoluteUrl = (path: string): string => new URL(path, location.origin).href
 
 // 复用平台 http 实例：自动携带标签会话头与凭据；GET 走 _raw 透传无信封配置对象。
@@ -80,7 +88,7 @@ const fetchOptionConfig = (url: string): Promise<Record<string, unknown>> =>
   request({url: absoluteUrl(url), _raw: true})
 
 const uploadOptionConfig = (config: Record<string, unknown>): Promise<unknown> =>
-  request({url: absoluteUrl(OPTION_FILE_URL), method: 'POST', data: config})
+  request({url: absoluteUrl(optionFileUrl.value), method: 'POST', data: config})
 
 const permission = crudPermission({
   delBtn: 'system:option:delete',
@@ -99,9 +107,7 @@ const subOptions = [
 
 const option = reactive<Record<string, unknown>>({
   card: true, border: false, stripe: true, menuWidth: 210, index: true, searchSpan: 6,
-  addBtn: false, editBtn: false, delBtn: true, refreshBtn: true, optionFileBtn: true,
-  optionFileUrl: OPTION_FILE_URL,
-  optionFileUploadUrl: OPTION_FILE_URL,
+  addBtn: false, editBtn: false, delBtn: true, refreshBtn: true, optionFileBtn: false,
   optionFileFetch: fetchOptionConfig,
   optionFileUpload: uploadOptionConfig,
   column: [
@@ -110,6 +116,7 @@ const option = reactive<Record<string, unknown>>({
       label: t('所属系统'), prop: 'subCode',
       type: 'select', dicData: subOptions, props: {label: 'label', value: 'value'}, search: true,
     },
+    {label: t('关联组件'), prop: 'componentLabel'},
     {label: t('大小'), prop: 'sizeBytes'},
     {label: t('内容指纹'), prop: 'contentHash'},
     {label: t('最近更新人'), prop: 'updatedByName'},
@@ -124,6 +131,12 @@ const formatSize = (bytes?: number): string => {
   const size = Number(bytes || 0)
   return size >= 1024 ? `${(size / 1024).toFixed(1)} KB` : `${size} B`
 }
+
+// 配置标识来自当前路由 meta（组件标识管理统一声明）；路由切换时同步 tvue option
+watch(optionFileUrl, (url) => {
+  option.optionFileUrl = url
+  option.optionFileUploadUrl = url
+}, { immediate: true })
 
 const fetchRows = async (paged: {
   currentPage: number;
