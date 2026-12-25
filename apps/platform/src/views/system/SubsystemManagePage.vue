@@ -1,7 +1,7 @@
 <template>
   <div class="console-page">
     <!-- 主系统不是 sys_subsystem 记录，验证码题型单独存 sys_config，不进下方子系统表格 -->
-    <el-card class="mb-4" shadow="never">
+    <el-card class="mb-2" shadow="never">
       <template #header>
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="font-semibold">{{ t('主系统登录验证码') }}</span>

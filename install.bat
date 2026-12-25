@@ -1,19 +1,22 @@
 @echo off
 setlocal
+chcp 65001 >nul
 cd /d "%~dp0"
+set PYTHONIOENCODING=utf-8
 
 echo.
-echo   Video Manager - one-click installer
+echo   Video Manager - system-selective installer
 echo   ------------------------------------------------------------
-echo   Run from project root; all steps are idempotent.
+echo   Choose which subsystem(s) to install when prompted.
 echo.
 
 py -3 -c "import sys" >nul 2>nul
 if %errorlevel%==0 (
-    py -3 setup.py %*
+    set "PY_CMD=py -3"
 ) else (
-    python setup.py %*
+    set "PY_CMD=python"
 )
+%PY_CMD% install.py %*
 set RC=%ERRORLEVEL%
 
 echo.

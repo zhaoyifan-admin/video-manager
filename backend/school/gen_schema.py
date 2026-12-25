@@ -1,7 +1,7 @@
 """由表元数据生成 DDL 与回滚脚本。
 
 用法：
-    python3 -m school.gen_schema            # 生成 backend/schema_school.sql
+    python3 -m school.gen_schema            # 生成 backend/sql/school/schema_school.sql
     python3 -m school.gen_schema --check    # 只校验，不写文件
 """
 from __future__ import annotations
@@ -13,8 +13,8 @@ from .core.meta import render_ddl, render_rollback
 from .schema_def import ALL_TABLES, DOMAIN_TABLES, REUSED_PLATFORM_TABLES
 
 BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SCHEMA_PATH = os.path.join(BACKEND_DIR, "schema_school.sql")
-ROLLBACK_PATH = os.path.join(BACKEND_DIR, "rollback_school.sql")
+SCHEMA_PATH = os.path.join(BACKEND_DIR, "sql", "school", "schema_school.sql")
+ROLLBACK_PATH = os.path.join(BACKEND_DIR, "sql", "school", "rollback_school.sql")
 
 #: 域 → 中文名，用于 DDL 分组注释
 DOMAIN_LABELS = {
@@ -46,7 +46,7 @@ DOMAIN_LABELS = {
 HEADER = """-- 智慧校园平台（school 子系统）全量幂等建表脚本
 -- 由 backend/school/schema_def 元数据自动生成，请勿手工编辑。
 -- 重新生成：cd backend && python3 -m school.gen_schema
--- 执行：mysql -u<user> -p<db> < backend/schema_school.sql
+-- 执行：mysql -u<user> -p<db> < backend/sql/school/schema_school.sql
 --
 -- 表总数：{table_count} 张（另复用平台已有表 {reused_count} 张：{reused}）
 -- 租户键：customer_id，对齐 sys_customer.id，与 platform/video/property 三个子系统一致

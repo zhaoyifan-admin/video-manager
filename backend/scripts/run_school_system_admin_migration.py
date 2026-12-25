@@ -14,7 +14,7 @@ sys.path.insert(0, BACKEND)
 sys.path.insert(1, os.path.join(BACKEND, "video"))
 import db  # noqa: E402
 
-SQL_FILE = os.path.join(BACKEND, "schema_school_system_admin.sql")
+SQL_FILE = os.path.join(BACKEND, "sql", "school", "schema_school_system_admin.sql")
 # 备份输出到系统临时目录（一次性回溯保险，不进项目目录、不入版本库）。
 # 旧快照可随手清理；临时目录由操作系统按自身策略回收。
 BACKUP_DIR = os.path.join(tempfile.gettempdir(), "video-manager-school-admin")

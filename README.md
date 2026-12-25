@@ -47,7 +47,7 @@
 
 ### 智慧校园子系统（`/school/`）
 
-由 `backend/school/domains/` 按业务域组织（学工 / 教务 / 财务 / 人事 / 一卡通 / 门户 / 数据看板等 25 个台账域），188 张业务表由 `school/gen_schema.py` 生成（**禁止手改 `schema_school.sql`**），菜单 / 按钮 / 组件唯一事实源为 `school/seed_def.py`（`seed.py` 灌入）；账号角色管理与 `school-admin` 模板角色同物业范式。
+由 `backend/school/domains/` 按业务域组织（学工 / 教务 / 财务 / 人事 / 一卡通 / 门户 / 数据看板等 25 个台账域），188 张业务表由 `school/gen_schema.py` 生成（**禁止手改 `sql/school/schema_school.sql`**），菜单 / 按钮 / 组件唯一事实源为 `school/seed_def.py`（`seed.py` 灌入）；账号角色管理与 `school-admin` 模板角色同物业范式。
 
 ## 目录结构
 
@@ -64,10 +64,11 @@ video-manager/
 │   ├── video/                      # 视频子系统后端（routes/、schema.sql、storage.py、tests/）
 │   ├── property/                   # 物业子系统后端（routes/：assets、billing、dashboard、system_admin…）
 │   ├── school/                     # 智慧校园后端（domains/ 业务域、gen_schema.py、seed.py、seed_def.py）
-│   ├── schema_*.sql                # A 类装机脚本（前滚），与 rollback_*.sql 一一对应
-│   ├── rollback_*.sql              # 配套回滚脚本
+│   ├── sql/                        # ★ 按系统归类的装机 SQL（common/main/video/property/school）
+│   │   ├── common/                 # 公共预设基线 base_schema.sql + 跨系统前滚/回滚
+│   │   └── <system>/               # 各系统专属 schema_*.sql / rollback_*.sql 成对存放
 │   ├── scripts/                    # 校验工具：scan_customer_zero.py 等只读巡检
-│   ├── INSTALL.md                  # ★ 装机与数据库迁移规范（SQL 脚本唯一索引，A 类 24 步）
+│   ├── INSTALL.md                  # ★ 装机与数据库迁移规范（SQL 脚本唯一索引，A 类 29 步）
 │   ├── CUSTOMER_API_CONTRACT.md    # ★ 多客户 / 角色 / 数据权限 / 审计契约（现行口径）
 │   └── MENU_COMPONENT_CONTRACT.md  # ★ 菜单组件标识注册表契约
 ├── apps/                           # ★ pnpm monorepo 前端应用
@@ -77,8 +78,9 @@ video-manager/
 │   ├── school/                     # 智慧校园子系统前端
 │   └── 各 app 均含：vite.config.ts / .env 分层 / src/{api,router,stores,views,locales,…}
 ├── packages/shared/                # 跨应用 TS 类型与常量
+├── install.py                      # ★ 装机脚本选择确认程序（按系统选择并二次确认）
 ├── setup.py                        # ★ 新电脑一键安装程序（幂等，可重复运行）
-├── install.bat                     # Windows 双击入口
+├── install.bat                     # Windows 双击入口（调用 install.py）
 ├── package.json / pnpm-workspace.yaml / turbo.json / tsconfig.base.json
 └── pyproject.toml                  # Python 项目元数据（uv 管理，requires-python >= 3.12）
 ```
@@ -115,13 +117,13 @@ py setup.py --mysql-password 你的MySQL密码 --admin-password 你的强密码 
 1. 环境检查（Python / Node / MySQL 端口）
 2. 创建 `backend/video/venv` 并按 `backend/requirements.txt` 安装依赖
 3. 由 `config.example.py` 生成 `backend/config.py`（填数据库密码 + 随机 64 位 SECRET_KEY）
-4. 执行 `backend/video/schema.sql` 建库建表（幂等补列，存量数据不动）
+4. 执行 `backend/sql/common/base_schema.sql` 建库建表（幂等补列，存量数据不动）
 5. 补建超管 `admin`（已存在则跳过，不覆盖密码）
 6. 根目录 `pnpm install` + `pnpm build`（turbo 产出四个前端）
 7. 检查 ffmpeg（`--with-ffmpeg` 时 winget 安装）、创建运行目录
 8. 冒烟验收（首页 / SPA 回退 / 静态资源 / 接口 / 登录态）
 
-> **注意**：`setup.py` 只执行基线 `video/schema.sql`；多客户 / 菜单组件 / 物业 / 校务等 A 类装机脚本需按 `backend/INSTALL.md` §三 的 24 步顺序补跑（新装库全跑，全部幂等）。跑完执行 `python3 backend/scripts/scan_customer_zero.py` 校验，结论须为「全库合规，无 customer_id=0」。
+> **注意**：`setup.py` 只执行基线 `sql/common/base_schema.sql`；多客户 / 菜单组件 / 物业 / 校务等 A 类装机脚本需按 `backend/INSTALL.md` §三 的 24 步顺序补跑（新装库全跑，全部幂等）。跑完执行 `python3 backend/scripts/scan_customer_zero.py` 校验，结论须为「全库合规，无 customer_id=0」。
 
 ### 装完之后
 
@@ -185,9 +187,19 @@ pnpm typecheck              # turbo 全量 vue-tsc 类型检查
 
 - 命名 `schema_<主题>.sql` + 配套 `rollback_<主题>.sql`；脚本头写清作用 / 幂等性 / 依赖 / 回滚 / 校验
 - 一律用 `information_schema` 判列 + `PREPARE/EXECUTE` 保证幂等；LIKE 通配符写 `%%`（PyMySQL 占位符）
-- 新装库按 §三 24 步顺序全跑；存量库先跑 `scan_customer_zero.py` 摸底，再按 §四 场景表补跑
-- `schema_school.sql` 为生成物，重新生成：`cd backend && python3 -m school.gen_schema`
+- 新装库按 §三 29 步顺序全跑；存量库先跑 `scan_customer_zero.py` 摸底，再按 §四 场景表补跑
+- `sql/school/schema_school.sql` 为生成物，重新生成：`cd backend && python3 -m school.gen_schema`
 - 每次变更后统一校验：全库扫描 → 权限版本递增 → 组件路径存在性 → 跨客户越权自测
+
+### 按系统选择与执行（推荐）
+
+```powershell
+py install.py                       # 交互选择要装机的系统（可多选 / 全部 / 仅公共预设 / 回滚）
+py install.py --systems main,video  # 免交互安装指定系统
+py install.py --all --dry-run       # 预览全部系统的执行计划
+```
+
+脚本按「公共预设 + 各系统」归类合并到 `backend/install/bundles/`，分组与顺序由 `backend/install/catalog.py` 单一真源维护；修改源脚本后执行 `python3 backend/install/build_bundles.py` 重建合并文件。详见 `backend/INSTALL.md` §六。
 
 ## 测试
 

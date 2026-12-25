@@ -47,7 +47,7 @@ VENV_PY = VENV_DIR / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 CONFIG_FILE = MAIN_BACKEND / "config.py"
 CONFIG_EXAMPLE = MAIN_BACKEND / "config.example.py"
 REQUIREMENTS = MAIN_BACKEND / "requirements.txt"
-SCHEMA = BACKEND / "schema.sql"
+SCHEMA = MAIN_BACKEND / "sql" / "common" / "base_schema.sql"
 DIST = VIDEO_FRONTEND / "dist"
 PLATFORM_DIST = PLATFORM_FRONTEND / "dist"
 DB_NAME = "video_manager"
@@ -337,7 +337,7 @@ def apply_schema_via_pymysql(args, password):
 def apply_schema(args, password):
     sql = SCHEMA.read_text(encoding="utf-8")
     if "CREATE DATABASE" not in sql:
-        die("backend/schema.sql 内容异常：缺少 CREATE DATABASE")
+        die("backend/sql/common/base_schema.sql 内容异常：缺少 CREATE DATABASE")
     cli = find_mysql_cli()
     if cli:
         env = os.environ.copy()
@@ -545,7 +545,7 @@ def main():
     ok("MySQL 认证成功（密码来源：%s）" % source)
     ensure_config(args, password)
 
-    step(3, "执行 backend/schema.sql 建库建表（幂等）")
+    step(3, "执行 backend/sql/common/base_schema.sql 建库建表（幂等）")
     apply_schema(args, password)
 
     step(4, "确保超管账号存在")
