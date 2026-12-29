@@ -68,7 +68,7 @@ video-manager/
 │   │   ├── common/                 # 公共预设基线 base_schema.sql + 跨系统前滚/回滚
 │   │   └── <system>/               # 各系统专属 schema_*.sql / rollback_*.sql 成对存放
 │   ├── scripts/                    # 校验工具：scan_customer_zero.py 等只读巡检
-│   ├── INSTALL.md                  # ★ 装机与数据库迁移规范（SQL 脚本唯一索引，A 类 29 步）
+│   ├── INSTALL.md                  # ★ 装机与数据库迁移规范（SQL 脚本唯一索引，A 类 30 步）
 │   ├── CUSTOMER_API_CONTRACT.md    # ★ 多客户 / 角色 / 数据权限 / 审计契约（现行口径）
 │   └── MENU_COMPONENT_CONTRACT.md  # ★ 菜单组件标识注册表契约
 ├── apps/                           # ★ pnpm monorepo 前端应用
@@ -187,7 +187,7 @@ pnpm typecheck              # turbo 全量 vue-tsc 类型检查
 
 - 命名 `schema_<主题>.sql` + 配套 `rollback_<主题>.sql`；脚本头写清作用 / 幂等性 / 依赖 / 回滚 / 校验
 - 一律用 `information_schema` 判列 + `PREPARE/EXECUTE` 保证幂等；LIKE 通配符写 `%%`（PyMySQL 占位符）
-- 新装库按 §三 29 步顺序全跑；存量库先跑 `scan_customer_zero.py` 摸底，再按 §四 场景表补跑
+- 新装库按 §三 30 步顺序全跑；存量库先跑 `scan_customer_zero.py` 摸底，再按 §四 场景表补跑
 - `sql/school/schema_school.sql` 为生成物，重新生成：`cd backend && python3 -m school.gen_schema`
 - 每次变更后统一校验：全库扫描 → 权限版本递增 → 组件路径存在性 → 跨客户越权自测
 

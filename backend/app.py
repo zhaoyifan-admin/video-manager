@@ -38,6 +38,7 @@ import db  # noqa: E402
 from core import audit  # noqa: E402
 from core.tab_session import install_tab_session  # noqa: E402
 from core import i18n_store  # noqa: E402
+from core.modules.catalog import bp as catalog_bp  # noqa: E402
 from core.modules.system import bp as system_bp  # noqa: E402
 from core.modules.system.captcha import bp as captcha_bp  # noqa: E402
 from core.modules.log import bp as log_bp  # noqa: E402
@@ -113,6 +114,7 @@ def create_platform_app():
     app.register_blueprint(auth_bp, url_prefix="/api/auth")
     app.register_blueprint(captcha_bp)
     app.register_blueprint(system_bp)
+    app.register_blueprint(catalog_bp)
     app.register_blueprint(log_bp)
     app.register_blueprint(video_admin_bp)
 

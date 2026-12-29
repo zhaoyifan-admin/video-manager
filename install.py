@@ -305,9 +305,17 @@ def apply_bundle(bundle: Path, cfg: dict, mysql_cli: str | None) -> None:
         conn.close()
 
 
+def post_python() -> str:
+    """附加步骤优先使用项目虚拟环境（依赖齐全），否则回退当前解释器。"""
+    venv = ROOT / ".venv"
+    candidate = (venv / "Scripts" / "python.exe" if os.name == "nt"
+                 else venv / "bin" / "python")
+    return str(candidate) if candidate.is_file() else sys.executable
+
+
 def run_post_command(command: dict) -> None:
     step(f"附加步骤：{command['label']}")
-    result = subprocess.run([sys.executable, "-m", command["module"]],
+    result = subprocess.run([post_python(), "-m", command["module"]],
                             cwd=command["cwd"])
     if result.returncode != 0:
         die(f"附加步骤执行失败：{command['label']}")
@@ -320,7 +328,7 @@ def run_audit() -> None:
         warn("未找到 scan_customer_zero.py，跳过全库校验")
         return
     step("全库合规校验（scan_customer_zero.py）")
-    result = subprocess.run([sys.executable, str(script)], cwd=str(ROOT))
+    result = subprocess.run([post_python(), str(script)], cwd=str(ROOT))
     if result.returncode != 0:
         warn("全库扫描未通过，请按上述输出排查 customer_id=0 问题")
     else:
@@ -358,8 +366,10 @@ def main() -> None:
     for item in steps:
         step(f"{item['label']} -> {item['bundle']}")
         apply_bundle(BUNDLES / item["bundle"], cfg, mysql_cli)
-        if not args.rollback and not args.skip_seed:
+        if not args.rollback:
             for command in item["post_commands"]:
+                if args.skip_seed and command.get("seedOnly"):
+                    continue
                 run_post_command(command)
 
     if not args.rollback:

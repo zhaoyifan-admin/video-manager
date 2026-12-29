@@ -61,6 +61,7 @@
 | 27 | `sql/common/schema_option_file_menu.sql` | 「配置文件管理」页面菜单（挂系统管理，`system-option-file`）+ 删除按钮 + 组件注册 `OptionFilePage` + admin 角色授权 | `sql/common/rollback_option_file_menu.sql` |
 | 28 | `sql/common/schema_option_file_edit.sql` | 「配置文件管理」编辑按钮（`system:option:edit`，PUT `/api/system/option-files`）+ admin 角色授权 + 权限版本递增 | `sql/common/rollback_option_file_edit.sql` |
 | 29 | `sql/common/schema_component_option_key.sql` | `sys_menu_component.option_key`（页面配置标识统一管理）+ 唯一索引 + 存量硬编码 key 回填 | `sql/common/rollback_component_option_key.sql` |
+| 30 | `sql/main/schema_blind_box_catalog.sql` | 主系统「盲盒图鉴」目录、页面菜单、组件标识与权限码，及 `catalog_series` / `catalog_style` 数据源表；随后执行 `python3 -m scripts.import_blind_box_catalog` 幂等导入 `backend/data/blind_box_catalog.json`（226+91 系列 / 2639+1082 款） | `sql/main/rollback_blind_box_catalog.sql` |
 
 **A+B 双向脚本（3 个）**：以下脚本的结构列已包含在基线 `sql/common/base_schema.sql` 中，新装库执行时加列部分为 no-op，但仍携带基线没有的 seed 数据，**新装库与存量库都必须跑**：
 
@@ -113,7 +114,7 @@
 | 分组 | 生成文件 | 覆盖内容 |
 |---|---|---|
 | 公共预设 | `install/bundles/common.sql` / `rollback_common.sql` | 建库与全系统公共基线 `sql/common/base_schema.sql`、多客户、组件标识、通知隔离、审计开关、主系统标识 `main`、子系统自有管理基座、页面配置标识、三端菜单图标等 22 个脚本 |
-| 平台（main） | `install/bundles/main.sql` / `rollback_main.sql` | 日志清空权限按钮（公共基线已建立平台基础表） |
+| 平台（main） | `install/bundles/main.sql` / `rollback_main.sql` | 日志清空权限按钮、盲盒图鉴菜单/组件标识/数据源表（+ 数据导入附加步骤；公共基线已建立平台基础表） |
 | 视频（video） | `install/bundles/video.sql` / `rollback_video.sql` | 视频业务表与菜单已包含在公共基线，本文件为系统专属扩展入口 |
 | 物业（property） | `install/bundles/property.sql` / `rollback_property.sql` | 侧栏、目录层级、子资源页与路由后端化 4 个脚本 |
 | 智慧校园（school） | `install/bundles/school.sql` / `sql/school/rollback_school.sql` | 校务账号权限管理 + 188 张业务表（生成物）；执行后另跑 `python3 -m school.seed` |

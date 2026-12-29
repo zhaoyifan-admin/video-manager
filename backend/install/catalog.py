@@ -57,9 +57,13 @@ SYSTEMS = {
         "url": "/",
         "description": "统一登录、动态菜单、RBAC、多客户与审计；公共基线已建立全部基础表",
         "sources": [
-            "sql/main/schema_log_clear.sql",   # 10 平台日志清空权限按钮
+            "sql/main/schema_log_clear.sql",          # 10 平台日志清空权限按钮
+            "sql/main/schema_blind_box_catalog.sql",  # 30 盲盒图鉴（泡泡玛特 / TNTSPACE）
         ],
-        "post_commands": [],
+        "post_commands": [
+            {"label": "盲盒图鉴数据源导入（catalog_series / catalog_style）",
+             "module": "scripts.import_blind_box_catalog", "cwd": "backend"},
+        ],
     },
     "video": {
         "label": "视频子系统",
@@ -96,6 +100,7 @@ SYSTEMS = {
                 "label": "校务种子数据（python3 -m school.seed）",
                 "module": "school.seed",
                 "cwd": str(BACKEND_DIR),
+                "seedOnly": True,
             },
         ],
     },
