@@ -20,7 +20,31 @@ from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent.parent
 DATA_FILE = BACKEND / "data" / "blind_box_catalog.json"
+PATCH_FILE = BACKEND / "data" / "blind_box_catalog_patch.json"
 SECRET_RE = re.compile(r"隐藏|隱藏|惊喜|驚喜|Secret|异色|異色|特别款|特別款")
+
+
+def apply_patch(dataset: dict) -> dict:
+    """合并人工修订补丁；按 (brand, seriesNo) 覆盖已有字段或追加漏录系列（幂等）。
+
+    补丁文件独立于 HTML 抽取结果，重跑 --dump 不会丢失官方名称修订与人工补录。
+    """
+    if not PATCH_FILE.is_file():
+        return dataset
+    patch = json.loads(PATCH_FILE.read_text(encoding="utf-8"))
+    for brand, payload in patch.items():
+        series_list = dataset.setdefault(brand, {}).setdefault("series", [])
+        index = {s["seriesNo"]: s for s in series_list}
+        for item in payload.get("series", []):
+            no = item["seriesNo"]
+            if no in index:
+                index[no].update({k: v for k, v in item.items() if k not in ("seriesNo", "styles")})
+                if "styles" in item:
+                    index[no]["styles"] = item["styles"]
+            else:
+                series_list.append(dict(item))
+                index[no] = series_list[-1]
+    return dataset
 
 
 def extract_from_html(html_dir: Path) -> dict:
@@ -196,7 +220,7 @@ def main() -> None:
         html_dir = Path(args.from_html) if args.from_html else (
             Path.home() / "WorkBuddy" / "2026-12-29-10-58-34"
         )
-        dataset = extract_from_html(html_dir)
+        dataset = apply_patch(extract_from_html(html_dir))
         DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
         DATA_FILE.write_text(json.dumps(dataset, ensure_ascii=False), encoding="utf-8")
         for brand, payload in dataset.items():
@@ -205,7 +229,7 @@ def main() -> None:
         if not args.mysql_import:
             return
 
-    dataset = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+    dataset = apply_patch(json.loads(DATA_FILE.read_text(encoding="utf-8")))
     cfg = load_db_config()
     if args.mysql_password:
         cfg["password"] = args.mysql_password

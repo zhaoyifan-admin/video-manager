@@ -1,0 +1,38 @@
+{
+  "popmart": {
+    "series": [
+      {
+        "seriesNo": 111,
+        "title": "泡泡萌粒 SKULLPANDA CONNECTING NOW 系列（正在载入……）",
+        "sources": ["POP MART 官网", "泡泡玛特官方公众号"]
+      }
+    ]
+  },
+  "tntspace": {
+    "series": [
+      {
+        "seriesNo": 92,
+        "seriesKey": "baby dora tiny bread bite mini",
+        "title": "BABY DORA 一口小面包 mini 系列",
+        "ipCategory": "DORA",
+        "isOnSale": false,
+        "coverArt": "",
+        "coverOrigin": "",
+        "hasOfficialArt": false,
+        "isIpPlaceholder": false,
+        "sources": ["TNTSPACE官方商城", "TOYSEZ"],
+        "date": "2026-08-29",
+        "styles": [
+          {"styleName": "Blueberry Bread", "styleEn": "", "weight": "", "isSecret": false, "artUrl": ""},
+          {"styleName": "Strawberry Jam Bread", "styleEn": "", "weight": "", "isSecret": false, "artUrl": ""},
+          {"styleName": "Icy Milk Bread", "styleEn": "", "weight": "", "isSecret": false, "artUrl": ""},
+          {"styleName": "Rice Bread", "styleEn": "", "weight": "", "isSecret": false, "artUrl": ""},
+          {"styleName": "Strawberry Bread", "styleEn": "", "weight": "", "isSecret": false, "artUrl": ""},
+          {"styleName": "Chocolate Bread", "styleEn": "", "weight": "", "isSecret": false, "artUrl": ""},
+          {"styleName": "Orange Bread", "styleEn": "", "weight": "", "isSecret": true, "artUrl": ""},
+          {"styleName": "Frosted Bread", "styleEn": "", "weight": "", "isSecret": true, "artUrl": ""}
+        ]
+      }
+    ]
+  }
+}
