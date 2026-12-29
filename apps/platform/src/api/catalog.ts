@@ -11,6 +11,7 @@ export interface CatalogStyle {
   weight: string
   isSecret: boolean
   artUrl: string
+  referencePrice: number
 }
 
 export interface CatalogSeries {
@@ -29,6 +30,8 @@ export interface CatalogSeries {
   releaseDate: string
   styleCount: number
   secretCount: number
+  referencePrice: number
+  boxPrice: number
   ownedCount: number
   progress: number
   isComplete: boolean
@@ -53,6 +56,7 @@ export interface CatalogSummary {
   ownedStyleCount: number
   ownedSeriesCount: number
   completeSeriesCount: number
+  ownedReferenceValue: number
   progress: number
   categories: CatalogCategory[]
 }

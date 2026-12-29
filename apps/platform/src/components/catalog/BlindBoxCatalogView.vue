@@ -64,6 +64,8 @@ const manageOption = computed<Record<string, unknown>>(() => ({
     {label: 'IP 分类', prop: 'ipCategory', search: true, span: 12},
     {label: '款数', prop: 'styleCount', addDisplay: false, editDisplay: false, width: 80},
     {label: '隐藏款数', prop: 'secretCount', addDisplay: false, editDisplay: false, width: 90},
+    {label: '单盒参考价（元）', prop: 'referencePrice', type: 'number', width: 140},
+    {label: '整端参考价（元）', prop: 'boxPrice', type: 'number', width: 140},
     {label: '官网在售', prop: 'isOnSale', type: 'switch', value: false},
     {label: '官方封面图', prop: 'hasOfficialArt', type: 'switch', value: false},
     {label: 'IP 占位图', prop: 'isIpPlaceholder', type: 'switch', value: false},
@@ -368,6 +370,10 @@ onMounted(() => {
           已拥有 {{ summary?.ownedStyleCount ?? 0 }} / {{ summary?.styleCount ?? 0 }} 款 ·
           涉及 {{ summary?.ownedSeriesCount ?? 0 }} 套 · 已集齐 {{ summary?.completeSeriesCount ?? 0 }} 套
         </div>
+        <div v-if="summary?.ownedReferenceValue" class="catalog-progress__value">
+          已拥有参考估值 <b>¥{{ summary.ownedReferenceValue.toFixed(2) }}</b>
+          <span>（按已录入的款式 / 单盒参考价估算）</span>
+        </div>
       </div>
     </header>
 
@@ -444,6 +450,12 @@ onMounted(() => {
             <span v-if="series.isOnSale" class="catalog-tag catalog-tag--sale">官网抽盒在售</span>
             <span class="catalog-tag catalog-tag--cat">{{ series.ipCategory }}</span>
             <span class="catalog-tag catalog-tag--cnt">{{ series.styleCount }} 款</span>
+            <span v-if="series.referencePrice > 0" class="catalog-tag catalog-tag--price">
+              ¥{{ series.referencePrice.toFixed(2) }}/盒
+            </span>
+            <span v-if="series.boxPrice > 0" class="catalog-tag catalog-tag--price">
+              ¥{{ series.boxPrice.toFixed(2) }}/端
+            </span>
             <span class="catalog-tag catalog-tag--progress" :class="{'is-complete': series.isComplete}">
               {{ series.isComplete ? '已集齐' : `已拥有 ${series.ownedCount}/${series.styleCount}` }}
             </span>
@@ -487,6 +499,13 @@ onMounted(() => {
                   </div>
                   <div v-if="style.styleEn" class="catalog-style__sub">{{ style.styleEn }}</div>
                   <div v-if="style.weight" class="catalog-style__sub">含盒参考重量 {{ style.weight }}</div>
+                  <div
+                      v-if="style.referencePrice > 0 || series.referencePrice > 0"
+                      class="catalog-style__sub catalog-style__price"
+                  >
+                    ¥{{ (style.referencePrice > 0 ? style.referencePrice : series.referencePrice).toFixed(2) }}
+                    <span v-if="style.referencePrice > 0">· 款式参考价</span>
+                  </div>
                 </div>
                 <button
                     v-if="style.id != null"
@@ -594,6 +613,9 @@ onMounted(() => {
   transition: width .35s ease;
 }
 .catalog-progress__foot { font-size: 12px; opacity: .9; }
+.catalog-progress__value { margin-top: 6px; font-size: 12px; opacity: .95; }
+.catalog-progress__value b { font-size: 15px; margin: 0 2px; }
+.catalog-progress__value span { opacity: .75; }
 
 .catalog-mode { margin-top: 12px; }
 .catalog-toolbar {
@@ -653,6 +675,7 @@ onMounted(() => {
 .catalog-tag--art { background: #eff6ff; color: #1d4ed8; }
 .catalog-tag--ph { opacity: .75; }
 .catalog-tag--src { background: #f5f3ff; color: #6d28d9; }
+.catalog-tag--price { background: #fff7ed; color: #c2410c; font-weight: 600; }
 .catalog-tag--progress {
   background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
   color: var(--el-color-primary); font-weight: 600;
@@ -699,6 +722,8 @@ onMounted(() => {
 .catalog-style__own.is-checked { background: var(--el-color-primary); color: #fff; font-weight: 600; }
 .catalog-style__name { font-size: 13px; font-weight: 550; line-height: 1.4; }
 .catalog-style__sub { font-size: 11px; color: var(--nf-text-secondary); margin-top: 2px; }
+.catalog-style__price { color: #c2410c; font-weight: 600; }
+.catalog-style__price span { font-weight: 400; opacity: .75; }
 .catalog-badge {
   display: inline-block; font-size: 10px; color: #b45309; background: #fde68a;
   border-radius: 4px; padding: 1px 5px; margin-left: 4px; vertical-align: middle;

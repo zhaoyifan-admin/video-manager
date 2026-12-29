@@ -41,6 +41,7 @@ const option = reactive<Record<string, unknown>>({
     {label: '款式名称', prop: 'styleName', search: true, span: 12},
     {label: '英文名', prop: 'styleEn', span: 12},
     {label: '含盒参考重量', prop: 'weight', width: 130},
+    {label: '款式参考价（元）', prop: 'referencePrice', type: 'number', width: 140},
     {label: '隐藏/惊喜款', prop: 'isSecret', type: 'switch', value: false},
     {label: '款式图 URL', prop: 'artUrl', hide: true, span: 24},
   ],

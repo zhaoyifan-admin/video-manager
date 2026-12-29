@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS catalog_series (
   release_date     VARCHAR(40)   NOT NULL DEFAULT '' COMMENT '发售日期（tntspace）',
   style_count      INT UNSIGNED  NOT NULL DEFAULT 0 COMMENT '款式总数',
   secret_count     INT UNSIGNED  NOT NULL DEFAULT 0 COMMENT '隐藏 / 惊喜款数量',
+  reference_price  DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT '单盒参考价（元）',
+  box_price        DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT '整端 / 端盒参考价（元）',
   created_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   updated_at       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   UNIQUE KEY uk_brand_series (brand, series_no),
@@ -43,6 +45,7 @@ CREATE TABLE IF NOT EXISTS catalog_style (
   weight      VARCHAR(40)   NOT NULL DEFAULT '' COMMENT '含盒参考重量（popmart）',
   is_secret   TINYINT(1)    NOT NULL DEFAULT 0 COMMENT '是否隐藏 / 惊喜款',
   art_url     VARCHAR(2048) NOT NULL DEFAULT '' COMMENT '款式图 URL',
+  reference_price DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT '款式参考价（元，隐藏款可为市场参考价）',
   UNIQUE KEY uk_series_style (series_id, style_no),
   KEY idx_brand_secret (brand, is_secret),
   KEY idx_style_name (style_name)
@@ -63,6 +66,31 @@ CREATE TABLE IF NOT EXISTS catalog_ownership (
 -- 存量库扩容（MODIFY COLUMN 幂等，可重复执行）
 ALTER TABLE catalog_series MODIFY COLUMN cover_art VARCHAR(4096) NOT NULL DEFAULT '' COMMENT '系列封面图 URL（含内联 SVG 占位图）';
 ALTER TABLE catalog_style  MODIFY COLUMN art_url  VARCHAR(2048) NOT NULL DEFAULT '' COMMENT '款式图 URL';
+
+-- 存量库补齐参考价字段（information_schema 判列 + PREPARE，幂等）
+SET @catalog_add = IF(
+  (SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'catalog_series' AND COLUMN_NAME = 'reference_price') = 0,
+  'ALTER TABLE catalog_series ADD COLUMN reference_price DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT ''单盒参考价（元）''',
+  'SELECT 1'
+);
+PREPARE catalog_alter FROM @catalog_add; EXECUTE catalog_alter; DEALLOCATE PREPARE catalog_alter;
+
+SET @catalog_add = IF(
+  (SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'catalog_series' AND COLUMN_NAME = 'box_price') = 0,
+  'ALTER TABLE catalog_series ADD COLUMN box_price DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT ''整端 / 端盒参考价（元）''',
+  'SELECT 1'
+);
+PREPARE catalog_alter FROM @catalog_add; EXECUTE catalog_alter; DEALLOCATE PREPARE catalog_alter;
+
+SET @catalog_add = IF(
+  (SELECT COUNT(*) FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'catalog_style' AND COLUMN_NAME = 'reference_price') = 0,
+  'ALTER TABLE catalog_style ADD COLUMN reference_price DECIMAL(10,2) NOT NULL DEFAULT 0.00 COMMENT ''款式参考价（元，隐藏款可为市场参考价）''',
+  'SELECT 1'
+);
+PREPARE catalog_alter FROM @catalog_add; EXECUTE catalog_alter; DEALLOCATE PREPARE catalog_alter;
 
 -- 1) 一级目录：盲盒图鉴（不设 component_key，动态路由自动 redirect 至首个可见子菜单）
 INSERT INTO sys_menu

@@ -101,6 +101,15 @@ def _percent(part: int, total: int) -> float:
     return round(part * 100.0 / total, 2) if total else 0.0
 
 
+def _price(value) -> float:
+    """参考价统一收敛为非负、两位小数的元值。"""
+    try:
+        price = float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return round(min(999999.99, max(0.0, price)), 2)
+
+
 def _summary(brand: str, uid: int = 0) -> dict:
     row = db.query(
         """SELECT COUNT(*) AS seriesCount,
@@ -124,6 +133,16 @@ def _summary(brand: str, uid: int = 0) -> dict:
     )
     owned_map = _owned_progress(uid, brand)
     owned_style_count = sum(owned_map.values())
+    owned_value = db.query(
+        """SELECT COALESCE(SUM(
+                 CASE WHEN st.reference_price > 0 THEN st.reference_price
+                      ELSE s.reference_price END), 0) AS total
+             FROM catalog_ownership o
+             JOIN catalog_style st ON st.id = o.style_id
+             JOIN catalog_series s ON s.id = st.series_id
+            WHERE o.user_id = %s AND o.brand = %s""",
+        (uid, brand), one=True,
+    ) if uid else {}
     complete_series = db.query(
         """SELECT COUNT(*) AS c FROM (
              SELECT s.id FROM catalog_series s
@@ -149,6 +168,7 @@ def _summary(brand: str, uid: int = 0) -> dict:
         "ownedStyleCount": owned_style_count,
         "ownedSeriesCount": len(owned_map),
         "completeSeriesCount": int((complete_series or {}).get("c") or 0),
+        "ownedReferenceValue": round(float((owned_value or {}).get("total") or 0), 2),
         "progress": _percent(owned_style_count, int(row.get("styleCount") or 0)),
         "categories": categories or [],
     }
@@ -210,6 +230,8 @@ def _series_row(row: dict) -> dict:
     row["sources"] = sources if isinstance(sources, list) else []
     for key in ("isOnSale", "hasOfficialArt", "isIpPlaceholder"):
         row[key] = bool(row[key])
+    for key in ("referencePrice", "boxPrice"):
+        row[key] = float(row.get(key) or 0)
     return row
 
 
@@ -218,7 +240,8 @@ SERIES_COLUMNS = """s.id, s.brand, s.series_no AS seriesNo, s.series_key AS seri
     s.has_official_art AS hasOfficialArt, s.is_ip_placeholder AS isIpPlaceholder,
     s.cover_art AS coverArt, s.cover_origin AS coverOrigin,
     s.sources_json AS sourcesJson, s.release_date AS releaseDate,
-    s.style_count AS styleCount, s.secret_count AS secretCount"""
+    s.style_count AS styleCount, s.secret_count AS secretCount,
+    s.reference_price AS referencePrice, s.box_price AS boxPrice"""
 
 
 def _styles_of(series_ids: list[int]) -> dict[int, list[dict]]:
@@ -228,7 +251,8 @@ def _styles_of(series_ids: list[int]) -> dict[int, list[dict]]:
     placeholders = ",".join(["%s"] * len(series_ids))
     styles = db.query(
         f"""SELECT id, series_id AS seriesId, style_no AS styleNo, style_name AS styleName,
-                   style_en AS styleEn, weight, is_secret AS isSecret, art_url AS artUrl
+                   style_en AS styleEn, weight, is_secret AS isSecret, art_url AS artUrl,
+                   reference_price AS referencePrice
               FROM catalog_style
              WHERE series_id IN ({placeholders})
              ORDER BY series_id, style_no""",
@@ -243,6 +267,7 @@ def _styles_of(series_ids: list[int]) -> dict[int, list[dict]]:
             "weight": style["weight"],
             "isSecret": bool(style["isSecret"]),
             "artUrl": style["artUrl"],
+            "referencePrice": float(style["referencePrice"] or 0),
         })
     return style_map
 
@@ -342,6 +367,8 @@ def _series_fields(payload: dict, brand: str, existing=None) -> tuple[dict, str 
         "coverOrigin": str(payload.get("coverOrigin") or (existing or {}).get("coverOrigin") or "")[:120],
         "sourcesJson": json.dumps(sources, ensure_ascii=False)[:500],
         "releaseDate": str(payload.get("releaseDate") or (existing or {}).get("releaseDate") or "")[:40],
+        "referencePrice": _price(payload.get("referencePrice", (existing or {}).get("referencePrice", 0))),
+        "boxPrice": _price(payload.get("boxPrice", (existing or {}).get("boxPrice", 0))),
     }, None
 
 
@@ -364,12 +391,14 @@ def create_series():
             """INSERT INTO catalog_series
                (brand, series_no, series_key, title, ip_category, is_on_sale,
                 has_official_art, is_ip_placeholder, cover_art, cover_origin,
-                sources_json, release_date, style_count, secret_count)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,0)""",
+                sources_json, release_date, style_count, secret_count,
+                reference_price, box_price)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,0,%s,%s)""",
             (brand, fields["seriesNo"], fields["seriesKey"], fields["title"],
              fields["ipCategory"], fields["isOnSale"], fields["hasOfficialArt"],
              fields["isIpPlaceholder"], fields["coverArt"], fields["coverOrigin"],
-             fields["sourcesJson"], fields["releaseDate"]),
+             fields["sourcesJson"], fields["releaseDate"],
+             fields["referencePrice"], fields["boxPrice"]),
         )
         series_id = db.query(
             "SELECT id FROM catalog_series WHERE brand=%s AND series_no=%s",
@@ -384,11 +413,12 @@ def create_series():
                 secret = bool(SECRET_RE.search(name))
             db.execute(
                 """INSERT INTO catalog_style
-                   (brand, series_id, style_no, style_name, style_en, weight, is_secret, art_url)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+                   (brand, series_id, style_no, style_name, style_en, weight, is_secret, art_url,
+                    reference_price)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                 (brand, series_id, idx, name[:255], str(style.get("styleEn") or "")[:255],
                  str(style.get("weight") or "")[:40], int(_bool(secret)),
-                 str(style.get("artUrl") or "")[:2048]),
+                 str(style.get("artUrl") or "")[:2048], _price(style.get("referencePrice"))),
             )
         _sync_counts(series_id, brand)
     except Exception as exc:
@@ -419,14 +449,16 @@ def update_series(series_id: int):
             """UPDATE catalog_series SET
                  series_no=%s, series_key=%s, title=%s, ip_category=%s,
                  is_on_sale=%s, has_official_art=%s, is_ip_placeholder=%s,
-                 cover_art=%s, cover_origin=%s, sources_json=%s, release_date=%s
+                 cover_art=%s, cover_origin=%s, sources_json=%s, release_date=%s,
+                 reference_price=%s, box_price=%s
                WHERE id=%s""",
             (fields["seriesNo"], fields["seriesKey"], fields["title"], fields["ipCategory"],
              fields["isOnSale"], fields["hasOfficialArt"], fields["isIpPlaceholder"],
              fields["coverArt"], fields["coverOrigin"], fields["sourcesJson"],
-             fields["releaseDate"], series_id),
+             fields["releaseDate"], fields["referencePrice"], fields["boxPrice"], series_id),
         )
         if payload.get("styles") is not None:
+            db.execute("DELETE FROM catalog_ownership WHERE series_id = %s", (series_id,))
             db.execute("DELETE FROM catalog_style WHERE series_id = %s", (series_id,))
             for idx, style in enumerate(payload["styles"], 1):
                 name = str(style.get("styleName") or "").strip()
@@ -437,11 +469,13 @@ def update_series(series_id: int):
                     secret = bool(SECRET_RE.search(name))
                 db.execute(
                     """INSERT INTO catalog_style
-                       (brand, series_id, style_no, style_name, style_en, weight, is_secret, art_url)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+                       (brand, series_id, style_no, style_name, style_en, weight, is_secret, art_url,
+                        reference_price)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                     (existing["brand"], series_id, idx, name[:255],
                      str(style.get("styleEn") or "")[:255], str(style.get("weight") or "")[:40],
-                     int(_bool(secret)), str(style.get("artUrl") or "")[:2048]),
+                     int(_bool(secret)), str(style.get("artUrl") or "")[:2048],
+                     _price(style.get("referencePrice"))),
                 )
         _sync_counts(series_id, existing["brand"])
     except Exception as exc:
@@ -470,12 +504,14 @@ def delete_series(series_id: int):
 # =====================================================================
 
 STYLE_COLUMNS = """id, series_id AS seriesId, style_no AS styleNo, style_name AS styleName,
-    style_en AS styleEn, weight, is_secret AS isSecret, art_url AS artUrl"""
+    style_en AS styleEn, weight, is_secret AS isSecret, art_url AS artUrl,
+    reference_price AS referencePrice"""
 
 
 def _style_row(row: dict) -> dict:
     row = dict(row)
     row["isSecret"] = bool(row["isSecret"])
+    row["referencePrice"] = float(row["referencePrice"] or 0)
     return row
 
 
@@ -532,11 +568,13 @@ def create_style():
     try:
         db.execute(
             """INSERT INTO catalog_style
-               (brand, series_id, style_no, style_name, style_en, weight, is_secret, art_url)
-               VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+               (brand, series_id, style_no, style_name, style_en, weight, is_secret, art_url,
+                reference_price)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (series["brand"], series_id, style_no, name[:255],
              str(payload.get("styleEn") or "")[:255], str(payload.get("weight") or "")[:40],
-             int(_bool(secret)), str(payload.get("artUrl") or "")[:2048]),
+             int(_bool(secret)), str(payload.get("artUrl") or "")[:2048],
+             _price(payload.get("referencePrice"))),
         )
         _sync_counts(series_id, series["brand"])
     except Exception as exc:
@@ -564,12 +602,13 @@ def update_style(style_id: int):
     try:
         db.execute(
             """UPDATE catalog_style SET style_no=%s, style_name=%s, style_en=%s,
-                      weight=%s, is_secret=%s, art_url=%s WHERE id=%s""",
+                      weight=%s, is_secret=%s, art_url=%s, reference_price=%s WHERE id=%s""",
             (_int(payload.get("styleNo"), existing["style_no"]), name[:255],
              str(payload.get("styleEn", existing["style_en"]) or "")[:255],
              str(payload.get("weight", existing["weight"]) or "")[:40],
              int(_bool(secret)),
-             str(payload.get("artUrl", existing["art_url"]) or "")[:2048], style_id),
+             str(payload.get("artUrl", existing["art_url"]) or "")[:2048],
+             _price(payload.get("referencePrice", existing["reference_price"])), style_id),
         )
         _sync_counts(existing["series_id"], series["brand"])
     except Exception as exc:
