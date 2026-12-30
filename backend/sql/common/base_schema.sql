@@ -660,8 +660,9 @@ CREATE TABLE IF NOT EXISTS sys_i18n_en_us_other (
 
 CREATE TABLE IF NOT EXISTS sys_role_menu (
   role_id  INT UNSIGNED NOT NULL COMMENT '角色 ID',
+  customer_id INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '授权所属客户：0 平台方，>0 客户',
   menu_id  INT UNSIGNED NOT NULL COMMENT '菜单 ID（含按钮级权限）',
-  PRIMARY KEY (role_id, menu_id),
+  PRIMARY KEY (customer_id, role_id, menu_id),
   KEY idx_menu (menu_id),
   CONSTRAINT fk_rm_role FOREIGN KEY (role_id) REFERENCES sys_role (id) ON DELETE CASCADE,
   CONSTRAINT fk_rm_menu FOREIGN KEY (menu_id) REFERENCES sys_menu (id) ON DELETE CASCADE
@@ -887,8 +888,9 @@ CREATE TABLE IF NOT EXISTS sys_user_post (
 
 CREATE TABLE IF NOT EXISTS sys_role_dept (
   role_id INT UNSIGNED NOT NULL COMMENT '角色 ID，指向 sys_role.id',
+  customer_id INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '授权所属客户：0 平台方，>0 客户',
   dept_id INT UNSIGNED NOT NULL COMMENT '部门 ID，指向 sys_dept.id',
-  PRIMARY KEY (role_id, dept_id),
+  PRIMARY KEY (customer_id, role_id, dept_id),
   CONSTRAINT fk_rd_role FOREIGN KEY (role_id) REFERENCES sys_role (id) ON DELETE CASCADE,
   CONSTRAINT fk_rd_dept FOREIGN KEY (dept_id) REFERENCES sys_dept (id) ON DELETE CASCADE
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='角色-部门授权：data_scope=CUSTOM 时限定部门集合（P3 消费，P1 先建表）';

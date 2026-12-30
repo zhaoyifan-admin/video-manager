@@ -24,7 +24,7 @@ GROUPS = ("common",) + catalog.SYSTEM_KEYS
 
 def validate_sources() -> None:
     """校验清单覆盖 backend/ 下全部 schema 脚本，且无重复项。"""
-    actual = {str(p.relative_to(catalog.BACKEND_DIR))
+    actual = {p.relative_to(catalog.BACKEND_DIR).as_posix()
               for p in catalog.SQL_DIR.glob("*/*.sql") if p.name.startswith("schema_")}
     actual.add("sql/common/base_schema.sql")
     listed = set(catalog.ALL_SOURCES)

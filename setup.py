@@ -456,44 +456,46 @@ def verify(args, admin_password):
             failures.append(name)
             print("    [FAIL] " + name, flush=True)
 
-    response = client.get("/")
-    check("首页 / 返回 200 且是前端页面",
-          response.status_code == 200 and b'id="app"' in response.data)
-    response = client.get("/login")
-    check("前端路由 /login 回退到 index.html",
-          response.status_code == 200 and b'id="app"' in response.data)
-    js_files = list((PLATFORM_DIST / "assets").glob("*.js")) if (PLATFORM_DIST / "assets").is_dir() else []
-    if js_files:
-        response = client.get("/assets/" + js_files[0].name)
-        check("静态 JS 资源可访问且 MIME 正确",
-              response.status_code == 200 and "javascript" in (response.content_type or ""))
-    response = client.get("/video/")
-    check("视频子系统 /video/ 返回 200",
-          response.status_code == 200 and b'id="app"' in response.data)
+    # 当前架构：Flask 为纯 API 后端，四个前端 dist 由外部静态服务器按
+    # VITE_BASE_PATH（/、/video/、/property/、/school/）托管，这里校验产物完整性。
+    for app_name, label in (("platform", "平台"), ("video", "视频子系统"),
+                            ("property", "物业子系统"), ("school", "智慧校园子系统")):
+        dist = ROOT / "apps" / app_name / "dist"
+        index = dist / "index.html"
+        assets = list((dist / "assets").glob("*.js")) if (dist / "assets").is_dir() else []
+        check("%s 前端构建产物完整（index.html + %d 个 JS）" % (label, len(assets)),
+              index.is_file() and bool(assets))
+
     response = client.get("/api/auth/config")
     check("/api/auth/config 返回 code 0",
           response.status_code == 200 and response.get_json().get("code") == 0)
 
-    logged_in = False
-    response = client.post("/api/auth/login",
-                           json={"username": "admin", "password": admin_password})
-    logged_in = response.status_code == 200 and response.get_json().get("code") == 0
-    if logged_in:
-        ok("超管登录接口返回 code 0")
-        response = client.get("/api/auth/me")
-        me = response.get_json().get("data") or {}
-        check("登录态 /api/auth/me 返回当前账号", me.get("username") == "admin")
-        if me.get("role") != "admin":
-            # 已有库里账号角色可能由用户在「站点管理」调整过（例如另设超管），安装程序不擅自改回
-            warn("账号 admin 当前角色为 %s（可能已人工调整），脚本不改动角色" % me.get("role"))
-        response = client.get("/api/system/menus")
-        check("平台接口 /api/system/menus 返回 code 0",
-              response.status_code == 200 and response.get_json().get("code") == 0)
-        response = client.get("/video/api/videos")
-        check("视频子系统接口 /video/api/videos 可查询",
-              response.status_code == 200 and response.get_json().get("code") == 0)
-    else:
-        warn("超管密码已不是本次设置的值（可能已改密），跳过登录态校验；账号存在性已在数据库确认")
+    # 冒烟登录仅在进程内临时关闭验证码，不改动 backend/config.py 的 CAPTCHA_ENABLED。
+    import config as app_config
+    captcha_before = getattr(app_config, "CAPTCHA_ENABLED", False)
+    app_config.CAPTCHA_ENABLED = False
+    try:
+        response = client.post("/api/auth/login",
+                               json={"username": "admin", "password": admin_password})
+        logged_in = response.status_code == 200 and response.get_json().get("code") == 0
+        if logged_in:
+            ok("超管登录接口返回 code 0")
+            response = client.get("/api/auth/me")
+            me = response.get_json().get("data") or {}
+            check("登录态 /api/auth/me 返回当前账号", me.get("username") == "admin")
+            if me.get("role") != "admin":
+                # 已有库里账号角色可能由用户在「站点管理」调整过（例如另设超管），安装程序不擅自改回
+                warn("账号 admin 当前角色为 %s（可能已人工调整），脚本不改动角色" % me.get("role"))
+            response = client.get("/api/system/menus")
+            check("平台接口 /api/system/menus 返回 code 0",
+                  response.status_code == 200 and response.get_json().get("code") == 0)
+            response = client.get("/video/api/videos")
+            check("视频子系统接口 /video/api/videos 可查询",
+                  response.status_code == 200 and response.get_json().get("code") == 0)
+        else:
+            warn("超管密码已不是本次设置的值（可能已改密），跳过登录态校验；账号存在性已在数据库确认")
+    finally:
+        app_config.CAPTCHA_ENABLED = captcha_before
 
     if failures:
         die("验收未通过：%s" % "、".join(failures))
@@ -509,14 +511,12 @@ def summary(args, tables, admin_password):
     print("  数据库    : %s（%s 张表，幂等，未清空任何已有数据）" % (DB_NAME, tables), flush=True)
     print("  超管账号  : admin / %s" % ("你设置的密码" if args.admin_password != "admin123" else "admin123"), flush=True)
     print("  配置文件  : backend\\config.py（全系统共用，随机 SECRET_KEY，DEBUG=False）", flush=True)
-    print("  前端产物  : frontend\\dist（平台） + frontend\\video\\dist（子系统），共用一套配置", flush=True)
+    print("  前端产物  : apps/platform/dist + apps/video/dist + apps/property/dist + apps/school/dist", flush=True)
     print("", flush=True)
-    print("  启动入口  : backend\\video\\venv\\Scripts\\python.exe backend\\app.py（唯一外层入口）", flush=True)
-    print("  平台入口  : http://127.0.0.1:8000/（登录 / 控制台）", flush=True)
-    print("  视频子系统: http://127.0.0.1:8000/video/", flush=True)
-    print("  开发前端  : cd frontend && npm run dev       ->  http://localhost:9000（平台）", flush=True)
-    print("              cd frontend && npm run dev:video  ->  http://localhost:9001（视频）", flush=True)
-    print("              （Vite 只监听 IPv6 localhost，写 127.0.0.1 连不上）", flush=True)
+    print("  启动入口  : backend\\video\\venv\\Scripts\\python.exe backend\\app.py（纯 API 后端，8000 端口）", flush=True)
+    print("  前端托管  : 由外部静态服务器按 /、/video/、/property/、/school/ 托管各 dist，并反代 /api", flush=True)
+    print("  开发前端  : pnpm dev                        ->  http://localhost:9000（平台）", flush=True)
+    print("              pnpm dev:video 等               ->  9001 / 9002 / 9003", flush=True)
     print("", flush=True)
     print("  待办      : 1) 立即修改 admin 默认密码；2) 按需要设置", flush=True)
     print("              REGISTRATION_ENABLED / MEDIA_ROOTS；3) 局域网访问用", flush=True)

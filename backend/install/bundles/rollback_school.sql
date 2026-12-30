@@ -7,7 +7,7 @@
 -- ========================================================================
 
 -- ------------------------------------------------------------------------
--- [1/2] SOURCE: sql/school/rollback_school.sql
+-- [1/2] SOURCE: sql\school\rollback_school.sql
 -- ------------------------------------------------------------------------
 -- 智慧校园平台（school 子系统）回滚脚本
 -- 由 backend/school/schema_def 元数据自动生成。
@@ -207,7 +207,7 @@ DROP TABLE IF EXISTS `sys_campus`;
 SET FOREIGN_KEY_CHECKS = 1;
 
 -- ------------------------------------------------------------------------
--- [2/2] SOURCE: sql/school/rollback_school_system_admin.sql
+-- [2/2] SOURCE: sql\school\rollback_school_system_admin.sql
 -- ------------------------------------------------------------------------
 -- 回滚：schema_school_system_admin.sql
 -- 仅删除本次新增的菜单/组件标识/授权关系；

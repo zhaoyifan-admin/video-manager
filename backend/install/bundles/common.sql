@@ -673,8 +673,9 @@ CREATE TABLE IF NOT EXISTS sys_i18n_en_us_other (
 
 CREATE TABLE IF NOT EXISTS sys_role_menu (
   role_id  INT UNSIGNED NOT NULL COMMENT '角色 ID',
+  customer_id INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '授权所属客户：0 平台方，>0 客户',
   menu_id  INT UNSIGNED NOT NULL COMMENT '菜单 ID（含按钮级权限）',
-  PRIMARY KEY (role_id, menu_id),
+  PRIMARY KEY (customer_id, role_id, menu_id),
   KEY idx_menu (menu_id),
   CONSTRAINT fk_rm_role FOREIGN KEY (role_id) REFERENCES sys_role (id) ON DELETE CASCADE,
   CONSTRAINT fk_rm_menu FOREIGN KEY (menu_id) REFERENCES sys_menu (id) ON DELETE CASCADE
@@ -900,8 +901,9 @@ CREATE TABLE IF NOT EXISTS sys_user_post (
 
 CREATE TABLE IF NOT EXISTS sys_role_dept (
   role_id INT UNSIGNED NOT NULL COMMENT '角色 ID，指向 sys_role.id',
+  customer_id INT UNSIGNED NOT NULL DEFAULT 0 COMMENT '授权所属客户：0 平台方，>0 客户',
   dept_id INT UNSIGNED NOT NULL COMMENT '部门 ID，指向 sys_dept.id',
-  PRIMARY KEY (role_id, dept_id),
+  PRIMARY KEY (customer_id, role_id, dept_id),
   CONSTRAINT fk_rd_role FOREIGN KEY (role_id) REFERENCES sys_role (id) ON DELETE CASCADE,
   CONSTRAINT fk_rd_dept FOREIGN KEY (dept_id) REFERENCES sys_dept (id) ON DELETE CASCADE
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='角色-部门授权：data_scope=CUSTOM 时限定部门集合（P3 消费，P1 先建表）';
@@ -2161,24 +2163,9 @@ UPDATE sys_config
 SET config_value = CAST(config_value AS UNSIGNED) + 1
 WHERE config_key = 'permission_version';
 
--- ==================== 7. 取消平台模板归属（2026-12-07，幂等） ====================
--- 「平台角色模板」虚拟归属(customer_id=0)取消：内置角色统一归属平台运营方(id=1)，
--- 每条角色数据都有真实客户归属可查；跨客户复用走 sys_customer_role 登记记录。
-UPDATE sys_role SET customer_id = 1 WHERE customer_id = 0;
-INSERT IGNORE INTO sys_role_menu (customer_id, role_id, menu_id)
-SELECT 1, role_id, menu_id FROM sys_role_menu WHERE customer_id = 0;
-DELETE FROM sys_role_menu WHERE customer_id = 0;
-INSERT IGNORE INTO sys_role_dept (customer_id, role_id, dept_id)
-SELECT 1, role_id, dept_id FROM sys_role_dept WHERE customer_id = 0;
-DELETE FROM sys_role_dept WHERE customer_id = 0;
--- 内置角色登记给已存在客户（不含平台运营方自身，其已有登记），客户可按需在授权台移除。
-INSERT IGNORE INTO sys_customer_role (customer_id, role_id, role_kind, data_scope, sort_no, enabled_flag)
-SELECT c.id, r.id, 'template', r.data_scope, r.sort_no, 1
-FROM sys_customer c
-JOIN sys_role r ON r.customer_id = 1 AND r.built_in = 1
-WHERE c.id <> 1;
-UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
-WHERE config_key = 'permission_version';
+-- ==================== 7. 取消平台模板归属 ====================
+-- 已移至 schema_customer_role.sql 末尾：该段依赖本脚本建立的 sys_customer_role
+-- 以及 sys_role_menu / sys_role_dept 的 customer_id 客户维度结构，须在其后执行。
 
 -- ------------------------------------------------------------------------
 -- [3/22] SOURCE: sql/common/schema_customer_role.sql
@@ -2337,7 +2324,25 @@ INSERT IGNORE INTO sys_customer_role (customer_id, role_id, role_kind, data_scop
 SELECT 1, r.id, 'template', r.data_scope, r.sort_no, r.status
 FROM sys_role r WHERE r.customer_id = 0;
 
--- ==================== 5. 递增权限缓存版本 ====================
+-- ==================== 5. 取消平台模板归属（2026-12-07，幂等） ====================
+-- 「平台角色模板」虚拟归属(customer_id=0)取消：内置角色统一归属平台运营方(id=1)，
+-- 每条角色数据都有真实客户归属可查；跨客户复用走 sys_customer_role 登记记录。
+-- 依赖本脚本 §1-§4 建立的 sys_customer_role 与客户维度授权结构，故放在 §4.8 之后。
+UPDATE sys_role SET customer_id = 1 WHERE customer_id = 0;
+INSERT IGNORE INTO sys_role_menu (customer_id, role_id, menu_id)
+SELECT 1, role_id, menu_id FROM sys_role_menu WHERE customer_id = 0;
+DELETE FROM sys_role_menu WHERE customer_id = 0;
+INSERT IGNORE INTO sys_role_dept (customer_id, role_id, dept_id)
+SELECT 1, role_id, dept_id FROM sys_role_dept WHERE customer_id = 0;
+DELETE FROM sys_role_dept WHERE customer_id = 0;
+-- 内置角色登记给已存在客户（不含平台运营方自身，其已有登记），客户可按需在授权台移除。
+INSERT IGNORE INTO sys_customer_role (customer_id, role_id, role_kind, data_scope, sort_no, enabled_flag)
+SELECT c.id, r.id, 'template', r.data_scope, r.sort_no, 1
+FROM sys_customer c
+JOIN sys_role r ON r.customer_id = 1 AND r.built_in = 1
+WHERE c.id <> 1;
+
+-- ==================== 6. 递增权限缓存版本 ====================
 UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
 WHERE config_key = 'permission_version';
 
@@ -2923,7 +2928,8 @@ INSERT IGNORE INTO sys_menu_component (sub_code, component_key, component_path, 
 INSERT INTO sys_menu
   (menu_code, parent_id, menu_type, title, route_path, component_key, permission_code,
    visible_flag, cache_flag, sort_no, status, sub_code)
-SELECT 'property-system', 293, 'DIR', '系统管理', '', '', '', 0, 0, 618, 1, 'property'
+SELECT 'property-system', COALESCE((SELECT id FROM sys_menu WHERE menu_code = 'property-root'), 0),
+       'DIR', '系统管理', '', '', '', 0, 0, 618, 1, 'property'
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'property-system');
 INSERT INTO sys_menu
   (menu_code, parent_id, menu_type, title, route_path, component_key, permission_code,
@@ -2953,7 +2959,7 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'property-system-user
 INSERT INTO sys_menu
   (menu_code, parent_id, menu_type, title, route_path, component_key, permission_code,
    visible_flag, cache_flag, sort_no, status, sub_code)
-SELECT 'school-system', 491, 'DIR', '系统管理', '', '', '', 0, 0, 790, 1, 'school'
+SELECT 'school-system', 0, 'DIR', '系统管理', '', '', '', 0, 0, 790, 1, 'school'
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system');
 
 -- 4.1) 存量清理：早期版本在此种下的校务菜单/按钮/组件注册已全部废弃——

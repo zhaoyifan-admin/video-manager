@@ -31,7 +31,8 @@ INSERT IGNORE INTO sys_menu_component (sub_code, component_key, component_path, 
 INSERT INTO sys_menu
   (menu_code, parent_id, menu_type, title, route_path, component_key, permission_code,
    visible_flag, cache_flag, sort_no, status, sub_code)
-SELECT 'property-system', 293, 'DIR', '系统管理', '', '', '', 0, 0, 618, 1, 'property'
+SELECT 'property-system', COALESCE((SELECT id FROM sys_menu WHERE menu_code = 'property-root'), 0),
+       'DIR', '系统管理', '', '', '', 0, 0, 618, 1, 'property'
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'property-system');
 INSERT INTO sys_menu
   (menu_code, parent_id, menu_type, title, route_path, component_key, permission_code,
@@ -61,7 +62,7 @@ WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'property-system-user
 INSERT INTO sys_menu
   (menu_code, parent_id, menu_type, title, route_path, component_key, permission_code,
    visible_flag, cache_flag, sort_no, status, sub_code)
-SELECT 'school-system', 491, 'DIR', '系统管理', '', '', '', 0, 0, 790, 1, 'school'
+SELECT 'school-system', 0, 'DIR', '系统管理', '', '', '', 0, 0, 790, 1, 'school'
 WHERE NOT EXISTS (SELECT 1 FROM sys_menu WHERE menu_code = 'school-system');
 
 -- 4.1) 存量清理：早期版本在此种下的校务菜单/按钮/组件注册已全部废弃——

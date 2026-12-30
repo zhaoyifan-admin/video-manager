@@ -892,4 +892,21 @@ onMounted(() => {
 .catalog-footnote p { margin: 0 0 6px; }
 .catalog-footnote p:last-child { margin-bottom: 0; }
 .catalog-footnote b { color: var(--nf-text-primary); }
+
+/* 隐藏款卡片是固定浅金底，文字须锁深色，避免深色主题下浅色主题字压浅底看不清 */
+.catalog-style.is-secret .catalog-style__name,
+.catalog-style.is-secret.is-owned .catalog-style__name {
+  color: #78350f; font-weight: 650;
+}
+.catalog-style.is-secret.is-owned .catalog-style__name { color: #9a3412; }
+.catalog-style.is-secret .catalog-style__sub { color: #92400e; }
+.catalog-style.is-secret .catalog-style__no {
+  color: #92400e; background: rgba(180, 83, 9, .12);
+}
+.catalog-style.is-secret .catalog-style__own:not(.is-checked) {
+  background: rgba(255, 255, 255, .88); color: #92400e;
+}
+.catalog-style.is-secret .catalog-style__own:not(.is-checked):hover {
+  background: #fff; color: #78350f;
+}
 </style>

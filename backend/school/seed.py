@@ -258,8 +258,8 @@ def seed_menus() -> dict[str, int]:
             "INSERT INTO sys_menu (menu_code, parent_id, parent_code, menu_type, title, "
             "route_path, component_key, redirect_path, icon_key, permission_code, link_url, "
             "visible_flag, cache_flag, sort_no, status, sub_code, created_at, component_props, "
-            "route_hidden, is_home) VALUES (%s, %s, %s, %s, %s, %s, %s, '', %s, '', "
-            "1, 0, %s, 1, 'school', %s, '{}', 0, %s)",
+            "route_hidden, is_home) VALUES (%s, %s, %s, %s, %s, %s, %s, '', %s, %s, "
+            "'', 1, 0, %s, 1, 'school', %s, '{}', 0, %s)",
             (code, parent_id, parent_code, menu_type, title, route_path, component_key,
              MENU_ICONS.get(code, ""), permission_code, node_sort or sort_no, _now(),
              1 if code == "school-dashboard" else 0))

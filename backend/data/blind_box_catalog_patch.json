@@ -8,6 +8,210 @@
           "POP MART 官网",
           "泡泡玛特官方公众号"
         ]
+      },
+      {
+        "seriesNo": 98,
+        "styles": [
+          {
+            "styleName": "宇航员",
+            "styleEn": "Astronaut",
+            "weight": "81.5g",
+            "isSecret": false,
+            "artUrl": ""
+          },
+          {
+            "styleName": "喷射男孩",
+            "styleEn": "Jet Boy",
+            "weight": "88.5g",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i1/2206496692123/O1CN01a8WziI1RYNaPkTVkA_!!2206496692123.jpg_.webp"
+          },
+          {
+            "styleName": "探测男孩",
+            "styleEn": "Explorer",
+            "weight": "86.6g",
+            "isSecret": false,
+            "artUrl": ""
+          },
+          {
+            "styleName": "喵星太空人",
+            "styleEn": "Kitty Space Boy",
+            "weight": "87.5g",
+            "isSecret": false,
+            "artUrl": ""
+          },
+          {
+            "styleName": "飞碟男孩",
+            "styleEn": "UFO Boy",
+            "weight": "93.0g",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i4/2206496692123/O1CN01x0MqFu1RYNaTqklGx_!!2206496692123.jpg_.webp"
+          },
+          {
+            "styleName": "火箭男孩",
+            "styleEn": "Rocket Boy",
+            "weight": "90.5g",
+            "isSecret": false,
+            "artUrl": ""
+          },
+          {
+            "styleName": "花卉星人",
+            "styleEn": "Flower Boy",
+            "weight": "85.0g",
+            "isSecret": false,
+            "artUrl": ""
+          },
+          {
+            "styleName": "航空博士",
+            "styleEn": "Doctor of Aeronautics",
+            "weight": "88.8g",
+            "isSecret": false,
+            "artUrl": ""
+          },
+          {
+            "styleName": "地球宝宝",
+            "styleEn": "Earth Baby",
+            "weight": "89.5g",
+            "isSecret": false,
+            "artUrl": ""
+          },
+          {
+            "styleName": "电气星人",
+            "styleEn": "Electric Boy",
+            "weight": "86.5g",
+            "isSecret": false,
+            "artUrl": ""
+          },
+          {
+            "styleName": "魔怪星人",
+            "styleEn": "Monster Boy",
+            "weight": "89.0g",
+            "isSecret": false,
+            "artUrl": ""
+          },
+          {
+            "styleName": "纸盒太空男孩",
+            "styleEn": "Astronaut Coser",
+            "weight": "91.2g",
+            "isSecret": false,
+            "artUrl": ""
+          },
+          {
+            "styleName": "宇宙男孩",
+            "styleEn": "Cosmic Boy / 隐藏款",
+            "weight": "114.5g",
+            "isSecret": true,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i3/2206496692123/O1CN01gTN9cl1RYNhovWUFm_!!2206496692123.jpg_.webp"
+          }
+        ]
+      },
+      {
+        "seriesNo": 227,
+        "seriesKey": "popmart-227",
+        "title": "DIMOO 迪莫 - DIMOO 宠物度假系列",
+        "ipCategory": "DIMOO 迪莫",
+        "isOnSale": false,
+        "hasOfficialArt": false,
+        "isIpPlaceholder": false,
+        "coverArt": "https://gw.alicdn.com/bao/uploaded/i4/2206496692123/O1CN01cxiVjO1RYNbJV7mAO_!!2206496692123.jpg_.webp",
+        "coverOrigin": "主题占位",
+        "sources": [
+          "POP MART 官方公众号"
+        ],
+        "date": "2021-08-17",
+        "styles": [
+          {
+            "styleName": "兔兔溜溜车",
+            "styleEn": "Rabbit Tricycle",
+            "weight": "",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i4/2206496692123/O1CN01bQPq2z1RYNaNWoVBj_!!2206496692123.jpg_.webp"
+          },
+          {
+            "styleName": "猫猫试睡员",
+            "styleEn": "Mattress Tester",
+            "weight": "",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i4/2206496692123/O1CN01wlxEbU1RYNaKfBdXL_!!2206496692123.jpg_.webp"
+          },
+          {
+            "styleName": "仓鼠建筑师",
+            "styleEn": "Hamsters Architect",
+            "weight": "",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i2/2206496692123/O1CN01NatLwA1RYNaTnzIah_!!2206496692123.jpg_.webp"
+          },
+          {
+            "styleName": "泡泡水手",
+            "styleEn": "Bubble Sailor",
+            "weight": "",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i4/2206496692123/O1CN01Wo9vkQ1RYNaJ8XtBy_!!2206496692123.jpg_.webp"
+          },
+          {
+            "styleName": "狗狗培育员",
+            "styleEn": "Puppy Bather",
+            "weight": "",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i4/2206496692123/O1CN01KBWV991RYNaQxr0Wf_!!2206496692123.jpg_.webp"
+          },
+          {
+            "styleName": "鸭鸭船长",
+            "styleEn": "Duck Captain",
+            "weight": "",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i4/2206496692123/O1CN01jzrXng1RYNaKf9HxJ_!!2206496692123.jpg_.webp"
+          },
+          {
+            "styleName": "牧场捕手",
+            "styleEn": "Ranch Catcher",
+            "weight": "",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i3/2206496692123/O1CN01ItiE2V1RYNaNWkwg7_!!2206496692123.jpg_.webp"
+          },
+          {
+            "styleName": "情书信使",
+            "styleEn": "Love Letter Courier",
+            "weight": "",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i1/2206496692123/O1CN018AJlnD1RYNaRvdlmd_!!2206496692123.jpg_.webp"
+          },
+          {
+            "styleName": "青蛙园丁",
+            "styleEn": "Frog Gardener",
+            "weight": "",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i3/2206496692123/O1CN01HxGguZ1RYNaRuJKTG_!!2206496692123.jpg_.webp"
+          },
+          {
+            "styleName": "小猪派对",
+            "styleEn": "Party for Piggy",
+            "weight": "",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i4/2206496692123/O1CN01JMVuwG1RYNaLM5Myb_!!2206496692123.jpg_.webp"
+          },
+          {
+            "styleName": "夏日柠檬",
+            "styleEn": "Summer Lemon Tea",
+            "weight": "",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i4/2206496692123/O1CN01Suq9Jc1RYNaUWRIqm_!!2206496692123.jpg_.webp"
+          },
+          {
+            "styleName": "飞盘投手",
+            "styleEn": "Frisbee Player",
+            "weight": "",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i1/2206496692123/O1CN013LlceQ1RYNaPhbL5m_!!2206496692123.jpg_.webp"
+          },
+          {
+            "styleName": "森乐指挥家",
+            "styleEn": "Forest Conductor / 隐藏款",
+            "weight": "",
+            "isSecret": true,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i4/2217617528355/O1CN01E38oVh2BaeHm9qwYP_!!2217617528355.jpg_.webp"
+          }
+        ]
       }
     ]
   },

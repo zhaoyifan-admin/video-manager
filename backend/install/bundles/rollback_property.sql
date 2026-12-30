@@ -7,7 +7,7 @@
 -- ========================================================================
 
 -- ------------------------------------------------------------------------
--- [1/4] SOURCE: sql/property/rollback_property_route.sql
+-- [1/4] SOURCE: sql\property\rollback_property_route.sql
 -- ------------------------------------------------------------------------
 -- 物业路由后端化回滚：清除本次新增的隐藏菜单与授权，恢复原组件标识。
 -- 新增列 component_props / route_hidden 保留为空，不影响原逻辑。
@@ -33,7 +33,7 @@ UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
  WHERE config_key = 'permission_version';
 
 -- ------------------------------------------------------------------------
--- [2/4] SOURCE: sql/property/rollback_property_menu_children.sql
+-- [2/4] SOURCE: sql\property\rollback_property_menu_children.sql
 -- ------------------------------------------------------------------------
 -- 回滚 schema_property_menu_children.sql：6 个子资源页恢复为 hidden。幂等。
 
@@ -50,7 +50,7 @@ SET config_value = CAST(config_value AS UNSIGNED) + 1
 WHERE config_key = 'permission_version';
 
 -- ------------------------------------------------------------------------
--- [3/4] SOURCE: sql/property/rollback_property_menu_dir.sql
+-- [3/4] SOURCE: sql\property\rollback_property_menu_dir.sql
 -- ------------------------------------------------------------------------
 -- ============================================================================
 -- 回滚 schema_property_menu_dir.sql：恢复两个菜单为 MENU，按钮回挂原菜单。
@@ -88,7 +88,7 @@ SET config_value = CAST(config_value AS UNSIGNED) + 1
 WHERE config_key = 'permission_version';
 
 -- ------------------------------------------------------------------------
--- [4/4] SOURCE: sql/property/rollback_property_menu.sql
+-- [4/4] SOURCE: sql\property\rollback_property_menu.sql
 -- ------------------------------------------------------------------------
 -- ============================================================================
 -- 回滚 schema_property_menu.sql：物业侧栏接 sys_menu 的菜单结构修正。
