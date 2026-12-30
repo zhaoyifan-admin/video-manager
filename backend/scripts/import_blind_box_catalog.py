@@ -22,6 +22,7 @@ BACKEND = Path(__file__).resolve().parent.parent
 DATA_FILE = BACKEND / "data" / "blind_box_catalog.json"
 PATCH_FILE = BACKEND / "data" / "blind_box_catalog_patch.json"
 SECRET_RE = re.compile(r"隐藏|隱藏|惊喜|驚喜|Secret|异色|異色|特别款|特別款")
+CLEARBOX_RE = re.compile(r"clearbox|clear\s*box", re.I)
 
 
 def apply_patch(dataset: dict) -> dict:
@@ -44,6 +45,24 @@ def apply_patch(dataset: dict) -> dict:
             else:
                 series_list.append(dict(item))
                 index[no] = series_list[-1]
+    return dataset
+
+
+def strip_clearbox_art(dataset: dict) -> dict:
+    """剔除 ClearBox 来源图片与来源标记，避免错配图进入图鉴；原地清理并返回数据集。"""
+    for brand, payload in dataset.items():
+        for series in payload.get("series", []):
+            hit = (CLEARBOX_RE.search(series.get("coverArt") or "")
+                   or CLEARBOX_RE.search(series.get("coverOrigin") or "")
+                   or CLEARBOX_RE.search(json.dumps(series.get("sources", []), ensure_ascii=False)))
+            if hit:
+                series["coverArt"] = ""
+                series["coverOrigin"] = ""
+                series["hasOfficialArt"] = False
+                series["sources"] = [s for s in series.get("sources", []) if not CLEARBOX_RE.search(s)]
+            for style in series.get("styles", []):
+                if CLEARBOX_RE.search(style.get("artUrl") or ""):
+                    style["artUrl"] = ""
     return dataset
 
 
@@ -154,7 +173,8 @@ def import_dataset(dataset: dict, cfg: dict) -> None:
             for brand, payload in dataset.items():
                 for series in payload["series"]:
                     styles = series["styles"]
-                    secret_count = sum(1 for s in styles if s["isSecret"])
+                    secret_count = series.get("secretCount", sum(1 for s in styles if s["isSecret"]))
+                    style_count = series.get("styleCount", len(styles))
                     cur.execute(
                         """INSERT INTO catalog_series
                            (brand, series_no, series_key, title, ip_category, is_on_sale,
@@ -174,7 +194,7 @@ def import_dataset(dataset: dict, cfg: dict) -> None:
                          int(series["hasOfficialArt"]), int(series["isIpPlaceholder"]),
                          series["coverArt"], series["coverOrigin"],
                          json.dumps(series["sources"], ensure_ascii=False), series["date"],
-                         len(styles), secret_count),
+                         style_count, secret_count),
                     )
                     series_id = cur.lastrowid
                     if not series_id:
@@ -220,7 +240,7 @@ def main() -> None:
         html_dir = Path(args.from_html) if args.from_html else (
             Path.home() / "WorkBuddy" / "2026-12-29-10-58-34"
         )
-        dataset = apply_patch(extract_from_html(html_dir))
+        dataset = strip_clearbox_art(apply_patch(extract_from_html(html_dir)))
         DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
         DATA_FILE.write_text(json.dumps(dataset, ensure_ascii=False), encoding="utf-8")
         for brand, payload in dataset.items():
@@ -229,7 +249,7 @@ def main() -> None:
         if not args.mysql_import:
             return
 
-    dataset = apply_patch(json.loads(DATA_FILE.read_text(encoding="utf-8")))
+    dataset = strip_clearbox_art(apply_patch(json.loads(DATA_FILE.read_text(encoding="utf-8"))))
     cfg = load_db_config()
     if args.mysql_password:
         cfg["password"] = args.mysql_password

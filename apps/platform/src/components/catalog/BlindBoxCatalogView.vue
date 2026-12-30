@@ -435,7 +435,11 @@ onMounted(() => {
 
       <div v-loading="loading" class="catalog-list">
         <section v-for="series in items" :key="series.id" class="catalog-series">
-          <div class="catalog-series__head" @click="toggleSeries(series)">
+          <div
+              class="catalog-series__head"
+              :class="{'is-owned': series.ownedCount > 0, 'is-complete': series.isComplete}"
+              @click="toggleSeries(series)"
+          >
             <img
                 class="catalog-series__cover"
                 :src="series.coverArt || fallbackArt(series)"
@@ -456,7 +460,10 @@ onMounted(() => {
             <span v-if="series.boxPrice > 0" class="catalog-tag catalog-tag--price">
               ¥{{ series.boxPrice.toFixed(2) }}/端
             </span>
-            <span class="catalog-tag catalog-tag--progress" :class="{'is-complete': series.isComplete}">
+            <span
+                class="catalog-tag catalog-tag--progress"
+                :class="{'is-owned': series.ownedCount > 0 && !series.isComplete, 'is-complete': series.isComplete}"
+            >
               {{ series.isComplete ? '已集齐' : `已拥有 ${series.ownedCount}/${series.styleCount}` }}
             </span>
             <span class="catalog-series__bar" :title="`收集进度 ${series.progress}%`">
@@ -652,13 +659,33 @@ onMounted(() => {
   background: var(--nf-bg-card); border-radius: 12px; overflow: hidden;
 }
 .catalog-series__head {
+  position: relative;
   display: flex; align-items: center; gap: 10px; padding: 12px 16px;
   cursor: pointer; user-select: none;
+  transition: background .22s ease, box-shadow .22s ease;
 }
-.catalog-series__head:hover { background: var(--nf-bg-subtle); }
+.catalog-series__head::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: transparent; transition: background .22s ease;
+}
+.catalog-series__head:hover {
+  background: color-mix(in srgb, var(--el-color-primary) 5%, var(--nf-bg-card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 16%, transparent);
+}
+.catalog-series__head:hover::before { background: var(--el-color-primary); }
+.catalog-series__head:hover .catalog-series__title,
+.catalog-series__head:hover .catalog-arrow { color: var(--el-color-primary); }
+.catalog-series__head.is-owned::before {
+  background: color-mix(in srgb, var(--el-color-primary) 55%, transparent);
+}
+.catalog-series__head.is-complete::before { background: #10b981; }
 .catalog-series__cover {
   width: 56px; height: 56px; flex: none; border-radius: 8px; object-fit: cover;
   background: var(--nf-bg-subtle); cursor: zoom-in;
+  transition: transform .22s ease, box-shadow .22s ease;
+}
+.catalog-series__head:hover .catalog-series__cover {
+  transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0, 0, 0, .08);
 }
 .catalog-no {
   font-size: 12px; font-weight: 700; min-width: 34px; height: 24px;
@@ -666,7 +693,10 @@ onMounted(() => {
   color: var(--el-color-primary);
   background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
 }
-.catalog-series__title { font-size: 15px; font-weight: 600; flex: 1; min-width: 120px; }
+.catalog-series__title {
+  font-size: 15px; font-weight: 600; flex: 1; min-width: 120px;
+  transition: color .22s ease;
+}
 .catalog-tag {
   font-size: 11px; padding: 3px 8px; border-radius: 999px; white-space: nowrap;
   background: var(--nf-bg-subtle); color: var(--nf-text-secondary);
@@ -677,20 +707,29 @@ onMounted(() => {
 .catalog-tag--src { background: #f5f3ff; color: #6d28d9; }
 .catalog-tag--price { background: #fff7ed; color: #c2410c; font-weight: 600; }
 .catalog-tag--progress {
-  background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+  background: var(--nf-bg-subtle); color: var(--nf-text-secondary); font-weight: 500;
+  transition: background .22s ease, color .22s ease;
+}
+.catalog-tag--progress.is-owned {
+  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
   color: var(--el-color-primary); font-weight: 600;
 }
-.catalog-tag--progress.is-complete { background: #ecfdf5; color: #047857; }
+.catalog-tag--progress.is-complete { background: #ecfdf5; color: #047857; font-weight: 600; }
+.catalog-tag--progress.is-complete::before { content: '✓ '; }
 .catalog-series__bar {
   width: 56px; height: 5px; flex: none; border-radius: 999px;
   background: var(--nf-bg-subtle); overflow: hidden;
 }
 .catalog-series__bar i {
   display: block; height: 100%; border-radius: 999px;
-  background: var(--el-color-primary); transition: width .3s ease;
+  background: var(--el-color-primary); transition: width .3s ease, background .22s ease;
 }
+.catalog-series__head.is-complete .catalog-series__bar i { background: #10b981; }
 .catalog-actions { display: flex; align-items: center; gap: 6px; flex: none; }
-.catalog-arrow { font-size: 12px; color: var(--nf-text-secondary); transition: transform .18s; }
+.catalog-arrow {
+  font-size: 12px; color: var(--nf-text-secondary);
+  transition: transform .18s ease, color .22s ease;
+}
 .catalog-arrow.is-closed { transform: rotate(-90deg); }
 
 .catalog-series__body { padding: 0 16px 14px; }
@@ -701,11 +740,15 @@ onMounted(() => {
 .catalog-style {
   display: flex; align-items: flex-start; gap: 8px; border-radius: 8px;
   padding: 8px 10px; background: var(--nf-bg-subtle);
+  transition: background .2s ease, box-shadow .2s ease;
 }
+.catalog-style:hover { box-shadow: 0 2px 8px rgba(0, 0, 0, .05); }
 .catalog-style.is-secret { background: #fff7e6; }
 .catalog-style.is-owned {
   background: color-mix(in srgb, var(--el-color-primary) 9%, var(--nf-bg-subtle));
+  box-shadow: inset 2px 0 0 var(--el-color-primary);
 }
+.catalog-style.is-owned .catalog-style__name { color: var(--el-color-primary); }
 .catalog-style__art {
   width: 42px; height: 42px; flex: none; border-radius: 6px; object-fit: cover; cursor: zoom-in;
 }
@@ -716,11 +759,18 @@ onMounted(() => {
   border: 0; cursor: pointer; border-radius: 999px;
   padding: 4px 9px; font-size: 11px; white-space: nowrap;
   background: var(--nf-bg-card); color: var(--nf-text-secondary);
-  transition: background .2s ease, color .2s ease;
+  transition: background .2s ease, color .2s ease, box-shadow .2s ease;
 }
-.catalog-style__own:hover { color: var(--el-color-primary); }
+.catalog-style__own:hover {
+  background: color-mix(in srgb, var(--el-color-primary) 10%, var(--nf-bg-card));
+  color: var(--el-color-primary);
+}
 .catalog-style__own.is-checked { background: var(--el-color-primary); color: #fff; font-weight: 600; }
-.catalog-style__name { font-size: 13px; font-weight: 550; line-height: 1.4; }
+.catalog-style__own.is-checked:hover {
+  background: color-mix(in srgb, var(--el-color-primary) 82%, #000);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--el-color-primary) 30%, transparent);
+}
+.catalog-style__name { font-size: 13px; font-weight: 550; line-height: 1.4; transition: color .2s ease; }
 .catalog-style__sub { font-size: 11px; color: var(--nf-text-secondary); margin-top: 2px; }
 .catalog-style__price { color: #c2410c; font-weight: 600; }
 .catalog-style__price span { font-weight: 400; opacity: .75; }
