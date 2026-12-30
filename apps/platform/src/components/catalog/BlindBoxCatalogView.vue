@@ -256,7 +256,8 @@ const onUpdate = async (
     loading?: () => void,
 ): Promise<void> => {
   try {
-    const {id, ...payload} = normalizeForm(form)
+    const {id} = form
+    const payload = normalizeForm(form)
     await updateCatalogSeries(Number(id), payload)
     ElMessage.success('系列已更新')
     done?.()
@@ -492,7 +493,7 @@ onMounted(() => {
             <div class="catalog-styles">
               <div v-for="style in series.styles" :key="style.styleNo" class="catalog-style"
                    :class="{'is-secret': style.isSecret, 'is-owned': style.id != null && ownedIds.has(style.id)}">
-                <img v-if="style.artUrl" class="catalog-style__art" :src="style.artUrl"
+                <img class="catalog-style__art" :src="style.artUrl"
                      :alt="style.styleName" title="点击预览大图" loading="lazy"
                      @click.stop="openSeriesPreview(series, style)"
                      @error="($event.target as HTMLImageElement).remove()">
@@ -659,39 +660,81 @@ onMounted(() => {
   background: var(--nf-bg-card); border-radius: 12px; overflow: hidden;
 }
 .catalog-series__head {
-  position: relative;
+  position: relative; overflow: hidden;
   display: flex; align-items: center; gap: 10px; padding: 12px 16px;
   cursor: pointer; user-select: none;
   transition: background .22s ease, box-shadow .22s ease;
 }
+/* 收藏卡斜纹，与款式卡视觉统一，取代原有左侧竖条 */
 .catalog-series__head::before {
-  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
-  background: transparent; transition: background .22s ease;
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(135deg,
+    transparent 0 12px,
+    color-mix(in srgb, var(--el-color-primary) 3%, transparent) 12px 13px);
+  transition: background .22s ease;
+}
+.catalog-series__head > * { position: relative; z-index: 1; }
+.catalog-series__head.is-owned {
+  background: linear-gradient(120deg,
+    color-mix(in srgb, var(--el-color-primary) 9%, var(--nf-bg-card)) 0%,
+    var(--nf-bg-card) 72%);
+}
+.catalog-series__head.is-complete {
+  background: linear-gradient(120deg, #ecfdf5 0%, var(--nf-bg-card) 72%);
 }
 .catalog-series__head:hover {
-  background: color-mix(in srgb, var(--el-color-primary) 5%, var(--nf-bg-card));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 16%, transparent);
+  background:
+    radial-gradient(circle at 96% 0%, color-mix(in srgb, var(--el-color-primary) 24%, transparent) 0%, transparent 52%),
+    linear-gradient(120deg,
+      color-mix(in srgb, var(--el-color-primary) 16%, var(--nf-bg-card)) 0%,
+      color-mix(in srgb, var(--el-color-primary) 7%, var(--nf-bg-card)) 100%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 30%, transparent),
+              0 4px 16px color-mix(in srgb, var(--el-color-primary) 14%, transparent);
 }
-.catalog-series__head:hover::before { background: var(--el-color-primary); }
+.catalog-series__head.is-complete:hover {
+  background: radial-gradient(circle at 96% 0%, #d1fae5 0%, transparent 52%),
+              linear-gradient(120deg, #d1fae5 0%, #ecfdf5 100%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #10b981 32%, transparent),
+              0 4px 16px color-mix(in srgb, #10b981 16%, transparent);
+}
+.catalog-series__head:hover::before {
+  background: repeating-linear-gradient(135deg,
+    transparent 0 12px,
+    color-mix(in srgb, var(--el-color-primary) 8%, transparent) 12px 13px);
+}
+.catalog-series__head.is-complete:hover::before {
+  background: repeating-linear-gradient(135deg,
+    transparent 0 12px,
+    color-mix(in srgb, #10b981 9%, transparent) 12px 13px);
+}
 .catalog-series__head:hover .catalog-series__title,
 .catalog-series__head:hover .catalog-arrow { color: var(--el-color-primary); }
-.catalog-series__head.is-owned::before {
-  background: color-mix(in srgb, var(--el-color-primary) 55%, transparent);
+.catalog-series__head:hover .catalog-series__title { font-weight: 650; }
+.catalog-series__head:hover .catalog-arrow:not(.is-closed) { transform: translateX(2px); }
+.catalog-series__head:hover .catalog-no {
+  background: color-mix(in srgb, var(--el-color-primary) 22%, transparent);
 }
-.catalog-series__head.is-complete::before { background: #10b981; }
+.catalog-series__head.is-complete:hover .catalog-series__title,
+.catalog-series__head.is-complete:hover .catalog-arrow { color: #047857; }
+.catalog-series__head.is-complete:hover .catalog-no {
+  color: #047857; background: color-mix(in srgb, #10b981 20%, transparent);
+}
 .catalog-series__cover {
   width: 56px; height: 56px; flex: none; border-radius: 8px; object-fit: cover;
   background: var(--nf-bg-subtle); cursor: zoom-in;
   transition: transform .22s ease, box-shadow .22s ease;
 }
 .catalog-series__head:hover .catalog-series__cover {
-  transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0, 0, 0, .08);
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--el-color-primary) 28%, transparent),
+              0 2px 6px rgba(0, 0, 0, .08);
 }
 .catalog-no {
   font-size: 12px; font-weight: 700; min-width: 34px; height: 24px;
   display: inline-flex; align-items: center; justify-content: center; border-radius: 6px;
   color: var(--el-color-primary);
   background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+  transition: background .22s ease, color .22s ease;
 }
 .catalog-series__title {
   font-size: 15px; font-weight: 600; flex: 1; min-width: 120px;
@@ -738,21 +781,77 @@ onMounted(() => {
   gap: 8px; padding-top: 10px;
 }
 .catalog-style {
-  display: flex; align-items: flex-start; gap: 8px; border-radius: 8px;
-  padding: 8px 10px; background: var(--nf-bg-subtle);
-  transition: background .2s ease, box-shadow .2s ease;
+  position: relative; overflow: hidden;
+  display: flex; align-items: flex-start; gap: 8px; border-radius: 10px;
+  padding: 9px 10px 9px 13px;
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--nf-bg-card) 96%, var(--el-color-primary)) 0%,
+    var(--nf-bg-subtle) 100%);
+  transition: background .22s ease, box-shadow .22s ease, transform .22s ease;
 }
-.catalog-style:hover { box-shadow: 0 2px 8px rgba(0, 0, 0, .05); }
-.catalog-style.is-secret { background: #fff7e6; }
+/* 收藏卡斜向暗纹：低对比度票券质感，不干扰正文 */
+.catalog-style::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(135deg,
+    transparent 0 10px,
+    color-mix(in srgb, var(--el-color-primary) 4%, transparent) 10px 11px);
+}
+.catalog-style > * { position: relative; z-index: 1; }
+.catalog-style:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--el-color-primary) 18%, transparent),
+              0 1px 3px rgba(0, 0, 0, .04);
+}
+.catalog-style.is-secret {
+  background: radial-gradient(circle at 92% 12%, #fef3c7 0%, transparent 46%),
+              linear-gradient(135deg, #fffbeb 0%, #fff7e6 100%);
+}
 .catalog-style.is-owned {
-  background: color-mix(in srgb, var(--el-color-primary) 9%, var(--nf-bg-subtle));
-  box-shadow: inset 2px 0 0 var(--el-color-primary);
+  padding-left: 10px;
+  background:
+    radial-gradient(circle at 94% 8%, color-mix(in srgb, var(--el-color-primary) 30%, transparent) 0%, transparent 46%),
+    linear-gradient(120deg,
+      color-mix(in srgb, var(--el-color-primary) 24%, var(--nf-bg-card)) 0%,
+      color-mix(in srgb, var(--el-color-primary) 13%, var(--nf-bg-subtle)) 58%,
+      color-mix(in srgb, var(--el-color-primary) 7%, var(--nf-bg-subtle)) 100%);
 }
-.catalog-style.is-owned .catalog-style__name { color: var(--el-color-primary); }
+/* 已拥有卡片斜纹与主色同步加深，强化藏品卡质感 */
+.catalog-style.is-owned::before {
+  background: repeating-linear-gradient(135deg,
+    transparent 0 10px,
+    color-mix(in srgb, var(--el-color-primary) 9%, transparent) 10px 11px);
+}
+/* 右下角收藏印记，作为「已拥有」的背景语义 */
+.catalog-style.is-owned::after {
+  content: '✓'; position: absolute; right: -4px; bottom: -12px;
+  width: 48px; height: 48px; border-radius: 50%; pointer-events: none;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 19px; font-weight: 700; transform: rotate(-14deg);
+  color: color-mix(in srgb, var(--el-color-primary) 34%, transparent);
+  background: color-mix(in srgb, var(--el-color-primary) 14%, transparent);
+}
+.catalog-style.is-secret.is-owned {
+  background: radial-gradient(circle at 92% 12%, #fcd34d 0%, transparent 50%),
+              linear-gradient(120deg, #fef3c7 0%, #fff1d6 58%, #fff7e6 100%);
+}
+.catalog-style.is-owned .catalog-style__name {
+  color: var(--el-color-primary); font-weight: 650;
+}
 .catalog-style__art {
-  width: 42px; height: 42px; flex: none; border-radius: 6px; object-fit: cover; cursor: zoom-in;
+  width: 42px; height: 42px; flex: none; border-radius: 7px; object-fit: cover; cursor: zoom-in;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .08), inset 0 0 0 1px rgba(255, 255, 255, .35);
 }
-.catalog-style__no { font-size: 11px; color: var(--nf-text-secondary); min-width: 18px; padding-top: 2px; }
+.catalog-style__no {
+  font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums;
+  color: var(--nf-text-secondary); min-width: 24px; text-align: center;
+  padding: 2px 5px; margin-top: 1px; border-radius: 5px;
+  background: color-mix(in srgb, var(--nf-text-secondary) 8%, transparent);
+  transition: background .22s ease, color .22s ease;
+}
+.catalog-style.is-owned .catalog-style__no {
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 22%, transparent);
+}
 .catalog-style__info { min-width: 0; flex: 1; }
 .catalog-style__own {
   margin-left: auto; flex: none; align-self: center;
@@ -765,10 +864,16 @@ onMounted(() => {
   background: color-mix(in srgb, var(--el-color-primary) 10%, var(--nf-bg-card));
   color: var(--el-color-primary);
 }
-.catalog-style__own.is-checked { background: var(--el-color-primary); color: #fff; font-weight: 600; }
+.catalog-style__own.is-checked {
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--el-color-primary) 88%, #fff 12%),
+    var(--el-color-primary));
+  color: #fff; font-weight: 600;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--el-color-primary) 30%, transparent);
+}
 .catalog-style__own.is-checked:hover {
   background: color-mix(in srgb, var(--el-color-primary) 82%, #000);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--el-color-primary) 30%, transparent);
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--el-color-primary) 38%, transparent);
 }
 .catalog-style__name { font-size: 13px; font-weight: 550; line-height: 1.4; transition: color .2s ease; }
 .catalog-style__sub { font-size: 11px; color: var(--nf-text-secondary); margin-top: 2px; }
