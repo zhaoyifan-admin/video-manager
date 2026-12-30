@@ -10,102 +10,6 @@
         ]
       },
       {
-        "seriesNo": 98,
-        "styles": [
-          {
-            "styleName": "宇航员",
-            "styleEn": "Astronaut",
-            "weight": "81.5g",
-            "isSecret": false,
-            "artUrl": ""
-          },
-          {
-            "styleName": "喷射男孩",
-            "styleEn": "Jet Boy",
-            "weight": "88.5g",
-            "isSecret": false,
-            "artUrl": "https://gw.alicdn.com/bao/uploaded/i1/2206496692123/O1CN01a8WziI1RYNaPkTVkA_!!2206496692123.jpg_.webp"
-          },
-          {
-            "styleName": "探测男孩",
-            "styleEn": "Explorer",
-            "weight": "86.6g",
-            "isSecret": false,
-            "artUrl": ""
-          },
-          {
-            "styleName": "喵星太空人",
-            "styleEn": "Kitty Space Boy",
-            "weight": "87.5g",
-            "isSecret": false,
-            "artUrl": ""
-          },
-          {
-            "styleName": "飞碟男孩",
-            "styleEn": "UFO Boy",
-            "weight": "93.0g",
-            "isSecret": false,
-            "artUrl": "https://gw.alicdn.com/bao/uploaded/i4/2206496692123/O1CN01x0MqFu1RYNaTqklGx_!!2206496692123.jpg_.webp"
-          },
-          {
-            "styleName": "火箭男孩",
-            "styleEn": "Rocket Boy",
-            "weight": "90.5g",
-            "isSecret": false,
-            "artUrl": ""
-          },
-          {
-            "styleName": "花卉星人",
-            "styleEn": "Flower Boy",
-            "weight": "85.0g",
-            "isSecret": false,
-            "artUrl": ""
-          },
-          {
-            "styleName": "航空博士",
-            "styleEn": "Doctor of Aeronautics",
-            "weight": "88.8g",
-            "isSecret": false,
-            "artUrl": ""
-          },
-          {
-            "styleName": "地球宝宝",
-            "styleEn": "Earth Baby",
-            "weight": "89.5g",
-            "isSecret": false,
-            "artUrl": ""
-          },
-          {
-            "styleName": "电气星人",
-            "styleEn": "Electric Boy",
-            "weight": "86.5g",
-            "isSecret": false,
-            "artUrl": ""
-          },
-          {
-            "styleName": "魔怪星人",
-            "styleEn": "Monster Boy",
-            "weight": "89.0g",
-            "isSecret": false,
-            "artUrl": ""
-          },
-          {
-            "styleName": "纸盒太空男孩",
-            "styleEn": "Astronaut Coser",
-            "weight": "91.2g",
-            "isSecret": false,
-            "artUrl": ""
-          },
-          {
-            "styleName": "宇宙男孩",
-            "styleEn": "Cosmic Boy / 隐藏款",
-            "weight": "114.5g",
-            "isSecret": true,
-            "artUrl": "https://gw.alicdn.com/bao/uploaded/i3/2206496692123/O1CN01gTN9cl1RYNhovWUFm_!!2206496692123.jpg_.webp"
-          }
-        ]
-      },
-      {
         "seriesNo": 227,
         "seriesKey": "popmart-227",
         "title": "DIMOO 迪莫 - DIMOO 宠物度假系列",
@@ -210,6 +114,112 @@
             "weight": "",
             "isSecret": true,
             "artUrl": "https://gw.alicdn.com/bao/uploaded/i4/2217617528355/O1CN01E38oVh2BaeHm9qwYP_!!2217617528355.jpg_.webp"
+          }
+        ]
+      },
+      {
+        "seriesNo": 98,
+        "seriesKey": "popmart-98",
+        "title": "DIMOO 迪莫 - DIMOO 太空旅行系列",
+        "ipCategory": "DIMOO 迪莫",
+        "isOnSale": false,
+        "coverArt": "https://img.alicdn.com/imgextra/i3/2216494388766/O1CN01K2jPKp2Ect0Joob30_!!2216494388766.jpg_.webp",
+        "coverOrigin": "主题占位",
+        "hasOfficialArt": false,
+        "isIpPlaceholder": false,
+        "sources": [],
+        "date": "",
+        "styles": [
+          {
+            "styleName": "宇航员",
+            "styleEn": "Astronaut",
+            "weight": "81.5g",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i4/2216494388766/O1CN01CgnspV2Ect0Jt9Y4w_!!2216494388766.jpg_.webp"
+          },
+          {
+            "styleName": "喷射男孩",
+            "styleEn": "Jet Boy",
+            "weight": "88.5g",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i1/2206496692123/O1CN01a8WziI1RYNaPkTVkA_!!2206496692123.jpg_.webp"
+          },
+          {
+            "styleName": "探测男孩",
+            "styleEn": "Explorer",
+            "weight": "86.6g",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i3/2216494388766/O1CN011ihFJs2Ect0JNipEZ_!!2216494388766.jpg_.webp"
+          },
+          {
+            "styleName": "喵星太空人",
+            "styleEn": "Kitty Space Boy",
+            "weight": "87.5g",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i1/2216494388766/O1CN01qXV25O2Ect0KdP8bZ_!!2216494388766.jpg_.webp"
+          },
+          {
+            "styleName": "飞碟男孩",
+            "styleEn": "UFO Boy",
+            "weight": "93.0g",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i4/2206496692123/O1CN01x0MqFu1RYNaTqklGx_!!2206496692123.jpg_.webp"
+          },
+          {
+            "styleName": "火箭男孩",
+            "styleEn": "Rocket Boy",
+            "weight": "90.5g",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i3/2216494388766/O1CN01d7qEeX2Ect0ISVHPM_!!2216494388766.jpg_.webp"
+          },
+          {
+            "styleName": "花卉星人",
+            "styleEn": "Flower Boy",
+            "weight": "85.0g",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i4/2216494388766/O1CN01OcMx1U2Ect0KptfXj_!!2216494388766.jpg_.webp"
+          },
+          {
+            "styleName": "航空博士",
+            "styleEn": "Doctor of Aeronautics",
+            "weight": "88.8g",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i2/2216494388766/O1CN01XFk4cQ2Ect0E5Dy85_!!2216494388766.jpg_.webp"
+          },
+          {
+            "styleName": "地球宝宝",
+            "styleEn": "Earth Baby",
+            "weight": "89.5g",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i2/2216494388766/O1CN01YgzO5q2Ect0KEKUNB_!!2216494388766.jpg_.webp"
+          },
+          {
+            "styleName": "电气星人",
+            "styleEn": "Electric Boy",
+            "weight": "86.5g",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i2/2216494388766/O1CN01DOIbRc2Ect0KdTR3k_!!2216494388766.jpg_.webp"
+          },
+          {
+            "styleName": "魔怪星人",
+            "styleEn": "Monster Boy",
+            "weight": "89.0g",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i1/2216494388766/O1CN01VmQiEi2Ect0KdVz7A_!!2216494388766.jpg_.webp"
+          },
+          {
+            "styleName": "纸盒太空男孩",
+            "styleEn": "Astronaut Coser",
+            "weight": "91.2g",
+            "isSecret": false,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i2/2216494388766/O1CN01E6fELs2Ect0JpftyK_!!2216494388766.jpg_.webp"
+          },
+          {
+            "styleName": "宇宙男孩",
+            "styleEn": "Cosmic Boy / 隐藏款",
+            "weight": "114.5g",
+            "isSecret": true,
+            "artUrl": "https://gw.alicdn.com/bao/uploaded/i3/2206496692123/O1CN01gTN9cl1RYNhovWUFm_!!2206496692123.jpg_.webp"
           }
         ]
       }
