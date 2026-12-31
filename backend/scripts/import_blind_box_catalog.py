@@ -19,6 +19,8 @@ import sys
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(BACKEND))
+from core.catalog_ip import normalize_ip_categories  # noqa: E402
 DATA_FILE = BACKEND / "data" / "blind_box_catalog.json"
 PATCH_FILE = BACKEND / "data" / "blind_box_catalog_patch.json"
 SECRET_RE = re.compile(r"隐藏|隱藏|惊喜|驚喜|Secret|异色|異色|特别款|特別款")
@@ -45,7 +47,7 @@ def apply_patch(dataset: dict) -> dict:
             else:
                 series_list.append(dict(item))
                 index[no] = series_list[-1]
-    return dataset
+    return normalize_ip_categories(dataset)
 
 
 def strip_clearbox_art(dataset: dict) -> dict:

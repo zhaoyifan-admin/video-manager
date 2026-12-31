@@ -21,6 +21,7 @@ export interface CatalogSeries {
   seriesKey: string
   title: string
   ipCategory: string
+  generation: string
   isOnSale: boolean
   hasOfficialArt: boolean
   isIpPlaceholder: boolean
@@ -33,6 +34,7 @@ export interface CatalogSeries {
   referencePrice: number
   boxPrice: number
   ownedCount: number
+  ownedAmount: number
   progress: number
   isComplete: boolean
   styles: CatalogStyle[]
@@ -57,6 +59,9 @@ export interface CatalogSummary {
   ownedSeriesCount: number
   completeSeriesCount: number
   ownedReferenceValue: number
+  ownedPricedCount: number
+  ownedEstimatedCount: number
+  wishlistCount: number
   progress: number
   categories: CatalogCategory[]
 }
@@ -73,6 +78,7 @@ export interface CatalogSeriesQuery {
   onlyOwned?: boolean
   onlyComplete?: boolean
   onlyUnfinished?: boolean
+  onlyWishlist?: boolean
 }
 
 export interface CatalogSeriesResponse {
@@ -81,12 +87,19 @@ export interface CatalogSeriesResponse {
   page: number
   pageSize: number
   ownedStyleIds: number[]
+  wishlistSeriesIds: number[]
   summary: CatalogSummary
 }
 
 export interface CatalogOwnershipResponse {
   brand: CatalogBrand
   ownedStyleIds: number[]
+  summary: CatalogSummary
+}
+
+export interface CatalogWishlistResponse {
+  brand: CatalogBrand
+  wishlistSeriesIds: number[]
   summary: CatalogSummary
 }
 
@@ -154,3 +167,9 @@ export const setCatalogOwnership = (styleId: number, owned: boolean): Promise<Ca
 
 export const setCatalogSeriesOwnership = (seriesId: number, owned: boolean): Promise<CatalogOwnershipResponse> =>
   request<CatalogOwnershipResponse>({url: '/catalog/ownership/batch', method: 'POST', data: {seriesId, owned}})
+
+export const getCatalogWishlist = (brand: CatalogBrand): Promise<CatalogWishlistResponse> =>
+  request<CatalogWishlistResponse>({url: `/catalog/wishlist${qs({brand})}`, method: 'GET'})
+
+export const setCatalogWishlist = (seriesId: number, wishlisted: boolean): Promise<CatalogWishlistResponse> =>
+  request<CatalogWishlistResponse>({url: '/catalog/wishlist', method: 'POST', data: {seriesId, wishlisted}})

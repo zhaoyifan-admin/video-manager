@@ -20,6 +20,7 @@ DELETE FROM sys_menu_component
  WHERE sub_code = 'main'
    AND component_key IN ('PopmartCatalogPage', 'TntspaceCatalogPage');
 
+DROP TABLE IF EXISTS catalog_wishlist;
 DROP TABLE IF EXISTS catalog_ownership;
 DROP TABLE IF EXISTS catalog_style;
 DROP TABLE IF EXISTS catalog_series;

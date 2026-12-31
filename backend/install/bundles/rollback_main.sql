@@ -7,7 +7,7 @@
 -- ========================================================================
 
 -- ------------------------------------------------------------------------
--- [1/2] SOURCE: sql\main\rollback_blind_box_catalog.sql
+-- [1/2] SOURCE: sql/main/rollback_blind_box_catalog.sql
 -- ------------------------------------------------------------------------
 -- =====================================================================
 -- rollback_blind_box_catalog.sql
@@ -31,6 +31,7 @@ DELETE FROM sys_menu_component
  WHERE sub_code = 'main'
    AND component_key IN ('PopmartCatalogPage', 'TntspaceCatalogPage');
 
+DROP TABLE IF EXISTS catalog_wishlist;
 DROP TABLE IF EXISTS catalog_ownership;
 DROP TABLE IF EXISTS catalog_style;
 DROP TABLE IF EXISTS catalog_series;
@@ -39,7 +40,7 @@ UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
  WHERE config_key = 'permission_version';
 
 -- ------------------------------------------------------------------------
--- [2/2] SOURCE: sql\main\rollback_log_clear.sql
+-- [2/2] SOURCE: sql/main/rollback_log_clear.sql
 -- ------------------------------------------------------------------------
 -- 回滚 schema_log_clear.sql：删除三个清空权限按钮及其授权关联，递增权限版本号。
 -- 幂等，可重复执行。执行：mysql -u<user> -p<db> < backend/sql/main/rollback_log_clear.sql

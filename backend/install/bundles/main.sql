@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS catalog_series (
   series_key       VARCHAR(191)  NOT NULL DEFAULT '' COMMENT '来源系列唯一键',
   title            VARCHAR(255)  NOT NULL COMMENT '系列名称',
   ip_category      VARCHAR(100)  NOT NULL DEFAULT '' COMMENT 'IP / 产品线分类',
+  generation       VARCHAR(100)  NOT NULL DEFAULT '' COMMENT '代次（隐社制作组图鉴口径）',
   is_on_sale       TINYINT(1)    NOT NULL DEFAULT 0 COMMENT '是否官网抽盒在售（popmart）',
   has_official_art TINYINT(1)    NOT NULL DEFAULT 0 COMMENT '是否有官方封面图',
   is_ip_placeholder TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否 IP 形象占位图（tntspace）',
@@ -113,6 +114,17 @@ CREATE TABLE IF NOT EXISTS catalog_ownership (
   KEY idx_user_brand (user_id, brand),
   KEY idx_series (series_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='盲盒图鉴个人已拥有款式记录表';
+
+CREATE TABLE IF NOT EXISTS catalog_wishlist (
+  id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY COMMENT '主键 ID',
+  user_id    INT UNSIGNED NOT NULL COMMENT '所属用户 users.id（个人心愿单）',
+  brand      VARCHAR(20)  NOT NULL COMMENT '品牌：popmart | tntspace',
+  series_id  INT UNSIGNED NOT NULL COMMENT 'catalog_series.id',
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '加入时间',
+  UNIQUE KEY uk_user_series (user_id, series_id),
+  KEY idx_user_brand (user_id, brand),
+  KEY idx_series (series_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT='盲盒图鉴个人心愿单系列表';
 
 -- 存量库扩容（MODIFY COLUMN 幂等，可重复执行）
 ALTER TABLE catalog_series MODIFY COLUMN cover_art VARCHAR(4096) NOT NULL DEFAULT '' COMMENT '系列封面图 URL（含内联 SVG 占位图）';

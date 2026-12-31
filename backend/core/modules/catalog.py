@@ -10,6 +10,7 @@ import re
 from flask import Blueprint, g, jsonify, request
 
 import db
+from core.catalog_ip import normalize_ip_category, ordered_ip_categories
 from auth import require_login
 from core.security import has_permission
 from responses import fail, ok
@@ -97,6 +98,44 @@ def _owned_progress(uid: int, brand: str) -> dict[int, int]:
     return {int(row["series_id"]): int(row["c"]) for row in rows or []}
 
 
+def _owned_amounts(uid: int, brand: str) -> dict[int, dict]:
+    """按系列汇总已拥有款式金额（款式参考价优先，缺省回退系列单盒参考价）。"""
+    if not uid:
+        return {}
+    rows = db.query(
+        """SELECT o.series_id,
+                  SUM(CASE WHEN st.reference_price > 0 THEN st.reference_price
+                           ELSE s.reference_price END) AS amount,
+                  SUM(CASE WHEN st.reference_price > 0 THEN 1 ELSE 0 END) AS priced_count,
+                  SUM(CASE WHEN st.reference_price > 0 THEN 0 ELSE 1 END) AS estimated_count
+             FROM catalog_ownership o
+             JOIN catalog_style st ON st.id = o.style_id
+             JOIN catalog_series s ON s.id = st.series_id
+            WHERE o.user_id = %s AND o.brand = %s
+            GROUP BY o.series_id""",
+        (uid, brand),
+    )
+    return {
+        int(row["series_id"]): {
+            "amount": round(float(row["amount"] or 0), 2),
+            "pricedCount": int(row["priced_count"] or 0),
+            "estimatedCount": int(row["estimated_count"] or 0),
+        }
+        for row in rows or []
+    }
+
+
+def _wishlist_ids(uid: int, brand: str) -> list[int]:
+    """当前用户在指定品牌下加入心愿单的系列 ID 列表。"""
+    if not uid:
+        return []
+    rows = db.query(
+        "SELECT series_id FROM catalog_wishlist WHERE user_id = %s AND brand = %s",
+        (uid, brand),
+    )
+    return [int(row["series_id"]) for row in rows or []]
+
+
 def _percent(part: int, total: int) -> float:
     return round(part * 100.0 / total, 2) if total else 0.0
 
@@ -125,24 +164,24 @@ def _summary(brand: str, uid: int = 0) -> dict:
         "SELECT COUNT(*) AS c FROM catalog_style WHERE brand = %s AND art_url <> ''",
         (brand,), one=True,
     ) or {}
-    categories = db.query(
+    category_rows = db.query(
         """SELECT ip_category AS name, COUNT(*) AS count
              FROM catalog_series WHERE brand = %s AND ip_category <> ''
-            GROUP BY ip_category ORDER BY count DESC, ip_category""",
+            GROUP BY ip_category""",
         (brand,),
-    )
+    ) or []
+    category_counts: dict[str, int] = {}
+    for row in category_rows:
+        name = normalize_ip_category(row["name"], brand)
+        category_counts[name] = category_counts.get(name, 0) + int(row["count"] or 0)
+    categories = [{"name": name, "count": category_counts[name]}
+                  for name in ordered_ip_categories(category_counts)]
     owned_map = _owned_progress(uid, brand)
+    amount_map = _owned_amounts(uid, brand)
     owned_style_count = sum(owned_map.values())
-    owned_value = db.query(
-        """SELECT COALESCE(SUM(
-                 CASE WHEN st.reference_price > 0 THEN st.reference_price
-                      ELSE s.reference_price END), 0) AS total
-             FROM catalog_ownership o
-             JOIN catalog_style st ON st.id = o.style_id
-             JOIN catalog_series s ON s.id = st.series_id
-            WHERE o.user_id = %s AND o.brand = %s""",
-        (uid, brand), one=True,
-    ) if uid else {}
+    owned_amount = round(sum(item["amount"] for item in amount_map.values()), 2)
+    owned_priced_count = sum(item["pricedCount"] for item in amount_map.values())
+    owned_estimated_count = sum(item["estimatedCount"] for item in amount_map.values())
     complete_series = db.query(
         """SELECT COUNT(*) AS c FROM (
              SELECT s.id FROM catalog_series s
@@ -153,6 +192,10 @@ def _summary(brand: str, uid: int = 0) -> dict:
              GROUP BY s.id
              HAVING COUNT(st.id) > 0 AND COUNT(o.id) = COUNT(st.id)
            ) t""",
+        (uid, brand), one=True,
+    ) if uid else {}
+    wishlist_count = db.query(
+        "SELECT COUNT(*) AS c FROM catalog_wishlist WHERE user_id = %s AND brand = %s",
         (uid, brand), one=True,
     ) if uid else {}
     return {
@@ -168,7 +211,10 @@ def _summary(brand: str, uid: int = 0) -> dict:
         "ownedStyleCount": owned_style_count,
         "ownedSeriesCount": len(owned_map),
         "completeSeriesCount": int((complete_series or {}).get("c") or 0),
-        "ownedReferenceValue": round(float((owned_value or {}).get("total") or 0), 2),
+        "ownedReferenceValue": owned_amount,
+        "ownedPricedCount": owned_priced_count,
+        "ownedEstimatedCount": owned_estimated_count,
+        "wishlistCount": int((wishlist_count or {}).get("c") or 0),
         "progress": _percent(owned_style_count, int(row.get("styleCount") or 0)),
         "categories": categories or [],
     }
@@ -198,6 +244,9 @@ def _series_filters(brand: str, uid: int = 0) -> tuple[str, list]:
     if _bool_arg("onlyUnfinished") and uid:
         where.append(unfinished)
         args.append(uid)
+    if _bool_arg("onlyWishlist") and uid:
+        where.append("EXISTS (SELECT 1 FROM catalog_wishlist w WHERE w.series_id = s.id AND w.user_id = %s)")
+        args.append(uid)
     keyword = str(request.args.get("keyword") or "").strip().lower()
     if keyword:
         where.append("""(
@@ -212,10 +261,11 @@ def _series_filters(brand: str, uid: int = 0) -> tuple[str, list]:
     return " AND ".join(where), args
 
 
-def _with_progress(item: dict, owned_map: dict[int, int]) -> dict:
+def _with_progress(item: dict, owned_map: dict[int, int], amount_map: dict[int, dict] | None = None) -> dict:
     owned = int(owned_map.get(item["id"], 0))
     style_count = int(item.get("styleCount") or 0)
     item["ownedCount"] = owned
+    item["ownedAmount"] = round(float((amount_map or {}).get(item["id"], {}).get("amount") or 0), 2)
     item["progress"] = _percent(owned, style_count)
     item["isComplete"] = style_count > 0 and owned >= style_count
     return item
@@ -236,7 +286,7 @@ def _series_row(row: dict) -> dict:
 
 
 SERIES_COLUMNS = """s.id, s.brand, s.series_no AS seriesNo, s.series_key AS seriesKey,
-    s.title, s.ip_category AS ipCategory, s.is_on_sale AS isOnSale,
+    s.title, s.ip_category AS ipCategory, s.generation AS generation, s.is_on_sale AS isOnSale,
     s.has_official_art AS hasOfficialArt, s.is_ip_placeholder AS isIpPlaceholder,
     s.cover_art AS coverArt, s.cover_origin AS coverOrigin,
     s.sources_json AS sourcesJson, s.release_date AS releaseDate,
@@ -306,14 +356,16 @@ def list_series():
     )
     style_map = _styles_of([row["id"] for row in rows or []])
     owned_map = _owned_progress(uid, brand)
+    amount_map = _owned_amounts(uid, brand)
     items = []
     for row in rows or []:
-        item = _with_progress(_series_row(row), owned_map)
+        item = _with_progress(_series_row(row), owned_map, amount_map)
         item["styles"] = style_map.get(item["id"], [])
         items.append(item)
     return ok({
         "items": items, "total": total, "page": page, "pageSize": size,
         "ownedStyleIds": _owned_ids(uid, brand),
+        "wishlistSeriesIds": _wishlist_ids(uid, brand),
         "summary": _summary(brand, uid),
     })
 
@@ -329,9 +381,12 @@ def get_series(series_id: int):
     if denied:
         return denied
     uid = _user_id()
-    item = _with_progress(_series_row(row), _owned_progress(uid, row["brand"]))
+    item = _with_progress(
+        _series_row(row), _owned_progress(uid, row["brand"]), _owned_amounts(uid, row["brand"]),
+    )
     item["styles"] = _styles_of([series_id]).get(series_id, [])
     item["ownedStyleIds"] = _owned_ids(uid, row["brand"])
+    item["isWishlisted"] = series_id in _wishlist_ids(uid, row["brand"])
     return ok(item)
 
 
@@ -359,7 +414,11 @@ def _series_fields(payload: dict, brand: str, existing=None) -> tuple[dict, str 
         "seriesKey": str(payload.get("seriesKey") or (existing or {}).get("seriesKey")
                          or f"{brand}-{series_no}").strip(),
         "title": title[:255],
-        "ipCategory": str(payload.get("ipCategory") or (existing or {}).get("ipCategory") or "").strip()[:100],
+        "ipCategory": normalize_ip_category(
+            str(payload.get("ipCategory") or (existing or {}).get("ipCategory") or "").strip()[:100],
+            brand, series_no,
+        ),
+        "generation": str(payload.get("generation") or (existing or {}).get("generation") or "").strip()[:100],
         "isOnSale": int(_bool(payload.get("isOnSale", (existing or {}).get("isOnSale", False)))),
         "hasOfficialArt": int(_bool(payload.get("hasOfficialArt", (existing or {}).get("hasOfficialArt", False)))),
         "isIpPlaceholder": int(_bool(payload.get("isIpPlaceholder", (existing or {}).get("isIpPlaceholder", False)))),
@@ -389,13 +448,13 @@ def create_series():
     try:
         db.execute(
             """INSERT INTO catalog_series
-               (brand, series_no, series_key, title, ip_category, is_on_sale,
+               (brand, series_no, series_key, title, ip_category, generation, is_on_sale,
                 has_official_art, is_ip_placeholder, cover_art, cover_origin,
                 sources_json, release_date, style_count, secret_count,
                 reference_price, box_price)
                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,0,%s,%s)""",
             (brand, fields["seriesNo"], fields["seriesKey"], fields["title"],
-             fields["ipCategory"], fields["isOnSale"], fields["hasOfficialArt"],
+             fields["ipCategory"], fields["generation"], fields["isOnSale"], fields["hasOfficialArt"],
              fields["isIpPlaceholder"], fields["coverArt"], fields["coverOrigin"],
              fields["sourcesJson"], fields["releaseDate"],
              fields["referencePrice"], fields["boxPrice"]),
@@ -447,12 +506,13 @@ def update_series(series_id: int):
     try:
         db.execute(
             """UPDATE catalog_series SET
-                 series_no=%s, series_key=%s, title=%s, ip_category=%s,
+                 series_no=%s, series_key=%s, title=%s, ip_category=%s, generation=%s,
                  is_on_sale=%s, has_official_art=%s, is_ip_placeholder=%s,
                  cover_art=%s, cover_origin=%s, sources_json=%s, release_date=%s,
                  reference_price=%s, box_price=%s
                WHERE id=%s""",
             (fields["seriesNo"], fields["seriesKey"], fields["title"], fields["ipCategory"],
+             fields["generation"],
              fields["isOnSale"], fields["hasOfficialArt"], fields["isIpPlaceholder"],
              fields["coverArt"], fields["coverOrigin"], fields["sourcesJson"],
              fields["releaseDate"], fields["referencePrice"], fields["boxPrice"], series_id),
@@ -493,6 +553,7 @@ def delete_series(series_id: int):
     denied = _guard("manage", existing["brand"])
     if denied:
         return denied
+    db.execute("DELETE FROM catalog_wishlist WHERE series_id = %s", (series_id,))
     db.execute("DELETE FROM catalog_ownership WHERE series_id = %s", (series_id,))
     db.execute("DELETE FROM catalog_style WHERE series_id = %s", (series_id,))
     db.execute("DELETE FROM catalog_series WHERE id = %s", (series_id,))
@@ -705,5 +766,54 @@ def set_ownership_batch():
     return ok({
         "seriesId": series_id, "owned": owned,
         "ownedStyleIds": _owned_ids(uid, series["brand"]),
+        "summary": _summary(series["brand"], uid),
+    })
+
+
+# =====================================================================
+# 个人心愿单：系列级「加入 / 移出心愿单」
+# =====================================================================
+
+@bp.get("/wishlist")
+@require_login
+def get_wishlist():
+    """当前用户的心愿单系列 ID 与品牌统计。"""
+    brand = _brand()
+    denied = _guard("list", brand)
+    if denied:
+        return denied
+    uid = _user_id()
+    return ok({"brand": brand, "wishlistSeriesIds": _wishlist_ids(uid, brand),
+               "summary": _summary(brand, uid)})
+
+
+@bp.post("/wishlist")
+@require_login
+def set_wishlist():
+    """切换单系列「心愿单」状态；按 catalog:<brand>:list 收口到当前登录用户。"""
+    payload = _body()
+    series_id = _int(payload.get("seriesId"), 0)
+    wishlisted = _bool(payload.get("wishlisted", True))
+    series = db.query("SELECT brand FROM catalog_series WHERE id = %s", (series_id,), one=True)
+    if not series:
+        return fail("系列不存在", 404)
+    denied = _guard("list", series["brand"])
+    if denied:
+        return denied
+    uid = _user_id()
+    if wishlisted:
+        db.execute(
+            """INSERT IGNORE INTO catalog_wishlist (user_id, brand, series_id)
+               VALUES (%s, %s, %s)""",
+            (uid, series["brand"], series_id),
+        )
+    else:
+        db.execute(
+            "DELETE FROM catalog_wishlist WHERE user_id = %s AND series_id = %s",
+            (uid, series_id),
+        )
+    return ok({
+        "seriesId": series_id, "wishlisted": wishlisted,
+        "wishlistSeriesIds": _wishlist_ids(uid, series["brand"]),
         "summary": _summary(series["brand"], uid),
     })

@@ -5,7 +5,7 @@ import {can, crudPermission} from '@/utils/permission'
 import {queryValue, useCrudSearch} from '@/utils/crud'
 import {
   createCatalogSeries, deleteCatalogSeries, getCatalogSeries, setCatalogOwnership,
-  setCatalogSeriesOwnership, updateCatalogSeries,
+  setCatalogSeriesOwnership, setCatalogWishlist, updateCatalogSeries,
   type CatalogBrand, type CatalogSeries, type CatalogStyle, type CatalogSummary,
 } from '@/api/catalog'
 import CatalogStylesDialog from '@/components/catalog/CatalogStylesDialog.vue'
@@ -38,11 +38,18 @@ const onlySale = ref(false)
 const onlyArt = ref(false)
 const ownedFilter = ref<'all' | 'owned' | 'unfinished' | 'complete'>('all')
 const ownedIds = ref<Set<number>>(new Set())
+const onlyWishlist = ref(false)
+const wishlistIds = ref<Set<number>>(new Set())
 const allExpanded = ref(false)
 const manualToggle = ref<Record<number, boolean>>({})
 
 const setOwnedFilter = (next: 'owned' | 'unfinished' | 'complete'): void => {
   ownedFilter.value = ownedFilter.value === next ? 'all' : next
+  browsePage.value = 1
+}
+
+const setWishlistFilter = (): void => {
+  onlyWishlist.value = !onlyWishlist.value
   browsePage.value = 1
 }
 
@@ -62,6 +69,7 @@ const manageOption = computed<Record<string, unknown>>(() => ({
     {label: '编号', prop: 'seriesNo', type: 'number', width: 90},
     {label: '系列名称', prop: 'title', search: true, span: 12},
     {label: 'IP 分类', prop: 'ipCategory', search: true, span: 12},
+    {label: '代次', prop: 'generation', search: true, span: 12},
     {label: '款数', prop: 'styleCount', addDisplay: false, editDisplay: false, width: 80},
     {label: '隐藏款数', prop: 'secretCount', addDisplay: false, editDisplay: false, width: 90},
     {label: '单盒参考价（元）', prop: 'referencePrice', type: 'number', width: 140},
@@ -72,7 +80,7 @@ const manageOption = computed<Record<string, unknown>>(() => ({
     {label: '封面 URL', prop: 'coverArt', hide: true, span: 24},
     {label: '封面来源', prop: 'coverOrigin', hide: true, span: 12},
     {label: '资料来源（逗号分隔）', prop: 'sources', type: 'textarea', hide: true, span: 12},
-    {label: '发售日期', prop: 'releaseDate', hide: true, span: 12},
+    {label: '发售日期', prop: 'releaseDate', type: 'date', hide: true, span: 12},
   ],
 }))
 
@@ -111,9 +119,12 @@ const heroSub = computed(() => props.brand === 'popmart'
   : '已上架与已下架系列汇总 · 支持系列名 / IP / 款式名搜索与分类筛选')
 
 const stats = computed(() => {
-  const {seriesCount, styleCount, secretCount, officialArtSeries, onSaleSeries, styleArtCount, ipCount} = summary.value || {}
+  const {seriesCount, styleCount, secretCount, officialArtSeries, onSaleSeries,
+    styleArtCount, ipCount, ownedReferenceValue} = summary.value || {}
+  const ownedAmountStat = {label: '已拥有款式金额', value: `¥${(ownedReferenceValue || 0).toFixed(2)}`}
   return props.brand === 'popmart'
     ? [
+        ownedAmountStat,
         {label: '系列总数', value: seriesCount || 0},
         {label: '款式总数（含隐藏款）', value: styleCount || 0},
         {label: '隐藏款', value: secretCount || 0},
@@ -121,6 +132,7 @@ const stats = computed(() => {
         {label: '官网抽盒在售', value: onSaleSeries || 0},
       ]
     : [
+        ownedAmountStat,
         {label: '系列总数（含已下架）', value: seriesCount || 0},
         {label: '款式总数', value: styleCount || 0},
         {label: '隐藏 / 惊喜款', value: secretCount || 0},
@@ -180,11 +192,13 @@ const fetchBrowse = async (): Promise<void> => {
       onlyOwned: ownedFilter.value === 'owned' ? true : undefined,
       onlyUnfinished: ownedFilter.value === 'unfinished' ? true : undefined,
       onlyComplete: ownedFilter.value === 'complete' ? true : undefined,
+      onlyWishlist: onlyWishlist.value ? true : undefined,
     })
     items.value = result.items
     total.value = result.total
     summary.value = result.summary
     ownedIds.value = new Set(result.ownedStyleIds || [])
+    wishlistIds.value = new Set(result.wishlistSeriesIds || [])
   } finally {
     loading.value = false
   }
@@ -333,9 +347,28 @@ const toggleSeriesOwned = async (series: CatalogSeries): Promise<void> => {
   }
 }
 
+const toggleWishlist = async (series: CatalogSeries): Promise<void> => {
+  const wishlisted = !wishlistIds.value.has(series.id)
+  const previous = wishlistIds.value
+  const optimistic = new Set(previous)
+  if (wishlisted) optimistic.add(series.id)
+  else optimistic.delete(series.id)
+  wishlistIds.value = optimistic
+  try {
+    const result = await setCatalogWishlist(series.id, wishlisted)
+    wishlistIds.value = new Set(result.wishlistSeriesIds)
+    summary.value = result.summary
+    await fetchBrowse()
+    ElMessage.success(wishlisted ? `已将「${series.title}」加入心愿单` : `已将「${series.title}」移出心愿单`)
+  } catch (error) {
+    wishlistIds.value = previous
+    ElMessage.error((error as Error).message)
+  }
+}
+
 watch(
   () => [props.brand, debouncedKeyword.value, activeIp.value,
-    onlySecret.value, onlySale.value, onlyArt.value, ownedFilter.value,
+    onlySecret.value, onlySale.value, onlyArt.value, ownedFilter.value, onlyWishlist.value,
     browsePage.value, browsePageSize.value],
   () => {
     manualToggle.value = {}
@@ -371,9 +404,10 @@ onMounted(() => {
           已拥有 {{ summary?.ownedStyleCount ?? 0 }} / {{ summary?.styleCount ?? 0 }} 款 ·
           涉及 {{ summary?.ownedSeriesCount ?? 0 }} 套 · 已集齐 {{ summary?.completeSeriesCount ?? 0 }} 套
         </div>
-        <div v-if="summary?.ownedReferenceValue" class="catalog-progress__value">
-          已拥有参考估值 <b>¥{{ summary.ownedReferenceValue.toFixed(2) }}</b>
-          <span>（按已录入的款式 / 单盒参考价估算）</span>
+        <div class="catalog-progress__value">
+          已拥有款式金额汇总 <b>¥{{ (summary?.ownedReferenceValue ?? 0).toFixed(2) }}</b>
+          <span>（{{ summary?.ownedPricedCount ?? 0 }} 款按款式参考价 ·
+            {{ summary?.ownedEstimatedCount ?? 0 }} 款按单盒参考价估算）</span>
         </div>
       </div>
     </header>
@@ -414,6 +448,13 @@ onMounted(() => {
           <el-button :type="ownedFilter === 'complete' ? 'primary' : 'default'" @click="setOwnedFilter('complete')">
             仅看已集齐
           </el-button>
+          <el-button
+              class="catalog-wish-filter"
+              :class="{'is-active': onlyWishlist}"
+              @click="setWishlistFilter"
+          >
+            ★ 心愿单{{ summary?.wishlistCount ? ` (${summary.wishlistCount})` : '' }}
+          </el-button>
         </div>
         <div class="catalog-chips">
           <button
@@ -438,7 +479,11 @@ onMounted(() => {
         <section v-for="series in items" :key="series.id" class="catalog-series">
           <div
               class="catalog-series__head"
-              :class="{'is-owned': series.ownedCount > 0, 'is-complete': series.isComplete}"
+              :class="{
+                'is-owned': series.ownedCount > 0,
+                'is-complete': series.isComplete,
+                'is-wishlisted': wishlistIds.has(series.id),
+              }"
               @click="toggleSeries(series)"
           >
             <img
@@ -455,6 +500,7 @@ onMounted(() => {
             <span class="catalog-series__title">{{ series.title }}</span>
             <span v-if="series.isOnSale" class="catalog-tag catalog-tag--sale">官网抽盒在售</span>
             <span class="catalog-tag catalog-tag--cat">{{ series.ipCategory }}</span>
+            <span v-if="series.generation" class="catalog-tag catalog-tag--gen">{{ series.generation }}</span>
             <span class="catalog-tag catalog-tag--cnt">{{ series.styleCount }} 款</span>
             <span v-if="series.referencePrice > 0" class="catalog-tag catalog-tag--price">
               ¥{{ series.referencePrice.toFixed(2) }}/盒
@@ -468,6 +514,9 @@ onMounted(() => {
             >
               {{ series.isComplete ? '已集齐' : `已拥有 ${series.ownedCount}/${series.styleCount}` }}
             </span>
+            <span v-if="series.ownedAmount > 0" class="catalog-tag catalog-tag--owned-amount">
+              已拥有 ¥{{ series.ownedAmount.toFixed(2) }}
+            </span>
             <span class="catalog-series__bar" :title="`收集进度 ${series.progress}%`">
               <i :style="{width: `${series.progress}%`}" />
             </span>
@@ -479,6 +528,15 @@ onMounted(() => {
               {{ series.coverOrigin }}
             </span>
             <div class="catalog-actions" @click.stop>
+              <el-button
+                  link
+                  size="small"
+                  class="catalog-wish-btn"
+                  :class="{'is-active': wishlistIds.has(series.id)}"
+                  @click="toggleWishlist(series)"
+              >
+                {{ wishlistIds.has(series.id) ? '★ 移出心愿' : '☆ 加入心愿' }}
+              </el-button>
               <el-button link type="primary" size="small" @click="toggleSeriesOwned(series)">
                 {{ series.isComplete ? '取消整套' : '整套拥有' }}
               </el-button>
@@ -527,6 +585,10 @@ onMounted(() => {
                   {{ ownedIds.has(style.id) ? '✓ 已拥有' : '＋ 拥有' }}
                 </button>
               </div>
+            </div>
+            <div v-if="series.ownedAmount > 0" class="catalog-series__total">
+              本系列已拥有 {{ series.ownedCount }} 款 · 金额汇总
+              <b>¥{{ series.ownedAmount.toFixed(2) }}</b>
             </div>
           </div>
         </section>
@@ -788,6 +850,38 @@ onMounted(() => {
 .catalog-series__head.is-complete:hover .catalog-no {
   color: #34d399; background: color-mix(in srgb, #10b981 24%, transparent);
 }
+/* 心愿单：暖金色星轨，与已拥有 / 已集齐三态并存 */
+.catalog-series__head.is-wishlisted {
+  background: linear-gradient(110deg,
+    color-mix(in srgb, #f59e0b 18%, var(--nf-bg-card)) 0%,
+    color-mix(in srgb, var(--cat-accent-2) 8%, var(--nf-bg-card)) 54%,
+    var(--nf-bg-card) 100%);
+}
+.catalog-series__head.is-wishlisted:hover {
+  background: radial-gradient(circle at 92% 0%, color-mix(in srgb, #fde047 28%, transparent) 0%, transparent 46%),
+              linear-gradient(110deg,
+                color-mix(in srgb, #f59e0b 22%, var(--nf-bg-card)) 0%,
+                var(--nf-bg-card) 100%);
+}
+.catalog-series__head.is-wishlisted .catalog-no {
+  color: #fbbf72;
+  background: color-mix(in srgb, #f59e0b 20%, transparent);
+  border-color: color-mix(in srgb, #fbbf72 36%, transparent);
+}
+.catalog-wish-filter.is-active {
+  background: linear-gradient(120deg,
+    color-mix(in srgb, #f59e0b 24%, transparent),
+    color-mix(in srgb, var(--cat-accent-2) 14%, transparent));
+  border-color: color-mix(in srgb, #fbbf72 45%, transparent);
+  color: #fbbf72; font-weight: 650;
+  box-shadow: 0 2px 12px color-mix(in srgb, #f59e0b 18%, transparent);
+}
+.catalog-wish-btn { color: var(--nf-text-secondary); }
+.catalog-wish-btn.is-active {
+  color: #fbbf72; font-weight: 700;
+  text-shadow: 0 0 10px color-mix(in srgb, #fbbf72 40%, transparent);
+}
+.catalog-wish-btn:hover { color: #fbbf72; }
 /* 拍立得式悬浮封面 */
 .catalog-series__cover {
   width: 58px; height: 58px; flex: none; border-radius: 12px; object-fit: cover;
@@ -838,6 +932,19 @@ onMounted(() => {
   color: #fbbf72; font-weight: 650;
   border-color: color-mix(in srgb, #fbbf24 28%, transparent);
 }
+.catalog-tag--owned-amount {
+  background: color-mix(in srgb, #10b981 16%, transparent);
+  color: #6ee7b7; font-weight: 700;
+  border-color: color-mix(in srgb, #34d399 34%, transparent);
+}
+.catalog-series__total {
+  display: flex; justify-content: flex-end; align-items: center; gap: 6px;
+  margin-top: 10px; padding: 8px 12px; border-radius: 10px;
+  background: color-mix(in srgb, #10b981 12%, var(--nf-bg-subtle));
+  color: var(--nf-text-secondary); font-size: 12px;
+  border: 1px solid color-mix(in srgb, #34d399 24%, transparent);
+}
+.catalog-series__total b { color: #6ee7b7; font-size: 14px; font-weight: 800; }
 .catalog-tag--progress {
   background: var(--nf-bg-subtle); color: var(--nf-text-secondary); font-weight: 500;
   transition: background .22s ease, color .22s ease;

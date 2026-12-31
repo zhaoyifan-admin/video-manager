@@ -7,7 +7,7 @@
 -- ========================================================================
 
 -- ------------------------------------------------------------------------
--- [1/21] SOURCE: sql\common\rollback_menu_icons.sql
+-- [1/21] SOURCE: sql/common/rollback_menu_icons.sql
 -- ------------------------------------------------------------------------
 -- =====================================================================
 -- rollback_menu_icons.sql：回滚 schema_menu_icons.sql 的图标补齐
@@ -187,7 +187,7 @@ UPDATE sys_menu SET icon_key = '' WHERE sub_code = 'school' AND menu_code = 'sch
 UPDATE sys_menu SET icon_key = '' WHERE sub_code = 'school' AND menu_code = 'school-system-role';
 
 -- ------------------------------------------------------------------------
--- [2/21] SOURCE: sql\common\rollback_component_option_key.sql
+-- [2/21] SOURCE: sql/common/rollback_component_option_key.sql
 -- ------------------------------------------------------------------------
 -- 组件标识注册表 option_key 回滚（幂等）
 -- 回滚：backend/sql/common/rollback_component_option_key.sql
@@ -223,7 +223,7 @@ UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
  WHERE config_key IN ('permission_version', 'config_version');
 
 -- ------------------------------------------------------------------------
--- [3/21] SOURCE: sql\common\rollback_option_file_edit.sql
+-- [3/21] SOURCE: sql/common/rollback_option_file_edit.sql
 -- ------------------------------------------------------------------------
 -- =====================================================================
 -- rollback_option_file_edit.sql
@@ -244,7 +244,7 @@ UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
  WHERE config_key = 'permission_version';
 
 -- ------------------------------------------------------------------------
--- [4/21] SOURCE: sql\common\rollback_option_file_menu.sql
+-- [4/21] SOURCE: sql/common/rollback_option_file_menu.sql
 -- ------------------------------------------------------------------------
 -- =====================================================================
 -- rollback_option_file_menu.sql
@@ -269,7 +269,7 @@ UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
  WHERE config_key = 'permission_version';
 
 -- ------------------------------------------------------------------------
--- [5/21] SOURCE: sql\common\rollback_option_file.sql
+-- [5/21] SOURCE: sql/common/rollback_option_file.sql
 -- ------------------------------------------------------------------------
 -- =============================================================================
 -- rollback_option_file.sql
@@ -282,7 +282,7 @@ USE video_manager;
 DROP TABLE IF EXISTS sys_option_file;
 
 -- ------------------------------------------------------------------------
--- [6/21] SOURCE: sql\common\rollback_orphan_menu_cleanup.sql
+-- [6/21] SOURCE: sql/common/rollback_orphan_menu_cleanup.sql
 -- ------------------------------------------------------------------------
 -- ============================================================================
 -- rollback_orphan_menu_cleanup.sql：回滚 schema_orphan_menu_cleanup.sql。
@@ -327,7 +327,7 @@ SET config_value = CAST(config_value AS UNSIGNED) + 1
 WHERE config_key = 'permission_version';
 
 -- ------------------------------------------------------------------------
--- [7/21] SOURCE: sql\common\rollback_user_preferences.sql
+-- [7/21] SOURCE: sql/common/rollback_user_preferences.sql
 -- ------------------------------------------------------------------------
 -- =====================================================================
 -- rollback_user_preferences.sql — 回滚 schema_user_preferences.sql
@@ -360,7 +360,7 @@ WHERE table_schema = DATABASE()
   AND column_name = 'preferences';
 
 -- ------------------------------------------------------------------------
--- [8/21] SOURCE: sql\common\rollback_role_created_scope.sql
+-- [8/21] SOURCE: sql/common/rollback_role_created_scope.sql
 -- ------------------------------------------------------------------------
 -- =============================================================================
 -- rollback_role_created_scope.sql
@@ -383,7 +383,7 @@ EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
 -- ------------------------------------------------------------------------
--- [9/21] SOURCE: sql\common\rollback_subsystem_admin_v2.sql
+-- [9/21] SOURCE: sql/common/rollback_subsystem_admin_v2.sql
 -- ------------------------------------------------------------------------
 -- 回滚 v2：删除新增权限码、内置管理角色、客户启用记录与 users 字段。
 -- 有迹可查铁律：模板角色现归属平台运营方(customer_id=1)，历史 0 归属行一并清理。
@@ -404,7 +404,7 @@ ALTER TABLE users DROP COLUMN sub_code;
 UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1 WHERE config_key = 'permission_version';
 
 -- ------------------------------------------------------------------------
--- [10/21] SOURCE: sql\common\rollback_subsystem_admin.sql
+-- [10/21] SOURCE: sql/common/rollback_subsystem_admin.sql
 -- ------------------------------------------------------------------------
 -- 回滚 schema_subsystem_admin.sql：删除新增菜单/按钮与组件标识，移除 sys_role.sub_code。
 -- 幂等；执行：mysql -u<user> -p<db> < backend/sql/common/rollback_subsystem_admin.sql
@@ -425,7 +425,7 @@ UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
  WHERE config_key = 'permission_version';
 
 -- ------------------------------------------------------------------------
--- [11/21] SOURCE: sql\common\rollback_remove_console_subsystem.sql
+-- [11/21] SOURCE: sql/common/rollback_remove_console_subsystem.sql
 -- ------------------------------------------------------------------------
 -- 回滚 schema_remove_console_subsystem.sql：恢复 console 子系统登记行与平台方订阅。
 -- 幂等，可重复执行。
@@ -449,7 +449,7 @@ UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
 SELECT sub_code, sub_name, captcha_type FROM sys_subsystem ORDER BY sort_no, id;
 
 -- ------------------------------------------------------------------------
--- [12/21] SOURCE: sql\common\rollback_main_code.sql
+-- [12/21] SOURCE: sql/common/rollback_main_code.sql
 -- ------------------------------------------------------------------------
 -- 回滚 schema_main_code.sql：把主系统标识 main 回退为 mainsystem，路由前缀 /main 回退为 /console。
 -- 注意：审计日志的历史 sub_code 原值有 '' / console / mainsystem 三种，无法精确还原；
@@ -467,7 +467,7 @@ UPDATE sys_login_log SET sub_code = '' WHERE sub_code = 'main';
 UPDATE sys_exception_log SET sub_code = '' WHERE sub_code = 'main';
 
 -- ------------------------------------------------------------------------
--- [13/21] SOURCE: sql\common\rollback_customer_zero_traceable.sql
+-- [13/21] SOURCE: sql/common/rollback_customer_zero_traceable.sql
 -- ------------------------------------------------------------------------
 -- 回滚「有迹可查铁律收尾迁移」：日志表恢复 NOT NULL DEFAULT 0，NULL 归 0。
 -- 注意：仅建议在完全回退 0 归属废弃方案的场合执行；核心表安全网不回滚
@@ -485,7 +485,7 @@ UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
  WHERE config_key IN ('permission_version', 'config_version');
 
 -- ------------------------------------------------------------------------
--- [14/21] SOURCE: sql\common\rollback_audit_switch.sql
+-- [14/21] SOURCE: sql/common/rollback_audit_switch.sql
 -- ------------------------------------------------------------------------
 -- 审计总开关（回滚）
 -- 注意：回滚后 core/audit.py 的默认语义仍是「关闭」，因此不记录日志的状态不变。
@@ -497,7 +497,7 @@ UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
 WHERE config_key = 'config_version';
 
 -- ------------------------------------------------------------------------
--- [15/21] SOURCE: sql\common\rollback_notice_scope.sql
+-- [15/21] SOURCE: sql/common/rollback_notice_scope.sql
 -- ------------------------------------------------------------------------
 -- 回滚公告客户 / 系统隔离迁移。
 -- 注意：回滚前请先确认所有公告均已回填，删除列会丢失 customer_id / sub_code 归属信息。
@@ -533,7 +533,7 @@ EXECUTE stmt_notice_sub;
 DEALLOCATE PREPARE stmt_notice_sub;
 
 -- ------------------------------------------------------------------------
--- [16/21] SOURCE: sql\common\rollback_menu_home.sql
+-- [16/21] SOURCE: sql/common/rollback_menu_home.sql
 -- ------------------------------------------------------------------------
 -- 回滚菜单主页配置：删除 sys_menu.is_home 并递增权限缓存版本。
 -- 执行：mysql -u<user> -p<db> < backend/sql/common/rollback_menu_home.sql
@@ -551,7 +551,7 @@ UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
  WHERE config_key = 'permission_version';
 
 -- ------------------------------------------------------------------------
--- [17/21] SOURCE: sql\common\rollback_component_path_type.sql
+-- [17/21] SOURCE: sql/common/rollback_component_path_type.sql
 -- ------------------------------------------------------------------------
 -- 回滚组件路径分类：索引随列自动删除，只需 drop 列。
 SET @col_cpt = (SELECT COUNT(*) FROM information_schema.COLUMNS
@@ -567,7 +567,7 @@ UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
  WHERE config_key = 'permission_version';
 
 -- ------------------------------------------------------------------------
--- [18/21] SOURCE: sql\common\rollback_component_path.sql
+-- [18/21] SOURCE: sql/common/rollback_component_path.sql
 -- ------------------------------------------------------------------------
 -- 组件标识注册表 component_path 回滚（幂等）
 -- 回滚：backend/sql/common/rollback_component_path.sql
@@ -594,7 +594,7 @@ SET config_value = CAST(config_value AS UNSIGNED) + 1
 WHERE config_key IN ('permission_version', 'config_version');
 
 -- ------------------------------------------------------------------------
--- [19/21] SOURCE: sql\common\rollback_menu_component.sql
+-- [19/21] SOURCE: sql/common/rollback_menu_component.sql
 -- ------------------------------------------------------------------------
 -- 回滚组件标识注册表：删除新增菜单/按钮授权、菜单、表，并递增权限版本。
 -- 幂等；执行：mysql -u<user> -p<db> < backend/sql/common/rollback_menu_component.sql
@@ -619,7 +619,7 @@ UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) + 1
 SELECT CONCAT('permission_version=', config_value) AS result FROM sys_config WHERE config_key = 'permission_version';
 
 -- ------------------------------------------------------------------------
--- [20/21] SOURCE: sql\common\rollback_customer_role.sql
+-- [20/21] SOURCE: sql/common/rollback_customer_role.sql
 -- ------------------------------------------------------------------------
 -- 回滚：角色模型重构（模板共用引用 + 客户自建）
 -- 执行方式：/usr/local/mysql/bin/mysql -u root -p < backend/sql/common/rollback_customer_role.sql
@@ -728,7 +728,7 @@ UPDATE sys_config SET config_value = CAST(config_value AS UNSIGNED) - 1
 WHERE config_key = 'permission_version' AND CAST(config_value AS UNSIGNED) > 0;
 
 -- ------------------------------------------------------------------------
--- [21/21] SOURCE: sql\common\rollback_customer.sql
+-- [21/21] SOURCE: sql/common/rollback_customer.sql
 -- ------------------------------------------------------------------------
 -- 回滚 P0：多客户与子系统订阅增量结构
 -- 执行方式：/usr/local/mysql/bin/mysql -u root -p < backend/sql/common/rollback_customer.sql

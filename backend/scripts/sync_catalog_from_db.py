@@ -27,6 +27,7 @@ from import_blind_box_catalog import (
     load_db_config,
     strip_clearbox_art,
 )
+from core.catalog_ip import normalize_ip_categories
 
 
 def _float(value) -> float:
@@ -142,7 +143,7 @@ def main() -> None:
     html_dir = Path(args.from_html) if args.from_html else (
         Path.home() / "WorkBuddy" / "2026-12-29-10-58-34"
     )
-    raw_baseline = strip_clearbox_art(extract_from_html(html_dir))
+    raw_baseline = normalize_ip_categories(strip_clearbox_art(extract_from_html(html_dir)))
     patch = json.loads(PATCH_FILE.read_text(encoding="utf-8")) if PATCH_FILE.is_file() else {}
     changed = sync_patch(patch, raw_baseline, db_dataset)
 
