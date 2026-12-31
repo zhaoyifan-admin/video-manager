@@ -192,7 +192,8 @@ import { t } from '@/locales'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { getAuthConfig, login } from './api'
+import { fetchIconSources, getAuthConfig, login } from './api'
+import { setIconSources } from './utils/icons'
 import { useAuthStore } from './stores/auth'
 import { useThemeStore } from './stores/theme'
 import { useLocaleStore } from './stores/locale'
@@ -290,6 +291,9 @@ const doLogin = async (captchaVerification: string): Promise<void> => {
     // 登录成功后显式请求一次 /auth/me 对齐权威身份（权限码/客户维度以服务端为准）；
     // 失败时 refreshMe 保留登录响应中的身份，不阻断进入控制台。
     await auth.refreshMe()
+    // 应用启动时处于未登录态，main.ts 拉取图标源会 401；登录成功后补拉一次，
+    // 使第三方 iconfont 在首次进入控制台时即生效，无需刷新页面。
+    void fetchIconSources().then(setIconSources).catch(() => setIconSources([]))
     captchaDialogVisible.value = false
     goAfterLogin(String(route.query.redirect || '/main'))
   } catch (err) {
