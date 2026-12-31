@@ -38,7 +38,7 @@ const onlySale = ref(false)
 const onlyArt = ref(false)
 const ownedFilter = ref<'all' | 'owned' | 'unfinished' | 'complete'>('all')
 const ownedIds = ref<Set<number>>(new Set())
-const allExpanded = ref(true)
+const allExpanded = ref(false)
 const manualToggle = ref<Record<number, boolean>>({})
 
 const setOwnedFilter = (next: 'owned' | 'unfinished' | 'complete'): void => {
@@ -99,8 +99,8 @@ const openSeriesPreview = (series: CatalogSeries, style?: CatalogStyle): void =>
 }
 
 const heroStyle = computed(() => props.brand === 'popmart'
-  ? 'background: linear-gradient(135deg, #d7001a 0%, #ff5a6e 100%)'
-  : 'background: linear-gradient(135deg, #111827 0%, #e11d48 100%)')
+  ? '--cat-accent:#ff5c8a; --cat-accent-2:#ffc36b; --cat-hero:linear-gradient(122deg,#2b0c2e 0%,#6d1648 44%,#c92562 100%)'
+  : '--cat-accent:#6c8cff; --cat-accent-2:#55e3d2; --cat-hero:linear-gradient(122deg,#081733 0%,#173874 44%,#355ac8 100%)')
 
 const heroTitle = computed(() => props.brand === 'popmart'
   ? '泡泡玛特 POP MART 盲盒全系列 · 款式图鉴'
@@ -349,8 +349,8 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="console-page catalog-view">
-    <header class="catalog-hero" :style="heroStyle">
+  <div class="console-page catalog-view" :style="heroStyle">
+    <header class="catalog-hero">
       <h1>{{ heroTitle }}</h1>
       <p class="catalog-hero__sub">{{ heroSub }}</p>
       <div class="catalog-stats">
@@ -447,6 +447,7 @@ onMounted(() => {
                 :alt="series.title"
                 title="点击预览大图"
                 loading="lazy"
+                decoding="async"
                 @click.stop="openSeriesPreview(series)"
                 @error="($event.target as HTMLImageElement).src = fallbackArt(series)"
             >
@@ -489,12 +490,12 @@ onMounted(() => {
             </div>
             <span class="catalog-arrow" :class="{'is-closed': !isExpanded(series)}">▼</span>
           </div>
-          <div v-show="isExpanded(series)" class="catalog-series__body">
+          <div v-if="isExpanded(series)" class="catalog-series__body">
             <div class="catalog-styles">
               <div v-for="style in series.styles" :key="style.styleNo" class="catalog-style"
                    :class="{'is-secret': style.isSecret, 'is-owned': style.id != null && ownedIds.has(style.id)}">
                 <img class="catalog-style__art" :src="style.artUrl"
-                     :alt="style.styleName" title="点击预览大图" loading="lazy"
+                     :alt="style.styleName" title="点击预览大图" loading="lazy" decoding="async"
                      @click.stop="openSeriesPreview(series, style)"
                      @error="($event.target as HTMLImageElement).remove()">
                 <span class="catalog-style__no">{{ String(style.styleNo).padStart(2, '0') }}</span>
@@ -598,228 +599,341 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.catalog-view { padding: 0 20px 32px; }
-.catalog-hero { margin-top: 16px; border-radius: 14px; padding: 24px 28px; color: #fff; }
-.catalog-hero h1 { margin: 0 0 6px; font-size: 24px; font-weight: 700; letter-spacing: .4px; }
-.catalog-hero__sub { margin: 0; font-size: 13px; opacity: .9; }
-.catalog-stats { display: flex; gap: 28px; flex-wrap: wrap; margin-top: 18px; }
-.catalog-stat b { display: block; font-size: 22px; font-weight: 700; }
-.catalog-stat span { font-size: 12px; opacity: .85; }
+.catalog-view {
+  padding: 0 20px 32px;
+  --cat-accent: #6c8cff;
+  --cat-accent-2: #55e3d2;
+  --cat-hero: linear-gradient(122deg, #081733 0%, #173874 44%, #355ac8 100%);
+}
+.catalog-hero {
+  position: relative; overflow: hidden;
+  margin-top: 16px; border-radius: 20px; padding: 28px 32px; color: #fff;
+  background: var(--cat-hero);
+  box-shadow: 0 18px 48px color-mix(in srgb, var(--cat-accent) 26%, transparent);
+}
+/* 星图底纹 + 漂浮光晕，营造「奇想陈列馆」氛围 */
+.catalog-hero::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(circle at 88% 18%, color-mix(in srgb, var(--cat-accent-2) 42%, transparent) 0%, transparent 34%),
+    radial-gradient(circle at 12% 92%, color-mix(in srgb, var(--cat-accent) 48%, transparent) 0%, transparent 40%),
+    radial-gradient(circle, rgba(255, 255, 255, .55) 1px, transparent 1.4px) 0 0 / 38px 38px;
+  opacity: .72;
+}
+.catalog-hero::after {
+  content: ''; position: absolute; right: -6%; top: -38%;
+  width: 46%; height: 180%; pointer-events: none;
+  transform: rotate(18deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .09), transparent);
+}
+.catalog-hero > * { position: relative; z-index: 1; }
+.catalog-hero h1 {
+  margin: 0 0 6px; font-size: 26px; font-weight: 800; letter-spacing: 1px;
+  background: linear-gradient(96deg, #fff 0%, color-mix(in srgb, var(--cat-accent-2) 55%, #fff) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.catalog-hero__sub { margin: 0; font-size: 13px; opacity: .88; letter-spacing: .3px; }
+.catalog-stats { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 20px; }
+.catalog-stat {
+  min-width: 108px; padding: 10px 16px; border-radius: 14px;
+  background: rgba(255, 255, 255, .11);
+  border: 1px solid rgba(255, 255, 255, .18);
+  backdrop-filter: blur(8px);
+  transition: transform .22s ease, background .22s ease;
+}
+.catalog-stat:hover {
+  transform: translateY(-3px);
+  background: rgba(255, 255, 255, .18);
+}
+.catalog-stat b {
+  display: block; font-size: 22px; font-weight: 800; line-height: 1.2;
+  color: color-mix(in srgb, var(--cat-accent-2) 42%, #fff);
+}
+.catalog-stat span { font-size: 11px; opacity: .86; }
 
 .catalog-progress {
-  margin-top: 18px; padding: 12px 16px; border-radius: 10px;
-  background: rgba(255, 255, 255, .16);
+  margin-top: 16px; padding: 14px 18px; border-radius: 14px;
+  background: rgba(255, 255, 255, .1);
+  border: 1px solid rgba(255, 255, 255, .16);
+  backdrop-filter: blur(10px);
 }
 .catalog-progress__head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; }
-.catalog-progress__head b { font-size: 18px; font-weight: 700; }
+.catalog-progress__head b {
+  font-size: 19px; font-weight: 800;
+  color: color-mix(in srgb, var(--cat-accent-2) 55%, #fff);
+}
 .catalog-progress__track {
-  height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .28);
-  margin: 8px 0 6px; overflow: hidden;
+  height: 7px; border-radius: 999px; background: rgba(255, 255, 255, .22);
+  margin: 9px 0 7px; overflow: hidden;
 }
 .catalog-progress__fill {
-  height: 100%; border-radius: 999px; background: #fff;
-  transition: width .35s ease;
+  height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, var(--cat-accent-2), #fff);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--cat-accent-2) 75%, transparent);
+  transition: width .4s ease;
 }
 .catalog-progress__foot { font-size: 12px; opacity: .9; }
 .catalog-progress__value { margin-top: 6px; font-size: 12px; opacity: .95; }
-.catalog-progress__value b { font-size: 15px; margin: 0 2px; }
+.catalog-progress__value b { font-size: 15px; margin: 0 2px; color: #ffe4a8; }
 .catalog-progress__value span { opacity: .75; }
 
-.catalog-mode { margin-top: 12px; }
+.catalog-mode { margin-top: 14px; }
 .catalog-toolbar {
   position: sticky; top: 0; z-index: 10;
   padding: 14px 20px 12px; margin: 4px -20px 0;
-  background: var(--nf-bg-page);
+  background: color-mix(in srgb, var(--nf-bg-page) 88%, transparent);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid color-mix(in srgb, var(--cat-accent) 14%, transparent);
 }
-.catalog-toolbar::before {
-  content: ''; position: absolute; left: 0; right: 0; top: -2px; height: 2px;
-  background: var(--nf-bg-page);
-}
+.catalog-toolbar::before { display: none; }
 .catalog-toolbar__row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .catalog-search { flex: 1 1 280px; max-width: 460px; }
-.catalog-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.catalog-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .catalog-chip {
-  border: 0; cursor: pointer; border-radius: 999px;
-  padding: 5px 12px; font-size: 12px;
-  background: var(--nf-bg-card); color: var(--nf-text-secondary);
+  border: 1px solid color-mix(in srgb, var(--cat-accent) 14%, transparent);
+  cursor: pointer; border-radius: 999px;
+  padding: 5px 13px; font-size: 12px;
+  background: color-mix(in srgb, var(--nf-bg-card) 82%, var(--cat-accent) 4%);
+  color: var(--nf-text-secondary);
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
 }
-.catalog-chip:hover { color: var(--el-color-primary); }
+.catalog-chip:hover {
+  transform: translateY(-1px); color: var(--cat-accent);
+  border-color: color-mix(in srgb, var(--cat-accent) 40%, transparent);
+}
 .catalog-chip.is-active {
-  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-  color: var(--el-color-primary); font-weight: 600;
+  background: linear-gradient(120deg,
+    color-mix(in srgb, var(--cat-accent) 24%, transparent),
+    color-mix(in srgb, var(--cat-accent-2) 14%, transparent));
+  color: var(--cat-accent); font-weight: 650;
+  border-color: color-mix(in srgb, var(--cat-accent) 45%, transparent);
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--cat-accent) 18%, transparent);
 }
 
 .catalog-meta {
   display: flex; justify-content: space-between; align-items: center;
-  font-size: 12px; color: var(--nf-text-secondary); margin: 4px 0 12px;
+  font-size: 12px; color: var(--nf-text-secondary); margin: 12px 0;
 }
-.catalog-meta__hint { opacity: .75; }
+.catalog-meta__hint { opacity: .72; }
 
-.catalog-list { display: flex; flex-direction: column; gap: 10px; }
+.catalog-list { display: flex; flex-direction: column; gap: 14px; }
 .catalog-series {
-  background: var(--nf-bg-card); border-radius: 12px; overflow: hidden;
+  position: relative;
+  background: var(--nf-bg-card); border-radius: 18px; overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--cat-accent) 16%, transparent);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .14);
+  transition: border-color .24s ease, box-shadow .24s ease, transform .24s ease;
+}
+.catalog-series:hover {
+  border-color: color-mix(in srgb, var(--cat-accent) 38%, transparent);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--cat-accent) 14%, rgba(0, 0, 0, .2));
 }
 .catalog-series__head {
   position: relative; overflow: hidden;
-  display: flex; align-items: center; gap: 10px; padding: 12px 16px;
+  display: flex; align-items: center; gap: 10px; padding: 14px 18px;
   cursor: pointer; user-select: none;
-  transition: background .22s ease, box-shadow .22s ease;
+  background: linear-gradient(110deg,
+    color-mix(in srgb, var(--cat-accent) 10%, var(--nf-bg-card)) 0%,
+    color-mix(in srgb, var(--cat-accent-2) 4%, var(--nf-bg-card)) 46%,
+    var(--nf-bg-card) 100%);
+  transition: background .24s ease;
 }
-/* 收藏卡斜纹，与款式卡视觉统一，取代原有左侧竖条 */
+/* 斜向星轨暗纹 + 角落光斑 */
 .catalog-series__head::before {
   content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: repeating-linear-gradient(135deg,
-    transparent 0 12px,
-    color-mix(in srgb, var(--el-color-primary) 3%, transparent) 12px 13px);
-  transition: background .22s ease;
+  background:
+    radial-gradient(circle at 94% 8%, color-mix(in srgb, var(--cat-accent-2) 16%, transparent) 0%, transparent 32%),
+    repeating-linear-gradient(135deg,
+      transparent 0 13px,
+      color-mix(in srgb, var(--cat-accent) 5%, transparent) 13px 14px);
+  transition: opacity .24s ease;
 }
 .catalog-series__head > * { position: relative; z-index: 1; }
 .catalog-series__head.is-owned {
-  background: linear-gradient(120deg,
-    color-mix(in srgb, var(--el-color-primary) 9%, var(--nf-bg-card)) 0%,
-    var(--nf-bg-card) 72%);
+  background: linear-gradient(110deg,
+    color-mix(in srgb, var(--cat-accent) 18%, var(--nf-bg-card)) 0%,
+    color-mix(in srgb, var(--cat-accent-2) 8%, var(--nf-bg-card)) 54%,
+    var(--nf-bg-card) 100%);
 }
 .catalog-series__head.is-complete {
-  background: linear-gradient(120deg, #ecfdf5 0%, var(--nf-bg-card) 72%);
+  background: linear-gradient(110deg,
+    color-mix(in srgb, #10b981 18%, var(--nf-bg-card)) 0%,
+    color-mix(in srgb, #34d399 6%, var(--nf-bg-card)) 54%,
+    var(--nf-bg-card) 100%);
 }
 .catalog-series__head:hover {
   background:
-    radial-gradient(circle at 96% 0%, color-mix(in srgb, var(--el-color-primary) 24%, transparent) 0%, transparent 52%),
-    linear-gradient(120deg,
-      color-mix(in srgb, var(--el-color-primary) 16%, var(--nf-bg-card)) 0%,
-      color-mix(in srgb, var(--el-color-primary) 7%, var(--nf-bg-card)) 100%);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 30%, transparent),
-              0 4px 16px color-mix(in srgb, var(--el-color-primary) 14%, transparent);
+    radial-gradient(circle at 92% 0%, color-mix(in srgb, var(--cat-accent-2) 26%, transparent) 0%, transparent 46%),
+    linear-gradient(110deg,
+      color-mix(in srgb, var(--cat-accent) 20%, var(--nf-bg-card)) 0%,
+      color-mix(in srgb, var(--cat-accent) 8%, var(--nf-bg-card)) 100%);
 }
 .catalog-series__head.is-complete:hover {
-  background: radial-gradient(circle at 96% 0%, #d1fae5 0%, transparent 52%),
-              linear-gradient(120deg, #d1fae5 0%, #ecfdf5 100%);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, #10b981 32%, transparent),
-              0 4px 16px color-mix(in srgb, #10b981 16%, transparent);
+  background: radial-gradient(circle at 92% 0%, color-mix(in srgb, #34d399 28%, transparent) 0%, transparent 46%),
+              linear-gradient(110deg,
+                color-mix(in srgb, #10b981 22%, var(--nf-bg-card)) 0%,
+                color-mix(in srgb, #10b981 9%, var(--nf-bg-card)) 100%);
 }
-.catalog-series__head:hover::before {
-  background: repeating-linear-gradient(135deg,
-    transparent 0 12px,
-    color-mix(in srgb, var(--el-color-primary) 8%, transparent) 12px 13px);
-}
-.catalog-series__head.is-complete:hover::before {
-  background: repeating-linear-gradient(135deg,
-    transparent 0 12px,
-    color-mix(in srgb, #10b981 9%, transparent) 12px 13px);
-}
+.catalog-series__head:hover::before { opacity: 1.6; }
 .catalog-series__head:hover .catalog-series__title,
-.catalog-series__head:hover .catalog-arrow { color: var(--el-color-primary); }
-.catalog-series__head:hover .catalog-series__title { font-weight: 650; }
-.catalog-series__head:hover .catalog-arrow:not(.is-closed) { transform: translateX(2px); }
+.catalog-series__head:hover .catalog-arrow { color: var(--cat-accent); }
+.catalog-series__head:hover .catalog-series__title { font-weight: 700; }
+.catalog-series__head:hover .catalog-arrow:not(.is-closed) { transform: translateX(3px); }
 .catalog-series__head:hover .catalog-no {
-  background: color-mix(in srgb, var(--el-color-primary) 22%, transparent);
+  background: color-mix(in srgb, var(--cat-accent) 28%, transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--cat-accent) 28%, transparent);
 }
 .catalog-series__head.is-complete:hover .catalog-series__title,
-.catalog-series__head.is-complete:hover .catalog-arrow { color: #047857; }
+.catalog-series__head.is-complete:hover .catalog-arrow { color: #34d399; }
 .catalog-series__head.is-complete:hover .catalog-no {
-  color: #047857; background: color-mix(in srgb, #10b981 20%, transparent);
+  color: #34d399; background: color-mix(in srgb, #10b981 24%, transparent);
 }
+/* 拍立得式悬浮封面 */
 .catalog-series__cover {
-  width: 56px; height: 56px; flex: none; border-radius: 8px; object-fit: cover;
+  width: 58px; height: 58px; flex: none; border-radius: 12px; object-fit: cover;
   background: var(--nf-bg-subtle); cursor: zoom-in;
-  transition: transform .22s ease, box-shadow .22s ease;
+  border: 2px solid rgba(255, 255, 255, .72);
+  transform: rotate(-4deg);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .32);
+  transition: transform .26s cubic-bezier(.2, .9, .3, 1.3), box-shadow .26s ease;
 }
 .catalog-series__head:hover .catalog-series__cover {
-  transform: translateY(-2px) scale(1.04);
-  box-shadow: 0 6px 16px color-mix(in srgb, var(--el-color-primary) 28%, transparent),
-              0 2px 6px rgba(0, 0, 0, .08);
+  transform: translateY(-3px) rotate(2deg) scale(1.07);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--cat-accent) 36%, rgba(0, 0, 0, .3)),
+              0 0 0 2px color-mix(in srgb, var(--cat-accent-2) 45%, transparent);
 }
 .catalog-no {
-  font-size: 12px; font-weight: 700; min-width: 34px; height: 24px;
-  display: inline-flex; align-items: center; justify-content: center; border-radius: 6px;
-  color: var(--el-color-primary);
-  background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
-  transition: background .22s ease, color .22s ease;
+  font-size: 12px; font-weight: 800; min-width: 36px; height: 25px;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 8px;
+  color: var(--cat-accent);
+  background: color-mix(in srgb, var(--cat-accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cat-accent) 24%, transparent);
+  transition: background .22s ease, box-shadow .22s ease;
 }
 .catalog-series__title {
-  font-size: 15px; font-weight: 600; flex: 1; min-width: 120px;
+  font-size: 16px; font-weight: 650; flex: 1; min-width: 120px; letter-spacing: .2px;
   transition: color .22s ease;
 }
 .catalog-tag {
-  font-size: 11px; padding: 3px 8px; border-radius: 999px; white-space: nowrap;
+  font-size: 11px; padding: 3px 9px; border-radius: 999px; white-space: nowrap;
   background: var(--nf-bg-subtle); color: var(--nf-text-secondary);
+  border: 1px solid color-mix(in srgb, var(--cat-accent) 12%, transparent);
 }
-.catalog-tag--sale { background: #ecfdf5; color: #047857; font-weight: 600; }
-.catalog-tag--art { background: #eff6ff; color: #1d4ed8; }
-.catalog-tag--ph { opacity: .75; }
-.catalog-tag--src { background: #f5f3ff; color: #6d28d9; }
-.catalog-tag--price { background: #fff7ed; color: #c2410c; font-weight: 600; }
+.catalog-tag--sale {
+  background: color-mix(in srgb, #10b981 16%, transparent);
+  color: #34d399; font-weight: 650;
+  border-color: color-mix(in srgb, #34d399 30%, transparent);
+}
+.catalog-tag--art {
+  background: color-mix(in srgb, #3b82f6 16%, transparent);
+  color: #7db4ff; border-color: color-mix(in srgb, #60a5fa 28%, transparent);
+}
+.catalog-tag--ph { opacity: .78; }
+.catalog-tag--src {
+  background: color-mix(in srgb, #8b5cf6 16%, transparent);
+  color: #c4a6ff; border-color: color-mix(in srgb, #a78bfa 28%, transparent);
+}
+.catalog-tag--price {
+  background: color-mix(in srgb, #f59e0b 16%, transparent);
+  color: #fbbf72; font-weight: 650;
+  border-color: color-mix(in srgb, #fbbf24 28%, transparent);
+}
 .catalog-tag--progress {
   background: var(--nf-bg-subtle); color: var(--nf-text-secondary); font-weight: 500;
   transition: background .22s ease, color .22s ease;
 }
 .catalog-tag--progress.is-owned {
-  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-  color: var(--el-color-primary); font-weight: 600;
+  background: color-mix(in srgb, var(--cat-accent) 17%, transparent);
+  color: var(--cat-accent); font-weight: 650;
+  border-color: color-mix(in srgb, var(--cat-accent) 30%, transparent);
 }
-.catalog-tag--progress.is-complete { background: #ecfdf5; color: #047857; font-weight: 600; }
+.catalog-tag--progress.is-complete {
+  background: color-mix(in srgb, #10b981 17%, transparent);
+  color: #34d399; font-weight: 650;
+  border-color: color-mix(in srgb, #34d399 30%, transparent);
+}
 .catalog-tag--progress.is-complete::before { content: '✓ '; }
 .catalog-series__bar {
-  width: 56px; height: 5px; flex: none; border-radius: 999px;
-  background: var(--nf-bg-subtle); overflow: hidden;
+  width: 64px; height: 6px; flex: none; border-radius: 999px;
+  background: color-mix(in srgb, var(--nf-text-secondary) 14%, transparent); overflow: hidden;
 }
 .catalog-series__bar i {
   display: block; height: 100%; border-radius: 999px;
-  background: var(--el-color-primary); transition: width .3s ease, background .22s ease;
+  background: linear-gradient(90deg, var(--cat-accent), var(--cat-accent-2));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--cat-accent) 60%, transparent);
+  transition: width .3s ease, background .22s ease;
 }
-.catalog-series__head.is-complete .catalog-series__bar i { background: #10b981; }
+.catalog-series__head.is-complete .catalog-series__bar i {
+  background: linear-gradient(90deg, #10b981, #6ee7b7);
+  box-shadow: 0 0 8px color-mix(in srgb, #34d399 60%, transparent);
+}
 .catalog-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .catalog-arrow {
   font-size: 12px; color: var(--nf-text-secondary);
-  transition: transform .18s ease, color .22s ease;
+  transition: transform .2s ease, color .22s ease;
 }
 .catalog-arrow.is-closed { transform: rotate(-90deg); }
 
-.catalog-series__body { padding: 0 16px 14px; }
+.catalog-series__body { padding: 0 16px 16px; }
 .catalog-styles {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 8px; padding-top: 10px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px; padding-top: 12px;
 }
+/* 藏品票券：微倾光膜 + 细描边，hover 时出现虹彩折射 */
 .catalog-style {
   position: relative; overflow: hidden;
-  display: flex; align-items: flex-start; gap: 8px; border-radius: 10px;
-  padding: 9px 10px 9px 13px;
-  background: linear-gradient(135deg,
-    color-mix(in srgb, var(--nf-bg-card) 96%, var(--el-color-primary)) 0%,
+  display: flex; align-items: flex-start; gap: 9px; border-radius: 14px;
+  padding: 10px 11px 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--cat-accent) 14%, transparent);
+  background: linear-gradient(125deg,
+    color-mix(in srgb, var(--cat-accent) 7%, var(--nf-bg-card)) 0%,
     var(--nf-bg-subtle) 100%);
-  transition: background .22s ease, box-shadow .22s ease, transform .22s ease;
+  transition: background .24s ease, box-shadow .24s ease, transform .24s ease, border-color .24s ease;
 }
-/* 收藏卡斜向暗纹：低对比度票券质感，不干扰正文 */
 .catalog-style::before {
   content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: repeating-linear-gradient(135deg,
-    transparent 0 10px,
-    color-mix(in srgb, var(--el-color-primary) 4%, transparent) 10px 11px);
+  background:
+    radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--cat-accent-2) 14%, transparent) 0%, transparent 46%),
+    repeating-linear-gradient(135deg,
+      transparent 0 11px,
+      color-mix(in srgb, var(--cat-accent) 5%, transparent) 11px 12px);
 }
 .catalog-style > * { position: relative; z-index: 1; }
 .catalog-style:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--el-color-primary) 18%, transparent),
-              0 1px 3px rgba(0, 0, 0, .04);
+  transform: translateY(-3px) rotate(-.4deg);
+  border-color: color-mix(in srgb, var(--cat-accent-2) 42%, transparent);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--cat-accent) 20%, rgba(0, 0, 0, .22)),
+              0 0 0 1px color-mix(in srgb, var(--cat-accent-2) 22%, transparent);
 }
+/* 隐藏款：流金极光，与常规藏品拉开层次 */
 .catalog-style.is-secret {
-  background: radial-gradient(circle at 92% 12%, #fef3c7 0%, transparent 46%),
-              linear-gradient(135deg, #fffbeb 0%, #fff7e6 100%);
+  border-color: rgba(251, 191, 36, .38);
+  background: radial-gradient(circle at 90% 10%, rgba(251, 191, 36, .34) 0%, transparent 48%),
+              linear-gradient(125deg, #3b2a12 0%, #241c14 58%, #1c1a1e 100%);
+  box-shadow: 0 4px 18px rgba(245, 158, 11, .16);
 }
-.catalog-style.is-owned {
-  padding-left: 10px;
+.catalog-style.is-secret::before {
   background:
-    radial-gradient(circle at 94% 8%, color-mix(in srgb, var(--el-color-primary) 30%, transparent) 0%, transparent 46%),
-    linear-gradient(120deg,
-      color-mix(in srgb, var(--el-color-primary) 24%, var(--nf-bg-card)) 0%,
-      color-mix(in srgb, var(--el-color-primary) 13%, var(--nf-bg-subtle)) 58%,
-      color-mix(in srgb, var(--el-color-primary) 7%, var(--nf-bg-subtle)) 100%);
+    radial-gradient(circle, rgba(253, 224, 71, .55) 1px, transparent 1.5px) 0 0 / 26px 26px,
+    repeating-linear-gradient(135deg,
+      transparent 0 11px,
+      rgba(251, 191, 36, .08) 11px 12px);
 }
-/* 已拥有卡片斜纹与主色同步加深，强化藏品卡质感 */
+/* 已拥有：主色虹彩封膜 */
+.catalog-style.is-owned {
+  padding-left: 11px;
+  border-color: color-mix(in srgb, var(--cat-accent) 42%, transparent);
+  background:
+    radial-gradient(circle at 94% 8%, color-mix(in srgb, var(--cat-accent-2) 32%, transparent) 0%, transparent 48%),
+    linear-gradient(125deg,
+      color-mix(in srgb, var(--cat-accent) 24%, var(--nf-bg-card)) 0%,
+      color-mix(in srgb, var(--cat-accent) 10%, var(--nf-bg-subtle)) 62%,
+      var(--nf-bg-subtle) 100%);
+}
 .catalog-style.is-owned::before {
   background: repeating-linear-gradient(135deg,
-    transparent 0 10px,
-    color-mix(in srgb, var(--el-color-primary) 9%, transparent) 10px 11px);
+    transparent 0 11px,
+    color-mix(in srgb, var(--cat-accent-2) 10%, transparent) 11px 12px);
 }
 /* 右下角收藏印记，作为「已拥有」的背景语义 */
 .catalog-style.is-owned::after {
@@ -827,86 +941,99 @@ onMounted(() => {
   width: 48px; height: 48px; border-radius: 50%; pointer-events: none;
   display: flex; align-items: center; justify-content: center;
   font-size: 19px; font-weight: 700; transform: rotate(-14deg);
-  color: color-mix(in srgb, var(--el-color-primary) 34%, transparent);
-  background: color-mix(in srgb, var(--el-color-primary) 14%, transparent);
+  color: color-mix(in srgb, var(--cat-accent-2) 50%, transparent);
+  background: color-mix(in srgb, var(--cat-accent) 18%, transparent);
 }
 .catalog-style.is-secret.is-owned {
-  background: radial-gradient(circle at 92% 12%, #fcd34d 0%, transparent 50%),
-              linear-gradient(120deg, #fef3c7 0%, #fff1d6 58%, #fff7e6 100%);
+  border-color: rgba(253, 224, 71, .62);
+  background: radial-gradient(circle at 90% 10%, rgba(253, 224, 71, .42) 0%, transparent 50%),
+              linear-gradient(125deg, #4b3412 0%, #2f2314 60%, #221c17 100%);
 }
 .catalog-style.is-owned .catalog-style__name {
-  color: var(--el-color-primary); font-weight: 650;
+  color: color-mix(in srgb, var(--cat-accent-2) 42%, #fff); font-weight: 700;
 }
 .catalog-style__art {
-  width: 42px; height: 42px; flex: none; border-radius: 7px; object-fit: cover; cursor: zoom-in;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, .08), inset 0 0 0 1px rgba(255, 255, 255, .35);
+  width: 46px; height: 46px; flex: none; border-radius: 10px; object-fit: cover; cursor: zoom-in;
+  border: 1.5px solid rgba(255, 255, 255, .58);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .28);
+  transition: transform .24s ease, box-shadow .24s ease;
+}
+.catalog-style:hover .catalog-style__art {
+  transform: scale(1.06) rotate(2deg);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--cat-accent) 32%, rgba(0, 0, 0, .3));
 }
 .catalog-style__no {
-  font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums;
-  color: var(--nf-text-secondary); min-width: 24px; text-align: center;
-  padding: 2px 5px; margin-top: 1px; border-radius: 5px;
-  background: color-mix(in srgb, var(--nf-text-secondary) 8%, transparent);
+  font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums;
+  color: var(--nf-text-secondary); min-width: 25px; text-align: center;
+  padding: 3px 5px; margin-top: 1px; border-radius: 7px;
+  background: color-mix(in srgb, var(--nf-text-secondary) 10%, transparent);
   transition: background .22s ease, color .22s ease;
 }
 .catalog-style.is-owned .catalog-style__no {
-  color: var(--el-color-primary);
-  background: color-mix(in srgb, var(--el-color-primary) 22%, transparent);
+  color: var(--cat-accent-2);
+  background: color-mix(in srgb, var(--cat-accent) 28%, transparent);
 }
 .catalog-style__info { min-width: 0; flex: 1; }
 .catalog-style__own {
   margin-left: auto; flex: none; align-self: center;
-  border: 0; cursor: pointer; border-radius: 999px;
-  padding: 4px 9px; font-size: 11px; white-space: nowrap;
-  background: var(--nf-bg-card); color: var(--nf-text-secondary);
-  transition: background .2s ease, color .2s ease, box-shadow .2s ease;
+  border: 1px solid color-mix(in srgb, var(--cat-accent) 22%, transparent);
+  cursor: pointer; border-radius: 999px;
+  padding: 4px 10px; font-size: 11px; white-space: nowrap;
+  background: color-mix(in srgb, var(--nf-bg-card) 78%, transparent);
+  color: var(--nf-text-secondary);
+  transition: background .2s ease, color .2s ease, box-shadow .2s ease, border-color .2s ease;
 }
 .catalog-style__own:hover {
-  background: color-mix(in srgb, var(--el-color-primary) 10%, var(--nf-bg-card));
-  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--cat-accent) 16%, var(--nf-bg-card));
+  color: var(--cat-accent-2);
+  border-color: color-mix(in srgb, var(--cat-accent-2) 50%, transparent);
 }
 .catalog-style__own.is-checked {
-  background: linear-gradient(135deg,
-    color-mix(in srgb, var(--el-color-primary) 88%, #fff 12%),
-    var(--el-color-primary));
-  color: #fff; font-weight: 600;
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--el-color-primary) 30%, transparent);
+  border-color: transparent;
+  background: linear-gradient(125deg, var(--cat-accent), var(--cat-accent-2));
+  color: #0b1120; font-weight: 700;
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--cat-accent) 36%, transparent);
 }
 .catalog-style__own.is-checked:hover {
-  background: color-mix(in srgb, var(--el-color-primary) 82%, #000);
-  box-shadow: 0 3px 12px color-mix(in srgb, var(--el-color-primary) 38%, transparent);
+  filter: brightness(1.1);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--cat-accent-2) 46%, transparent);
 }
-.catalog-style__name { font-size: 13px; font-weight: 550; line-height: 1.4; transition: color .2s ease; }
+.catalog-style__name { font-size: 13px; font-weight: 600; line-height: 1.4; transition: color .2s ease; }
 .catalog-style__sub { font-size: 11px; color: var(--nf-text-secondary); margin-top: 2px; }
-.catalog-style__price { color: #c2410c; font-weight: 600; }
+.catalog-style__price { color: #fbbf72; font-weight: 650; }
 .catalog-style__price span { font-weight: 400; opacity: .75; }
 .catalog-badge {
-  display: inline-block; font-size: 10px; color: #b45309; background: #fde68a;
-  border-radius: 4px; padding: 1px 5px; margin-left: 4px; vertical-align: middle;
+  display: inline-block; font-size: 10px; color: #fde68a;
+  background: rgba(245, 158, 11, .26); border: 1px solid rgba(251, 191, 36, .35);
+  border-radius: 999px; padding: 1px 7px; margin-left: 4px; vertical-align: middle;
 }
 .catalog-empty { text-align: center; padding: 60px 0; color: var(--nf-text-secondary); }
-.catalog-pager { display: flex; justify-content: flex-end; margin-top: 16px; }
+.catalog-pager { display: flex; justify-content: flex-end; margin-top: 18px; }
 .catalog-footnote {
-  margin-top: 18px; padding: 14px 18px; border-radius: 10px;
-  background: var(--nf-bg-card); font-size: 12px; color: var(--nf-text-secondary);
+  margin-top: 20px; padding: 14px 18px; border-radius: 14px;
+  background: color-mix(in srgb, var(--nf-bg-card) 88%, var(--cat-accent) 4%);
+  border: 1px solid color-mix(in srgb, var(--cat-accent) 14%, transparent);
+  font-size: 12px; color: var(--nf-text-secondary);
 }
 .catalog-footnote p { margin: 0 0 6px; }
 .catalog-footnote p:last-child { margin-bottom: 0; }
 .catalog-footnote b { color: var(--nf-text-primary); }
 
-/* 隐藏款卡片是固定浅金底，文字须锁深色，避免深色主题下浅色主题字压浅底看不清 */
+/* 隐藏款卡片是深琥珀极光底，文字统一暖金色，保证深浅主题一致可读 */
 .catalog-style.is-secret .catalog-style__name,
 .catalog-style.is-secret.is-owned .catalog-style__name {
-  color: #78350f; font-weight: 650;
+  color: #fde68a; font-weight: 700;
 }
-.catalog-style.is-secret.is-owned .catalog-style__name { color: #9a3412; }
-.catalog-style.is-secret .catalog-style__sub { color: #92400e; }
+.catalog-style.is-secret.is-owned .catalog-style__name { color: #fef3c7; }
+.catalog-style.is-secret .catalog-style__sub { color: #e6c584; }
 .catalog-style.is-secret .catalog-style__no {
-  color: #92400e; background: rgba(180, 83, 9, .12);
+  color: #fcd34d; background: rgba(251, 191, 36, .18);
 }
 .catalog-style.is-secret .catalog-style__own:not(.is-checked) {
-  background: rgba(255, 255, 255, .88); color: #92400e;
+  background: rgba(251, 191, 36, .16); color: #fde68a;
+  border-color: rgba(251, 191, 36, .36);
 }
 .catalog-style.is-secret .catalog-style__own:not(.is-checked):hover {
-  background: #fff; color: #78350f;
+  background: rgba(251, 191, 36, .28); color: #fffbeb;
 }
 </style>
